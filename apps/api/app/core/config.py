@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str | None = None
     redis_url: str | None = None
     ai_provider: str | None = None
+    cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_allow_credentials: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -17,6 +19,13 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    def cors_origins(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.cors_allowed_origins.split(",")
+            if origin.strip()
+        ]
 
 
 @lru_cache

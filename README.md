@@ -35,38 +35,59 @@ Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
 
 Early foundation. No application modules or business features have been implemented yet.
 
-## Backend Development
+## Local Development
 
-The API targets Python 3.12 or newer.
+Prerequisites: Python 3.12+, Node.js 20+, npm, Docker, and Docker Compose.
+
+Environment setup:
+
+```bash
+cp .env.example .env
+cp apps/web/.env.example apps/web/.env
+```
+
+Backend setup:
 
 ```bash
 cd apps/api
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
-uvicorn app.main:app --reload
 ```
 
-Run tests:
-
-```bash
-cd apps/api
-pytest
-```
-
-Health endpoint:
-
-```text
-GET /api/v1/health
-```
-
-## Frontend Development
+Frontend setup:
 
 ```bash
 cd apps/web
 npm install
-npm run dev
-npm run build
 ```
 
-Set `VITE_API_BASE_URL` in `apps/web/.env` when the API is not running at `http://localhost:8000`.
+Run from the repository root:
+
+```bash
+make infra-up
+make api
+make web
+```
+
+Use separate terminals for `make api` and `make web`.
+
+Validation:
+
+```bash
+make test
+make check
+```
+
+Local URLs:
+
+- API: `http://localhost:8000`
+- API docs: `http://localhost:8000/docs`
+- Health: `http://localhost:8000/api/v1/health`
+- Frontend: `http://localhost:5173`
+
+Configuration:
+
+- Root `.env` configures Docker Compose and backend runtime values.
+- `apps/web/.env` configures Vite variables such as `VITE_API_BASE_URL`.
+- Never commit real `.env` files or production secrets.
