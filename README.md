@@ -32,3 +32,28 @@ AI providers must remain replaceable. Business logic should depend on an interna
 ## Development Status
 
 Early foundation. No application modules or business features have been implemented yet.
+
+## Backend Development
+
+The API targets Python 3.12 or newer.
+
+```bash
+cd apps/api
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+Run tests:
+
+```bash
+cd apps/api
+pytest
+```
+
+Health endpoint:
+
+```text
+GET /api/v1/health
+```
