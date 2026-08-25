@@ -29,6 +29,8 @@ docs/
 
 AI providers must remain replaceable. Business logic should depend on an internal AI gateway, not directly on OpenAI, Gemini, Anthropic, or local model runtimes.
 
+Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
+
 ## Development Status
 
 Early foundation. No application modules or business features have been implemented yet.
