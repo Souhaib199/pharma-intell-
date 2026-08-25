@@ -27,6 +27,15 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Avoid circular dependencies.
 - Avoid premature microservices; split services only when operational scale or domain isolation justifies it.
 
+## Package Responsibilities
+
+- `domains/` contains domain-specific business modules.
+- `models/` contains persistence models where a central model package is appropriate.
+- `schemas/` contains API, input, and output data contracts.
+- `services/` contains application orchestration and use cases.
+
+Domain modules may later own their own models, schemas, and services if that structure becomes cleaner for a specific business area.
+
 ## Current Scope
 
 The backend currently contains only application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, and Alembic migration wiring.
