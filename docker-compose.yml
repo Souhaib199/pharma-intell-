@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-pharma_intelligence}
       POSTGRES_USER: ${POSTGRES_USER:-pharma_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-db_pass}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
