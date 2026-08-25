@@ -25,6 +25,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 .vite/
+*.tsbuildinfo
 
 # Build output
 apps/web/dist/

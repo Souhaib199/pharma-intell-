@@ -59,3 +59,14 @@ Health endpoint:
 ```text
 GET /api/v1/health
 ```
+
+## Frontend Development
+
+```bash
+cd apps/web
+npm install
+npm run dev
+npm run build
+```
+
+Set `VITE_API_BASE_URL` in `apps/web/.env` when the API is not running at `http://localhost:8000`.
