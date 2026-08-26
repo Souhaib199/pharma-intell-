@@ -35,6 +35,15 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Error responses use the standard `{"error": {"code", "message", "request_id"}}` shape.
 - Internal exceptions must not leak stack traces, SQL errors, sensitive values, or implementation details to clients.
 
+## Logging
+
+- Logs go to stdout/stderr so deployment environments can collect them.
+- Request logs include only privacy-safe fields: request ID, method, normalized path or route, status, duration, and service name.
+- Request bodies, response bodies, authorization headers, cookies, tokens, query-string values, personal data, health data, pharmacy/customer data, and financial data must not be logged by default.
+- Logging is a data-processing surface; every new logged field requires explicit privacy and security review.
+- Raw server access logs that include full URLs or headers should stay disabled unless they pass privacy review.
+- Future production log aggregation can be added outside the application process without changing domain code.
+
 ## Package Responsibilities
 
 - `domains/` contains domain-specific business modules.

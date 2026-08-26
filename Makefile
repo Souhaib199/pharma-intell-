@@ -37,7 +37,7 @@ infra-logs:
 	$(COMPOSE) logs -f postgres redis
 
 api:
-	cd apps/api && $(API_UVICORN) app.main:app --host $(API_HOST) --port $(API_PORT) --reload
+	cd apps/api && $(API_UVICORN) app.main:app --host $(API_HOST) --port $(API_PORT) --reload --no-access-log
 
 web:
 	cd apps/web && VITE_API_BASE_URL=$${VITE_API_BASE_URL:-http://localhost:$(API_PORT)} $(NPM) run dev -- --host $(WEB_HOST) --port $(WEB_PORT)

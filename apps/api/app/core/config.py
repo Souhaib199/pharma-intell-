@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     ai_provider: str | None = None
     cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     cors_allow_credentials: bool = False
+    log_level: str = "INFO"
+    log_format: str = "text"
 
     model_config = SettingsConfigDict(
         env_file=".env",

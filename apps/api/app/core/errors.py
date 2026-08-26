@@ -101,7 +101,10 @@ async def unhandled_exception_handler(
     request: Request,
     exc: Exception,
 ) -> JSONResponse:
-    logger.exception("Unhandled application exception", exc_info=exc)
+    logger.exception(
+        "Unhandled application exception",
+        extra={"request_id": get_error_request_id(request)},
+    )
 
     return build_error_response(
         code="internal_server_error",

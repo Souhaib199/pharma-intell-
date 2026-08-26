@@ -1,4 +1,6 @@
 from contextvars import ContextVar
+import logging
+from time import monotonic
 from uuid import UUID, uuid4
 
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -9,6 +11,7 @@ from starlette.types import ASGIApp
 REQUEST_ID_HEADER = "X-Request-ID"
 
 _request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
+logger = logging.getLogger("app.http")
 
 
 def get_request_id() -> str | None:
@@ -32,17 +35,35 @@ def resolve_request_id(incoming_request_id: str | None) -> str:
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, app_name: str) -> None:
         super().__init__(app)
+        self.app_name = app_name
 
     async def dispatch(self, request: Request, call_next) -> Response:
         request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
         request.state.request_id = request_id
         reset_handle = _request_id.set(request_id)
+        started_at = monotonic()
+        status_code = 500
 
         try:
             response = await call_next(request)
+            status_code = response.status_code
         finally:
+            duration_ms = round((monotonic() - started_at) * 1000, 2)
+            path = request.scope.get("path", request.url.path)
+            logger.info(
+                "http_request",
+                extra={
+                    "app_name": self.app_name,
+                    "duration_ms": duration_ms,
+                    "method": request.method,
+                    "path": path,
+                    "request_id": request_id,
+                    "service": self.app_name,
+                    "status_code": status_code,
+                },
+            )
             _request_id.reset(reset_handle)
 
         response.headers[REQUEST_ID_HEADER] = request_id

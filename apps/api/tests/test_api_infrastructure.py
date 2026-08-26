@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.core.errors import ApplicationError
+from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER
 from app.main import create_app
 
@@ -23,7 +24,11 @@ def test_app():
 
     @app.get("/raise-unhandled-error")
     def raise_unhandled_error() -> None:
-        raise RuntimeError("database password leaked in raw error")
+        raise RuntimeError("unexpected failure marker")
+
+    @app.post("/accept-body")
+    def accept_body() -> dict[str, bool]:
+        return {"ok": True}
 
     return app
 
@@ -35,6 +40,20 @@ async def _get(app, path: str, headers: dict[str, str] | None = None) -> httpx.R
         base_url="http://testserver",
     ) as client:
         return await client.get(path, headers=headers)
+
+
+async def _post(
+    app,
+    path: str,
+    headers: dict[str, str] | None = None,
+    content: str | None = None,
+) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+    ) as client:
+        return await client.post(path, headers=headers, content=content)
 
 
 @pytest.mark.anyio
@@ -110,7 +129,7 @@ async def test_unhandled_error_does_not_leak_internal_details(test_app) -> None:
     assert payload["error"]["code"] == "internal_server_error"
     assert payload["error"]["message"] == "Internal server error"
     assert payload["error"]["request_id"] == response.headers[REQUEST_ID_HEADER]
-    assert "database password leaked" not in response.text
+    assert "unexpected failure marker" not in response.text
 
 
 @pytest.mark.anyio
@@ -141,3 +160,63 @@ async def test_cors_does_not_use_wildcard_origin(test_app) -> None:
     )
 
     assert response.headers["access-control-allow-origin"] != "*"
+
+
+def test_logging_configuration_initializes() -> None:
+    configure_logging("INFO", "text")
+    configure_logging("INFO", "json")
+
+
+@pytest.mark.anyio
+async def test_request_log_contains_safe_http_fields(test_app, monkeypatch) -> None:
+    logs = []
+
+    def capture_log(message, extra):
+        logs.append({"message": message, **extra})
+
+    monkeypatch.setattr("app.core.middleware.logger.info", capture_log)
+
+    request_id = str(uuid4())
+    response = await _get(
+        test_app,
+        "/api/v1/health",
+        headers={REQUEST_ID_HEADER: request_id},
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert logs[-1]["message"] == "http_request"
+    assert logs[-1]["request_id"] == request_id
+    assert logs[-1]["method"] == "GET"
+    assert logs[-1]["path"] == "/api/v1/health"
+    assert logs[-1]["status_code"] == HTTPStatus.OK
+    assert isinstance(logs[-1]["duration_ms"], float)
+    assert logs[-1]["service"] == "Pharma Intelligence API"
+
+
+@pytest.mark.anyio
+async def test_request_log_does_not_capture_sensitive_headers_or_body(
+    test_app,
+    monkeypatch,
+) -> None:
+    logs = []
+
+    def capture_log(message, extra):
+        logs.append({"message": message, **extra})
+
+    monkeypatch.setattr("app.core.middleware.logger.info", capture_log)
+
+    response = await _post(
+        test_app,
+        "/accept-body",
+        headers={
+            "Authorization": "Bearer sensitive-token-value",
+            "Cookie": "session=sensitive-cookie-value",
+        },
+        content="sensitive-body-value",
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    logged_values = " ".join(str(value) for value in logs[-1].values())
+    assert "sensitive-token-value" not in logged_values
+    assert "sensitive-cookie-value" not in logged_values
+    assert "sensitive-body-value" not in logged_values
