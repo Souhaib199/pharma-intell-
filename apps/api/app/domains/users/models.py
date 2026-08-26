@@ -1,7 +1,7 @@
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -26,6 +26,7 @@ class User(IDMixin, TimestampMixin, Base):
             "normalized_email = lower(normalized_email)",
             name="ck_users_normalized_email_lowercase",
         ),
+        UniqueConstraint("tenant_id", "id", name="uq_users_tenant_id_id"),
         Index("ix_users_tenant_id", "tenant_id"),
         Index("ix_users_normalized_email", "normalized_email", unique=True),
         Index("ix_users_tenant_id_status", "tenant_id", "status"),

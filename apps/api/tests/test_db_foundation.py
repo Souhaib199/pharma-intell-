@@ -41,3 +41,7 @@ def test_sqlalchemy_metadata_exists() -> None:
     assert target_metadata is Base.metadata
     assert "tenants" in target_metadata.tables
     assert "users" in target_metadata.tables
+    assert "roles" in target_metadata.tables
+    assert "permissions" in target_metadata.tables
+    assert "user_roles" in target_metadata.tables
+    assert "role_permissions" in target_metadata.tables

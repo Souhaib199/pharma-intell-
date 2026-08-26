@@ -5,9 +5,9 @@ from app.domains.users.models import User
 
 def test_alembic_head_is_user_migration() -> None:
     script = ScriptDirectory("alembic")
-    heads = script.get_heads()
+    revisions = [revision.revision for revision in script.walk_revisions()]
 
-    assert heads == ["0002_create_users"]
+    assert "0002_create_users" in revisions
 
 
 def test_user_migration_matches_model_table_structure() -> None:

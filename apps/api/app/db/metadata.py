@@ -1,4 +1,5 @@
 from app.db.base import Base
+from app.domains.rbac import models as rbac_models  # noqa: F401
 from app.domains.tenants import models as tenant_models  # noqa: F401
 from app.domains.users import models as user_models  # noqa: F401
 

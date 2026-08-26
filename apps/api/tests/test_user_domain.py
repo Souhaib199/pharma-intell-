@@ -55,6 +55,7 @@ def test_user_table_constraints_indexes_and_foreign_key_are_registered() -> None
     assert "ix_users_tenant_id" in index_names
     assert "ix_users_normalized_email" in index_names
     assert "ix_users_tenant_id_status" in index_names
+    assert "uq_users_tenant_id_id" in constraint_names
     assert len(foreign_keys) == 1
     assert foreign_keys[0].column.table.name == "tenants"
     assert foreign_keys[0].ondelete == "RESTRICT"

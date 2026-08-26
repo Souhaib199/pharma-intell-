@@ -76,8 +76,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - User email and personal names must not be logged unnecessarily.
 - Destructive deletion is deferred until retention, audit, export, and erasure policies are defined.
 
+## RBAC
+
+- Authorization is deny-by-default: users have no permission unless granted through active role membership.
+- Roles are tenant-owned records; permissions are global application capability definitions with stable machine-readable codes.
+- Tenants must not invent arbitrary executable permission policies.
+- User-role assignments must preserve tenant integrity through database constraints where practical and service-layer validation.
+- Inactive users and inactive roles do not contribute effective permissions.
+- Frontend code must not be trusted as the authorization source; future backend authorization middleware must enforce permissions server-side.
+- RBAC data is security-sensitive and should not be logged as full permission sets or with user email during normal authorization checks.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and tenant/user domain foundations.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and tenant/user/RBAC domain foundations.
 
 No public business CRUD APIs are implemented yet.
