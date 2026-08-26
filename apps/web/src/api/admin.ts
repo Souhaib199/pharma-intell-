@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Permission, Role, Tenant, User } from "../types/api";
+import type { ApiPage, AuditEvent, Permission, Pharmacy, PharmacyStatus, Role, Tenant, User } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -26,3 +26,31 @@ export const getAuditEvents = (page = 1, pageSize = 25, filters: Record<string, 
   Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
   return apiRequest<ApiPage<AuditEvent>>(`/api/v1/admin/audit-events?${params}`);
 };
+
+export type PharmacyInput = {
+  legal_name: string;
+  trade_name?: string | null;
+  customer_code?: string;
+  country_code?: string;
+  region_code?: string | null;
+  region_name?: string | null;
+  locality?: string | null;
+  postal_address?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
+  business_phone?: string | null;
+  business_email?: string | null;
+};
+
+export const getPharmacies = (
+  page = 1,
+  pageSize = 25,
+  filters: { search?: string; status?: PharmacyStatus | ""; region?: string; locality?: string } = {},
+) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Pharmacy>>(`/api/v1/pharmacies?${params}`);
+};
+export const createPharmacy = (data: PharmacyInput) => apiRequest<Pharmacy>("/api/v1/pharmacies", json("POST", data));
+export const getPharmacy = (pharmacyId: string) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`);
+export const updatePharmacy = (pharmacyId: string, data: Omit<PharmacyInput, "customer_code"> & { status?: PharmacyStatus }) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`, json("PATCH", data));

@@ -9,6 +9,8 @@ import { UsersPage } from "../../features/admin/users/UsersPage";
 import { RolesPage } from "../../features/admin/roles/RolesPage";
 import { OverviewPage } from "../../features/admin/OverviewPage";
 import { LoginPage } from "../../features/auth/LoginPage";
+import { PharmaciesPage } from "../../features/pharmacies/PharmaciesPage";
+import { PharmacyDetailPage } from "../../features/pharmacies/PharmacyDetailPage";
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -35,6 +37,8 @@ export function AppRouter() {
       <Route path="admin/users" element={<UsersPage />} />
       <Route path="admin/roles" element={<RolesPage />} />
       <Route path="admin/audit" element={<AuditPage />} />
+      <Route path="pharmacies" element={<PharmaciesPage />} />
+      <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/admin" replace />} />
   </Routes>;

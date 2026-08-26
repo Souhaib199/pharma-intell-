@@ -64,3 +64,25 @@ export type AuditEvent = {
   occurred_at: string;
   metadata: Record<string, string>;
 };
+
+export type PharmacyStatus = "active" | "inactive" | "suspended";
+
+export type Pharmacy = {
+  id: string;
+  tenant_id: string;
+  legal_name: string;
+  trade_name: string | null;
+  customer_code: string;
+  status: PharmacyStatus;
+  country_code: string;
+  region_code: string | null;
+  region_name: string | null;
+  locality: string | null;
+  postal_address: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  business_phone: string | null;
+  business_email: string | null;
+  created_at: string;
+  updated_at: string;
+};

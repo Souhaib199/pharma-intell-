@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { getPharmacies } from "../api/admin";
 import { ApiClientError, apiRequest, getCsrfToken } from "../api/client";
 
 describe("API client", () => {
@@ -24,5 +25,20 @@ describe("API client", () => {
     vi.stubGlobal("fetch", fetchMock);
     await apiRequest("/api/v1/auth/login", { method: "POST", body: "{}" });
     expect(fetchMock.mock.calls[0][1].headers.get("X-CSRF-Token")).toBeNull();
+  });
+
+  it("encodes bounded pharmacy search and filters in one typed request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], page: 2, page_size: 25, total: 0 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getPharmacies(2, 25, { search: "El Bahja", status: "active", region: "16", locality: "Bab Ezzouar" });
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain("page=2");
+    expect(url).toContain("page_size=25");
+    expect(url).toContain("search=El+Bahja");
+    expect(url).toContain("status=active");
+    expect(url).toContain("region=16");
+    expect(url).toContain("locality=Bab+Ezzouar");
   });
 });

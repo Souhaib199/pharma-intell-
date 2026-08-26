@@ -15,3 +15,8 @@ class AuditActionCode(StrEnum):
     ROLE_PERMISSION_REMOVED = "role.permission_removed"
     USER_ROLE_ASSIGNED = "user.role_assigned"
     USER_ROLE_REMOVED = "user.role_removed"
+    PHARMACY_CREATED = "pharmacy.created"
+    PHARMACY_UPDATED = "pharmacy.updated"
+    PHARMACY_ACTIVATED = "pharmacy.activated"
+    PHARMACY_DEACTIVATED = "pharmacy.deactivated"
+    PHARMACY_SUSPENDED = "pharmacy.suspended"

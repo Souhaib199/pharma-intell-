@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Building2, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from "lucide-react";
+import { Building2, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, Pill, ShieldCheck, Users, X } from "lucide-react";
 
 import { getTenant } from "../../api/admin";
 import { useAuth } from "../../auth/AuthContext";
@@ -9,6 +9,7 @@ import type { Tenant } from "../../types/api";
 
 const navigation = [
   { label: "Overview", to: "/app/admin", icon: LayoutDashboard, end: true },
+  { label: "Pharmacies", to: "/app/pharmacies", icon: Pill },
   { label: "Organization", to: "/app/admin/organization", icon: Building2 },
   { label: "Users", to: "/app/admin/users", icon: Users },
   { label: "Roles & permissions", to: "/app/admin/roles", icon: ShieldCheck },
@@ -25,7 +26,7 @@ export function AppLayout() {
   useEffect(() => { getTenant().then(setTenant).catch(() => undefined); }, []);
   useEffect(() => { setMobileOpen(false); setProfileOpen(false); }, [location.pathname]);
 
-  const current = navigation.find((item) => item.to === location.pathname) || navigation[0];
+  const current = navigation.find((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)) || navigation[0];
   const initials = `${user?.first_name[0] || "P"}${user?.last_name[0] || "I"}`.toUpperCase();
 
   return <div className="workspace">
@@ -34,7 +35,7 @@ export function AppLayout() {
       <div className="brand"><span className="brandMark">PI</span><div><strong>Pharma</strong><span>Intelligence</span></div><button className="iconButton mobileClose" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="workspaceLabel">Workspace</div>
       <div className="tenantMini"><span className="tenantLogo"><Building2 size={17} /></span><div><strong>{tenant?.display_name || "Your workspace"}</strong><span>{tenant?.country_code || "Algeria"}</span></div></div>
-      <nav aria-label="Primary navigation"><div className="navLabel">Administration</div>{navigation.map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
+      <nav aria-label="Primary navigation"><div className="navLabel">Workspace</div>{navigation.slice(0, 2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Administration</div>{navigation.slice(2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
       <div className="sidebarFooter"><div className="systemStatus"><span className="statusDot" />All systems operational</div><span className="versionLabel">Foundation v0.1</span></div>
     </aside>
     <main className="mainArea">

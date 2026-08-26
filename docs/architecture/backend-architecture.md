@@ -129,8 +129,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - `audit.read` protects the paginated newest-first admin read API. Normal tenant scoping applies to both list and detail reads, with generic 404 behavior outside the actor tenant.
 - Logs serve diagnostics and operations; audit events serve accountable security and administration history. They are separate data-processing surfaces. Retention, purge/anonymization, legal basis, and customer-contract requirements must be defined explicitly for Algeria and each future country before any destructive retention mechanism is introduced.
 
+## Pharmacy / Customer Network
+
+- `domains/pharmacies/` owns professional-customer behavior; routes remain a thin HTTP boundary over its application service.
+- A pharmacy is a tenant-owned business record. Reads, searches, creates, and updates are scoped to the authenticated tenant in both route and service layers.
+- The operator supplies a tenant-scoped `customer_code` at creation. It is normalized to uppercase, unique within that tenant, and immutable after creation as a stable operational reference.
+- Pharmacy lifecycle uses `active`, `inactive`, and `suspended`. There is no delete API; deactivation is a state change and is audited.
+- The initial record stores business contact and location data only. Personal profiles, health data, order history, credit, and financial data are outside this phase.
+- Search and pagination are bounded. Request logs must not copy customer record contents.
+- The first route surface is `/api/v1/pharmacies`, a domain API subject to tenant authorization rather than an administration-only subresource.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, and operator provisioning foundations.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and the first tenant-scoped pharmacy/customer network API.
 
-The first protected tenant administration APIs now expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. No pharmaceutical business CRUD APIs are implemented yet.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surface is the tenant-scoped pharmacy/customer network; catalog, inventory, ordering, logistics, and other business domains remain future scope.

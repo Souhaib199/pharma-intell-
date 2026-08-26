@@ -1,6 +1,7 @@
 from app.db.base import Base
 from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.auth import models as auth_models  # noqa: F401
+from app.domains.pharmacies import models as pharmacy_models  # noqa: F401
 from app.domains.rbac import models as rbac_models  # noqa: F401
 from app.domains.tenants import models as tenant_models  # noqa: F401
 from app.domains.users import models as user_models  # noqa: F401
