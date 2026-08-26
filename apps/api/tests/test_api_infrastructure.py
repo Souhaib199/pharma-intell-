@@ -4,8 +4,8 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from app.core.errors import ApplicationError
 from app.core.config import get_settings
+from app.core.errors import ApplicationError
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER
 from app.main import create_app
@@ -285,9 +285,7 @@ async def test_hsts_is_enabled_only_when_configured(monkeypatch) -> None:
 
     response = await _get(app, "/api/v1/health")
 
-    assert response.headers["strict-transport-security"] == (
-        "max-age=60; includeSubDomains"
-    )
+    assert response.headers["strict-transport-security"] == ("max-age=60; includeSubDomains")
 
     get_settings.cache_clear()
 

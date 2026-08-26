@@ -38,6 +38,12 @@ jobs:
           python -m pip install --upgrade pip setuptools
           python -m pip install -e ".[dev]"
 
+      - name: Run Ruff lint
+        run: ruff check app tests alembic
+
+      - name: Check Ruff formatting
+        run: ruff format --check app tests alembic
+
       - name: Compile Python sources
         run: python -m compileall app tests alembic
 

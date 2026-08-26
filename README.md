@@ -75,9 +75,13 @@ Use separate terminals for `make api` and `make web`.
 Validation:
 
 ```bash
+make lint
+make format-check
 make test
 make check
 ```
+
+Use `make format` to apply backend Ruff formatting explicitly; `make check` does not mutate source files.
 
 Continuous integration runs backend tests, Python compile checks, frontend production build, Docker Compose configuration validation, and basic repository hygiene checks on pushes and pull requests to `main`. Secret scanning should still be enforced through GitHub security features; CI only blocks obvious tracked env/key files.
 

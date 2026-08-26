@@ -1,5 +1,5 @@
-from contextvars import ContextVar
 import logging
+from contextvars import ContextVar
 from time import monotonic
 from uuid import UUID, uuid4
 
@@ -9,9 +9,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 REQUEST_ID_HEADER = "X-Request-ID"
-DEFAULT_PERMISSIONS_POLICY = (
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-)
+DEFAULT_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 _request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 logger = logging.getLogger("app.http")
