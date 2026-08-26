@@ -34,6 +34,12 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Successful REST responses remain resource-oriented and are not wrapped in a mandatory envelope.
 - Error responses use the standard `{"error": {"code", "message", "request_id"}}` shape.
 - Internal exceptions must not leak stack traces, SQL errors, sensitive values, or implementation details to clients.
+- Authentication establishes identity; authorization decides what that identity may do. The application uses a transport-agnostic `CurrentActor` context containing only user ID, tenant ID, active state, and resolved permissions.
+- `get_current_actor` is an authentication adapter boundary. Protected routes use `require_authenticated_actor` and `require_permission(...)`; the default provider denies access until a real authentication mechanism is configured.
+- Authorization is deny-by-default: missing actor or tenant context returns 401, while inactive actors and missing permissions return 403 with generic messages.
+- Permission dependencies accept only codes from the stable RBAC permission registry and evaluate the already-resolved actor context; they must not perform a database or network lookup for each permission check.
+- Tenant context must come from trusted authenticated identity, never from `X-Tenant-ID`, query parameters, request bodies, or frontend selection alone. The backend must validate any future organization selection.
+- Sensitive service functions must still receive explicit tenant context and enforce tenant scope; route dependencies are not a substitute for service-layer safety.
 - API responses include lightweight security headers by default: content type sniffing protection, frame denial, no-referrer policy, and a restrictive permissions policy.
 - HSTS is disabled for localhost HTTP development and must only be enabled when HTTPS is enforced by the deployment or reverse proxy.
 - Content Security Policy is configurable but unset by default because API docs can require different browser resource policies than JSON endpoints.
