@@ -142,13 +142,13 @@ async def test_cors_allows_configured_local_frontend_origin(test_app) -> None:
         response = await client.options(
             "/api/v1/health",
             headers={
-                "Origin": "http://localhost:5173",
+                "Origin": "http://localhost:5174",
                 "Access-Control-Request-Method": "GET",
             },
         )
 
     assert response.status_code == HTTPStatus.OK
-    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5174"
 
 
 @pytest.mark.anyio
@@ -156,7 +156,7 @@ async def test_cors_does_not_use_wildcard_origin(test_app) -> None:
     response = await _get(
         test_app,
         "/api/v1/health",
-        headers={"Origin": "http://localhost:5173"},
+        headers={"Origin": "http://localhost:5174"},
     )
 
     assert response.headers["access-control-allow-origin"] != "*"

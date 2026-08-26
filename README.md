@@ -81,13 +81,16 @@ make check
 
 Local URLs:
 
-- API: `http://localhost:8000`
-- API docs: `http://localhost:8000/docs`
-- Health: `http://localhost:8000/api/v1/health`
-- Frontend: `http://localhost:5173`
+- API: `http://localhost:8001`
+- API docs: `http://localhost:8001/docs`
+- Health: `http://localhost:8001/api/v1/health`
+- Frontend: `http://localhost:5174`
+- PostgreSQL: `localhost:5433`
+- Redis: `localhost:6380`
 
 Configuration:
 
 - Root `.env` configures Docker Compose and backend runtime values.
 - `apps/web/.env` configures Vite variables such as `VITE_API_BASE_URL`.
+- Docker Compose uses the `pharma-intelligence` project namespace for isolated local containers, networks, and volumes.
 - Never commit real `.env` files or production secrets.

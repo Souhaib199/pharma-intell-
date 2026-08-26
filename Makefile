@@ -6,11 +6,11 @@ include .env
 export
 endif
 
-COMPOSE ?= docker compose
+COMPOSE ?= docker compose --project-name pharma-intelligence
 API_HOST ?= 0.0.0.0
-API_PORT ?= 8000
+API_PORT ?= 8001
 WEB_HOST ?= 0.0.0.0
-WEB_PORT ?= 5173
+WEB_PORT ?= 5174
 API_PYTHON ?= .venv/bin/python
 API_UVICORN ?= .venv/bin/uvicorn
 NPM ?= npm
