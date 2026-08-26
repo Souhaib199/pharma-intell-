@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = "http://localhost:18001";
+const DEFAULT_API_BASE_URL = "";
 const CSRF_COOKIE_NAME = "pharma_csrf";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -24,7 +24,7 @@ export class ApiClientError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  return (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "");
+  return (import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, "");
 }
 
 export function getCsrfToken(): string | null {

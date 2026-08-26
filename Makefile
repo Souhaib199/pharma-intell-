@@ -44,7 +44,7 @@ api:
 	cd apps/api && $(API_UVICORN) app.main:app --host $(API_HOST) --port $(API_PORT) --reload --no-access-log
 
 web:
-	cd apps/web && VITE_API_BASE_URL=$${VITE_API_BASE_URL:-http://localhost:$(API_PORT)} $(NPM) run dev -- --host $(WEB_HOST) --port $(WEB_PORT)
+	cd apps/web && VITE_API_BASE_URL=$${VITE_API_BASE_URL:-} $(NPM) run dev -- --host $(WEB_HOST) --port $(WEB_PORT)
 
 lint:
 	cd apps/api && $(API_RUFF) check app tests alembic
