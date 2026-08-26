@@ -58,8 +58,16 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 
 Domain modules may later own their own models, schemas, and services if that structure becomes cleaner for a specific business area.
 
+## Tenancy
+
+- Tenant/company is the primary organizational ownership boundary.
+- Future tenant-owned domain records must include explicit tenant ownership unless an ADR documents why they are global/reference data.
+- Tenant filtering must eventually be enforced centrally once identity and authorization context exist.
+- Tenant isolation is not complete yet; authentication, authorization, and central query scoping are future phases.
+- Tenant is not the same concept as pharmacy/customer.
+
 ## Current Scope
 
-The backend currently contains only application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, and Alembic migration wiring.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and the tenant/company domain foundation.
 
-No business modules are implemented yet.
+No public business CRUD APIs are implemented yet.

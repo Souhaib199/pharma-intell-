@@ -39,4 +39,4 @@ def test_session_factory_can_be_constructed() -> None:
 
 def test_sqlalchemy_metadata_exists() -> None:
     assert target_metadata is Base.metadata
-    assert target_metadata.tables == {}
+    assert "tenants" in target_metadata.tables
