@@ -9,6 +9,9 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 REQUEST_ID_HEADER = "X-Request-ID"
+DEFAULT_PERMISSIONS_POLICY = (
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+)
 
 _request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 logger = logging.getLogger("app.http")
@@ -67,4 +70,42 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
             _request_id.reset(reset_handle)
 
         response.headers[REQUEST_ID_HEADER] = request_id
+        return response
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        enabled: bool,
+        hsts_enabled: bool,
+        hsts_max_age: int,
+        content_security_policy: str | None,
+    ) -> None:
+        super().__init__(app)
+        self.enabled = enabled
+        self.hsts_enabled = hsts_enabled
+        self.hsts_max_age = hsts_max_age
+        self.content_security_policy = content_security_policy
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        response = await call_next(request)
+
+        if not self.enabled:
+            return response
+
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = DEFAULT_PERMISSIONS_POLICY
+
+        if self.content_security_policy:
+            response.headers["Content-Security-Policy"] = self.content_security_policy
+
+        if self.hsts_enabled:
+            response.headers["Strict-Transport-Security"] = (
+                f"max-age={self.hsts_max_age}; includeSubDomains"
+            )
+
         return response

@@ -34,6 +34,11 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Successful REST responses remain resource-oriented and are not wrapped in a mandatory envelope.
 - Error responses use the standard `{"error": {"code", "message", "request_id"}}` shape.
 - Internal exceptions must not leak stack traces, SQL errors, sensitive values, or implementation details to clients.
+- API responses include lightweight security headers by default: content type sniffing protection, frame denial, no-referrer policy, and a restrictive permissions policy.
+- HSTS is disabled for localhost HTTP development and must only be enabled when HTTPS is enforced by the deployment or reverse proxy.
+- Content Security Policy is configurable but unset by default because API docs can require different browser resource policies than JSON endpoints.
+- `/docs`, `/redoc`, and `/openapi.json` remain enabled in development and must be disabled through configuration where production exposure is not approved.
+- Trusted host validation is deferred until deployment hostnames are known; production must not rely on wildcard host defaults.
 
 ## Logging
 

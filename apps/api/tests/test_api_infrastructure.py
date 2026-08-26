@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.core.errors import ApplicationError
+from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER
 from app.main import create_app
@@ -209,7 +210,7 @@ async def test_request_log_does_not_capture_sensitive_headers_or_body(
         test_app,
         "/accept-body",
         headers={
-            "Authorization": "Bearer sensitive-token-value",
+            "Authorization": "Sensitive test auth value",
             "Cookie": "session=sensitive-cookie-value",
         },
         content="sensitive-body-value",
@@ -217,6 +218,83 @@ async def test_request_log_does_not_capture_sensitive_headers_or_body(
 
     assert response.status_code == HTTPStatus.OK
     logged_values = " ".join(str(value) for value in logs[-1].values())
-    assert "sensitive-token-value" not in logged_values
+    assert "Sensitive test auth value" not in logged_values
     assert "sensitive-cookie-value" not in logged_values
     assert "sensitive-body-value" not in logged_values
+
+
+@pytest.mark.anyio
+async def test_security_headers_are_applied_to_health_response(test_app) -> None:
+    response = await _get(test_app, "/api/v1/health")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "camera=()" in response.headers["permissions-policy"]
+
+
+@pytest.mark.anyio
+async def test_security_headers_are_applied_to_error_responses(test_app) -> None:
+    response = await _get(test_app, "/missing")
+
+    assert response.status_code == HTTPStatus.NOT_FOUND
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers[REQUEST_ID_HEADER]
+
+
+@pytest.mark.anyio
+async def test_docs_remain_available_by_default(test_app) -> None:
+    response = await _get(test_app, "/docs")
+
+    assert response.status_code == HTTPStatus.OK
+    assert "Swagger UI" in response.text
+
+
+@pytest.mark.anyio
+async def test_docs_can_be_disabled_by_configuration(monkeypatch) -> None:
+    monkeypatch.setenv("API_DOCS_ENABLED", "false")
+    get_settings.cache_clear()
+    app = create_app()
+
+    docs_response = await _get(app, "/docs")
+    redoc_response = await _get(app, "/redoc")
+    openapi_response = await _get(app, "/openapi.json")
+
+    assert docs_response.status_code == HTTPStatus.NOT_FOUND
+    assert redoc_response.status_code == HTTPStatus.NOT_FOUND
+    assert openapi_response.status_code == HTTPStatus.NOT_FOUND
+
+    get_settings.cache_clear()
+
+
+@pytest.mark.anyio
+async def test_hsts_is_absent_by_default(test_app) -> None:
+    response = await _get(test_app, "/api/v1/health")
+
+    assert "strict-transport-security" not in response.headers
+
+
+@pytest.mark.anyio
+async def test_hsts_is_enabled_only_when_configured(monkeypatch) -> None:
+    monkeypatch.setenv("HSTS_ENABLED", "true")
+    monkeypatch.setenv("HSTS_MAX_AGE", "60")
+    get_settings.cache_clear()
+    app = create_app()
+
+    response = await _get(app, "/api/v1/health")
+
+    assert response.headers["strict-transport-security"] == (
+        "max-age=60; includeSubDomains"
+    )
+
+    get_settings.cache_clear()
+
+
+@pytest.mark.anyio
+async def test_csp_is_not_set_by_default_for_development_docs(test_app) -> None:
+    response = await _get(test_app, "/docs")
+
+    assert response.status_code == HTTPStatus.OK
+    assert "content-security-policy" not in response.headers

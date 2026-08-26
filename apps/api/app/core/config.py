@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     cors_allow_credentials: bool = False
     log_level: str = "INFO"
     log_format: str = "text"
+    api_docs_enabled: bool = True
+    security_headers_enabled: bool = True
+    hsts_enabled: bool = False
+    hsts_max_age: int = 31536000
+    content_security_policy: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

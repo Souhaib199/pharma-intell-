@@ -5,7 +5,11 @@ from app.api.v1.health import router as health_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
-from app.core.middleware import REQUEST_ID_HEADER, RequestIDMiddleware
+from app.core.middleware import (
+    REQUEST_ID_HEADER,
+    RequestIDMiddleware,
+    SecurityHeadersMiddleware,
+)
 
 API_V1_PREFIX = "/api/v1"
 
@@ -17,6 +21,9 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
+        docs_url="/docs" if settings.api_docs_enabled else None,
+        redoc_url="/redoc" if settings.api_docs_enabled else None,
+        openapi_url="/openapi.json" if settings.api_docs_enabled else None,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -27,6 +34,13 @@ def create_app() -> FastAPI:
         expose_headers=[REQUEST_ID_HEADER],
     )
     app.add_middleware(RequestIDMiddleware, app_name=settings.app_name)
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        enabled=settings.security_headers_enabled,
+        hsts_enabled=settings.hsts_enabled,
+        hsts_max_age=settings.hsts_max_age,
+        content_security_policy=settings.content_security_policy,
+    )
     register_exception_handlers(app)
     app.include_router(health_router, prefix=API_V1_PREFIX)
 
