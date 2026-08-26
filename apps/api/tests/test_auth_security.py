@@ -297,4 +297,5 @@ def test_foundational_permissions_are_bounded() -> None:
         "users.manage",
         "roles.read",
         "roles.manage",
+        "audit.read",
     }

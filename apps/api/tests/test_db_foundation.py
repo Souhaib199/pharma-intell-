@@ -45,3 +45,4 @@ def test_sqlalchemy_metadata_exists() -> None:
     assert "permissions" in target_metadata.tables
     assert "user_roles" in target_metadata.tables
     assert "role_permissions" in target_metadata.tables
+    assert "audit_events" in target_metadata.tables

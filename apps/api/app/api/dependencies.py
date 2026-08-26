@@ -14,6 +14,7 @@ from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.rbac.schemas import validate_permission_code
 from app.services.administration import AdministrationService
+from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
 from app.services.authorization import CurrentActor
 from app.services.throttling import LoginThrottleService
@@ -30,13 +31,6 @@ def get_login_throttle(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> LoginThrottleService:
     return LoginThrottleService(get_redis_client(settings), settings)
-
-
-def get_administration_service(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> AdministrationService:
-    return AdministrationService(session, settings)
 
 
 async def get_current_authentication(
@@ -71,6 +65,26 @@ async def get_current_actor(
     """Resolve the transport-independent actor from the current session."""
 
     return context.actor
+
+
+def get_administration_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> AdministrationService:
+    return AdministrationService(
+        session,
+        settings,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+    )
+
+
+def get_audit_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> AuditService:
+    return AuditService(session)
 
 
 def require_csrf_token(

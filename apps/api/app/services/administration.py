@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.domains.audit.actions import AuditActionCode
 from app.domains.auth.models import UserCredential
 from app.domains.rbac.models import Permission, Role, RolePermission, RoleStatus, UserRole
 from app.domains.rbac.permissions import (
@@ -35,6 +36,7 @@ from app.schemas.admin import (
     AdminUserCreate,
     AdminUserUpdate,
 )
+from app.services.audit import AuditService
 from app.services.authentication import AuthenticationService
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
@@ -75,12 +77,22 @@ class RolePageResult:
 
 
 class AdministrationService:
-    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        *,
+        actor_user_id: UUID | None = None,
+        request_id: str | None = None,
+    ) -> None:
         self.session = session
         self.settings = settings
+        self.actor_user_id = actor_user_id
+        self.request_id = request_id
         self.tenants = TenantService(session)
         self.users = UserService(session)
         self.rbac = RBACService(session)
+        self.audit = AuditService(session)
         self.authentication = AuthenticationService(session, settings)
         self.passwords = PasswordHasherService(
             time_cost=settings.password_hash_time_cost,
@@ -98,10 +110,17 @@ class AdministrationService:
 
     async def update_tenant(self, tenant_id: UUID, data: AdminTenantUpdate) -> Tenant:
         tenant = await self.get_tenant(tenant_id)
-        return await self.tenants.update_tenant(
+        updated = await self.tenants.update_tenant(
             tenant,
             TenantUpdate.model_validate(data.model_dump(exclude_unset=True)),
         )
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.TENANT_UPDATED,
+            target_type="tenant",
+            target_id=tenant_id,
+        )
+        return updated
 
     async def create_user(self, tenant_id: UUID, data: AdminUserCreate) -> User:
         validate_new_password(data.password, self.settings)
@@ -126,6 +145,12 @@ class AdministrationService:
             await self.session.flush()
         except IntegrityError as exc:
             raise AdministrationConflict("A user with that email already exists.") from exc
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.USER_CREATED,
+            target_type="user",
+            target_id=user.id,
+        )
         return user
 
     async def get_user(self, tenant_id: UUID, user_id: UUID) -> User:
@@ -178,6 +203,7 @@ class AdministrationService:
         data: AdminUserUpdate,
     ) -> User:
         user = await self.get_user(tenant_id, user_id)
+        previous_status = user.status
         if "email" in data.model_fields_set and data.email:
             existing = await self.users.get_user_by_email(data.email)
             if existing is not None and existing.id != user.id:
@@ -191,9 +217,31 @@ class AdministrationService:
             )
         except IntegrityError as exc:
             raise AdministrationConflict("A user with that email already exists.") from exc
-        if updated.status == UserStatus.INACTIVE.value:
+        status_changed = previous_status != updated.status
+        if status_changed and updated.status == UserStatus.INACTIVE.value:
             await self.authentication.revoke_all_sessions_for_user(updated.id)
             await self._ensure_active_administrator_remains(tenant_id)
+        if status_changed and updated.status == UserStatus.INACTIVE.value:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.USER_DEACTIVATED,
+                target_type="user",
+                target_id=updated.id,
+            )
+        elif status_changed and updated.status == UserStatus.ACTIVE.value:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.USER_ACTIVATED,
+                target_type="user",
+                target_id=updated.id,
+            )
+        if set(data.model_fields_set) - {"status"} or not status_changed:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.USER_UPDATED,
+                target_type="user",
+                target_id=updated.id,
+            )
         return updated
 
     async def list_roles(
@@ -241,6 +289,20 @@ class AdministrationService:
             await self._replace_role_permissions(role, data.permission_codes)
         except IntegrityError as exc:
             raise AdministrationConflict("A role with that key or name already exists.") from exc
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.ROLE_CREATED,
+            target_type="role",
+            target_id=role.id,
+        )
+        for permission_code in data.permission_codes:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.ROLE_PERMISSION_ADDED,
+                target_type="role",
+                target_id=role.id,
+                metadata={"permission_code": permission_code},
+            )
         return await self.get_role(tenant_id, role.id)
 
     async def update_role(
@@ -249,7 +311,8 @@ class AdministrationService:
         role_id: UUID,
         data: AdminRoleUpdate,
     ) -> tuple[Role, list[str]]:
-        role, _ = await self.get_role(tenant_id, role_id)
+        role, previous_codes = await self.get_role(tenant_id, role_id)
+        previous_status = role.status
         role_fields = data.model_dump(exclude_unset=True, exclude={"permission_codes"})
         try:
             if role_fields:
@@ -264,6 +327,45 @@ class AdministrationService:
             raise AdministrationConflict("A role with that key or name already exists.") from exc
         if role.status == RoleStatus.INACTIVE.value or "permission_codes" in data.model_fields_set:
             await self._ensure_active_administrator_remains(tenant_id)
+        status_changed = previous_status != role.status
+        if status_changed and role.status == RoleStatus.INACTIVE.value:
+            action_code = AuditActionCode.ROLE_DEACTIVATED
+        elif status_changed and role.status == RoleStatus.ACTIVE.value:
+            action_code = AuditActionCode.ROLE_ACTIVATED
+        else:
+            action_code = None
+        if action_code is not None:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=action_code,
+                target_type="role",
+                target_id=role.id,
+            )
+        if set(role_fields) - {"status"}:
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.ROLE_UPDATED,
+                target_type="role",
+                target_id=role.id,
+            )
+        if "permission_codes" in data.model_fields_set:
+            current_codes = set(data.permission_codes or [])
+            for permission_code in sorted(set(previous_codes) - current_codes):
+                await self._record(
+                    tenant_id=tenant_id,
+                    action_code=AuditActionCode.ROLE_PERMISSION_REMOVED,
+                    target_type="role",
+                    target_id=role.id,
+                    metadata={"permission_code": permission_code},
+                )
+            for permission_code in sorted(current_codes - set(previous_codes)):
+                await self._record(
+                    tenant_id=tenant_id,
+                    action_code=AuditActionCode.ROLE_PERMISSION_ADDED,
+                    target_type="role",
+                    target_id=role.id,
+                    metadata={"permission_code": permission_code},
+                )
         return await self.get_role(tenant_id, role.id)
 
     async def assign_permission(
@@ -283,6 +385,13 @@ class AdministrationService:
             ) from exc
         except ValueError as exc:
             raise AdministrationConflict(str(exc)) from exc
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.ROLE_PERMISSION_ADDED,
+            target_type="role",
+            target_id=role.id,
+            metadata={"permission_code": code},
+        )
         return await self.get_role(tenant_id, role.id)
 
     async def remove_permission(
@@ -308,6 +417,13 @@ class AdministrationService:
         await self.session.delete(assignment)
         await self.session.flush()
         await self._ensure_active_administrator_remains(tenant_id)
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.ROLE_PERMISSION_REMOVED,
+            target_type="role",
+            target_id=role.id,
+            metadata={"permission_code": code},
+        )
         return await self.get_role(tenant_id, role.id)
 
     async def list_permissions(self) -> list[AdminPermissionRead]:
@@ -327,11 +443,19 @@ class AdministrationService:
         if role.status != RoleStatus.ACTIVE.value:
             raise AdministrationConflict("Inactive roles cannot be assigned.")
         try:
-            return await self.rbac.assign_role_to_tenant_user(tenant_id, user, role)
+            assignment = await self.rbac.assign_role_to_tenant_user(tenant_id, user, role)
         except IntegrityError as exc:
             raise AdministrationConflict("Role assignment conflicts with existing state.") from exc
         except ValueError as exc:
             raise AdministrationConflict(str(exc)) from exc
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.USER_ROLE_ASSIGNED,
+            target_type="user",
+            target_id=user.id,
+            metadata={"role_id": str(role.id)},
+        )
+        return assignment
 
     async def remove_role(self, tenant_id: UUID, user_id: UUID, role_id: UUID) -> None:
         user = await self.get_user(tenant_id, user_id)
@@ -342,6 +466,13 @@ class AdministrationService:
         await self.session.delete(assignment)
         await self.session.flush()
         await self._ensure_active_administrator_remains(tenant_id)
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.USER_ROLE_REMOVED,
+            target_type="user",
+            target_id=user.id,
+            metadata={"role_id": str(role.id)},
+        )
 
     async def _replace_role_permissions(self, role: Role, permission_codes: list[str]) -> None:
         desired = {self._validate_permission(code) for code in permission_codes}
@@ -426,3 +557,24 @@ class AdministrationService:
             return validate_permission_code(code)
         except ValueError as exc:
             raise AdministrationValidation("Permission code is not registered.") from exc
+
+    async def _record(
+        self,
+        *,
+        tenant_id: UUID,
+        action_code: AuditActionCode,
+        target_type: str,
+        target_id: UUID | None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        if self.actor_user_id is None or self.request_id is None:
+            raise RuntimeError("Administrative audit context is required.")
+        await self.audit.record_event(
+            tenant_id=tenant_id,
+            actor_user_id=self.actor_user_id,
+            action_code=action_code,
+            target_type=target_type,
+            target_id=target_id,
+            request_id=self.request_id,
+            metadata=metadata,
+        )

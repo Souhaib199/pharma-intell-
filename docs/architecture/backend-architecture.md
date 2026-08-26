@@ -117,8 +117,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - Role and user mutations that could remove the final active administrator are rejected. For this phase, an administrator is an active tenant user with both `users.manage` and `roles.manage` effective permissions.
 - Administration mutations are an audit boundary. A future audit system must record security-sensitive changes without putting request bodies, passwords, tokens, or unrelated personal data into ordinary request logs.
 
+## Security Audit Trail
+
+- Sensitive tenant-administration mutations append an `audit_events` record in the same PostgreSQL transaction as the business mutation. A failed transaction therefore produces no successful audit event, and a successful mutation cannot commit without its required event.
+- Audit events are created by trusted application services using the authenticated actor, tenant, middleware request ID, server/database time, stable action codes, and target identifiers. Frontend input cannot provide any audit identity or timestamp.
+- The audit service is intentionally append-only: ordinary application code exposes record and tenant-scoped read operations only. There are no update or delete methods or APIs, and audit rows are not an event-sourcing replacement for domain state.
+- Every event is tenant-owned. Actor UUIDs are retained as historical identifiers without a deleting foreign key so later account lifecycle changes cannot erase audit history; target IDs are identifiers rather than copied object snapshots.
+- Audit metadata is a small whitelist limited to safe capability/related-role identifiers. Passwords, hashes, tokens, cookies, headers, request bodies, personal profiles, and before/after snapshots are prohibited.
+- `audit.read` protects the paginated newest-first admin read API. Normal tenant scoping applies to both list and detail reads, with generic 404 behavior outside the actor tenant.
+- Logs serve diagnostics and operations; audit events serve accountable security and administration history. They are separate data-processing surfaces. Retention, purge/anonymization, legal basis, and customer-contract requirements must be defined explicitly for Algeria and each future country before any destructive retention mechanism is introduced.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, and operator provisioning foundations.
 
-The first protected tenant administration APIs now expose tenant settings, tenant-scoped users, roles, the registered permission catalog, and role assignments. No pharmaceutical business CRUD APIs are implemented yet.
+The first protected tenant administration APIs now expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. No pharmaceutical business CRUD APIs are implemented yet.
