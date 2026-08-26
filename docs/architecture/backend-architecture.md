@@ -108,8 +108,17 @@ Domain modules may later own their own models, schemas, and services if that str
 - Forwarded client IP headers are not trusted by default. Production deployment must define the trusted proxy topology before using forwarded addresses in abuse controls.
 - Pharma local defaults are isolated to API `18001`, frontend `5174`, PostgreSQL host port `55433`, and Redis host port `6380`; container service ports remain PostgreSQL `5432` and Redis `6379`.
 
+## Tenant Administration API
+
+- Tenant administration routes are a thin HTTP boundary over `AdministrationService`; they do not accept a client-selected tenant ID.
+- The trusted `CurrentActor.tenant_id` is the only tenant scope for tenant, user, role, and assignment operations. Services repeat tenant ownership checks so route authorization is not the only isolation control.
+- Administrative reads use bounded pagination (maximum 100 items) and may expose only the fields needed by the administrator workflow. Initial passwords are accepted only through the protected create-user API and are never returned or logged.
+- Cookie-authenticated state changes require the existing double-submit CSRF check. Cross-tenant or missing resource IDs return the same generic 404 response without disclosing ownership.
+- Role and user mutations that could remove the final active administrator are rejected. For this phase, an administrator is an active tenant user with both `users.manage` and `roles.manage` effective permissions.
+- Administration mutations are an audit boundary. A future audit system must record security-sensitive changes without putting request bodies, passwords, tokens, or unrelated personal data into ordinary request logs.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, and operator provisioning foundations.
 
-No public business CRUD APIs are implemented yet.
+The first protected tenant administration APIs now expose tenant settings, tenant-scoped users, roles, the registered permission catalog, and role assignments. No pharmaceutical business CRUD APIs are implemented yet.

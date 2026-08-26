@@ -83,6 +83,9 @@ class RBACService:
         result = await self.session.execute(select(Permission).where(Permission.code == code))
         return result.scalar_one_or_none()
 
+    async def get_user_role(self, tenant_id: UUID, user_id: UUID, role_id: UUID) -> UserRole | None:
+        return await self._get_user_role(tenant_id, user_id, role_id)
+
     async def assign_role_to_tenant_user(
         self,
         tenant_id: UUID,

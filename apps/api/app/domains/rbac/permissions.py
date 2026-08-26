@@ -11,3 +11,19 @@ class PermissionCode(StrEnum):
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
+
+PERMISSION_DESCRIPTIONS = {
+    PermissionCode.TENANT_READ.value: "Read the current tenant configuration.",
+    PermissionCode.TENANT_MANAGE.value: "Update the current tenant configuration.",
+    PermissionCode.USERS_READ.value: "Read users in the current tenant.",
+    PermissionCode.USERS_MANAGE.value: "Create and manage users in the current tenant.",
+    PermissionCode.ROLES_READ.value: "Read roles and permissions in the current tenant.",
+    PermissionCode.ROLES_MANAGE.value: "Create and manage roles in the current tenant.",
+}
+
+TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(
+    {
+        PermissionCode.USERS_MANAGE.value,
+        PermissionCode.ROLES_MANAGE.value,
+    }
+)
