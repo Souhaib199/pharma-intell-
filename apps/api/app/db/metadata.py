@@ -1,5 +1,6 @@
 from app.db.base import Base
 from app.domains.tenants import models as tenant_models  # noqa: F401
+from app.domains.users import models as user_models  # noqa: F401
 
 # Model modules are imported here so Alembic can discover them.
 target_metadata = Base.metadata

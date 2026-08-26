@@ -66,8 +66,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - Tenant isolation is not complete yet; authentication, authorization, and central query scoping are future phases.
 - Tenant is not the same concept as pharmacy/customer.
 
+## User Identity
+
+- Users are tenant-owned personal-data records representing individual platform accounts.
+- Email is the initial account identity and is stored with a globally unique normalized email to avoid ambiguous login/account-recovery semantics.
+- Future access across multiple organizations should be modeled deliberately, for example through tenant membership, rather than duplicate email identities.
+- Authentication is deliberately separate from account identity; password hashes, sessions, tokens, MFA secrets, roles, and permissions are not part of the user foundation.
+- Tenant-owned user retrieval must require tenant context unless a documented account-recovery flow explicitly needs global email lookup.
+- User email and personal names must not be logged unnecessarily.
+- Destructive deletion is deferred until retention, audit, export, and erasure policies are defined.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and the tenant/company domain foundation.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and tenant/user domain foundations.
 
 No public business CRUD APIs are implemented yet.
