@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,7 +12,7 @@ class Settings(BaseSettings):
     redis_url: str | None = None
     ai_provider: str | None = None
     cors_allowed_origins: str = "http://localhost:5174"
-    cors_allow_credentials: bool = False
+    cors_allow_credentials: bool = True
     log_level: str = "INFO"
     log_format: str = "text"
     api_docs_enabled: bool = True
@@ -19,6 +20,17 @@ class Settings(BaseSettings):
     hsts_enabled: bool = False
     hsts_max_age: int = 31536000
     content_security_policy: str | None = None
+    session_ttl_seconds: int = 28800
+    session_cookie_name: str = "pharma_session"
+    session_cookie_secure: bool = False
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    csrf_cookie_name: str = "pharma_csrf"
+    csrf_header_name: str = "X-CSRF-Token"
+    password_hash_time_cost: int = 3
+    password_hash_memory_cost: int = 65536
+    password_hash_parallelism: int = 4
+    password_hash_hash_len: int = 32
+    password_hash_salt_len: int = 16
 
     model_config = SettingsConfigDict(
         env_file=".env",

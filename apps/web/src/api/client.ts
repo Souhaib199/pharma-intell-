@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = "http://localhost:8001";
+const DEFAULT_API_BASE_URL = "http://localhost:18001";
 
 export class ApiClientError extends Error {
   constructor(
@@ -21,6 +21,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   try {
     response = await fetch(url, {
       ...init,
+      credentials: "include",
       headers: {
         Accept: "application/json",
         ...init?.headers,

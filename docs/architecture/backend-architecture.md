@@ -92,8 +92,19 @@ Domain modules may later own their own models, schemas, and services if that str
 - Frontend code must not be trusted as the authorization source; future backend authorization middleware must enforce permissions server-side.
 - RBAC data is security-sensitive and should not be logged as full permission sets or with user email during normal authorization checks.
 
+## Authentication
+
+- Authentication is email/password login backed by Argon2id password hashes. Hashing and verification remain behind the password security service, with centrally configurable parameters and automatic rehash when parameters change.
+- Login creates an opaque, cryptographically random server-side session token. The raw token is sent only in an HttpOnly session cookie and is never stored in PostgreSQL; only a SHA-256 digest is persisted in `auth_sessions`.
+- `user_credentials` is separate from user identity and is one-to-one through the user primary key. Credentials and sessions cascade with deliberate user deletion behavior; no password hash or token is part of an API response.
+- Session validity requires an unrevoked, unexpired session, an active user, and an active tenant. Session lookup is indexed and PostgreSQL remains the source of truth, so API processes remain horizontally scalable without Redis.
+- Local cookies can use `Secure=false`; HTTPS deployments must use `Secure=true`. Cookies use an explicit name, `Path=/`, no broad domain, and configurable SameSite policy.
+- Cookie-authenticated state-changing routes must enforce the double-submit CSRF boundary: a non-HttpOnly CSRF cookie must match the `X-CSRF-Token` request header. SameSite and CORS are defense-in-depth, not the CSRF control. Login is the unauthenticated exception; future mutations must opt into CSRF enforcement.
+- Distributed login throttling and account-abuse protection are deferred to a dedicated security phase. A future implementation must use shared infrastructure such as Redis rather than an in-memory process-local counter.
+- There is no public registration or default credential bootstrap. Production tenant/user provisioning requires a deliberate later mechanism. Native mobile clients may use another secure authentication transport while reusing the same authorization and domain boundaries.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, and tenant/user/RBAC domain foundations.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, and the initial password/session authentication foundation.
 
 No public business CRUD APIs are implemented yet.

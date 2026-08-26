@@ -8,7 +8,7 @@ endif
 
 COMPOSE ?= docker compose --project-name pharma-intelligence
 API_HOST ?= 0.0.0.0
-API_PORT ?= 8001
+API_PORT ?= 18001
 WEB_HOST ?= 0.0.0.0
 WEB_PORT ?= 5174
 API_PYTHON ?= .venv/bin/python

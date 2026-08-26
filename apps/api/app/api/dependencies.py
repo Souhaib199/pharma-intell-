@@ -1,24 +1,79 @@
 """FastAPI dependency boundaries for authentication and authorization."""
 
+import hmac
 from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
+from app.db.session import get_async_session_factory, get_db_session
 from app.domains.rbac.schemas import validate_permission_code
+from app.services.authentication import AuthenticatedContext, AuthenticationService
 from app.services.authorization import CurrentActor
 
 
-async def get_current_actor() -> CurrentActor:
-    """Authentication adapter hook; access is denied until one is configured."""
+def get_authentication_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthenticationService:
+    return AuthenticationService(session, settings)
 
-    raise ApplicationError(
-        code="unauthenticated",
-        message="Authentication required",
-        status_code=HTTPStatus.UNAUTHORIZED,
-    )
+
+async def get_current_authentication(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthenticatedContext:
+    raw_session_token = request.cookies.get(settings.session_cookie_name)
+    if raw_session_token is None:
+        raise ApplicationError(
+            code="unauthenticated",
+            message="Authentication required",
+            status_code=HTTPStatus.UNAUTHORIZED,
+        )
+
+    async with get_async_session_factory()() as session:
+        context = await AuthenticationService(session, settings).resolve_session(raw_session_token)
+
+    if context is None:
+        raise ApplicationError(
+            code="unauthenticated",
+            message="Authentication required",
+            status_code=HTTPStatus.UNAUTHORIZED,
+        )
+
+    request.state.auth_session_id = context.session.id
+    return context
+
+
+async def get_current_actor(
+    context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
+) -> CurrentActor:
+    """Resolve the transport-independent actor from the current session."""
+
+    return context.actor
+
+
+def require_csrf_token(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Protect cookie-authenticated state changes with a double-submit token."""
+
+    if request.cookies.get(settings.session_cookie_name) is None:
+        return
+
+    cookie_token = request.cookies.get(settings.csrf_cookie_name)
+    header_token = request.headers.get(settings.csrf_header_name)
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        raise ApplicationError(
+            code="csrf_failed",
+            message="CSRF validation failed",
+            status_code=HTTPStatus.FORBIDDEN,
+        )
 
 
 async def require_authenticated_actor(
