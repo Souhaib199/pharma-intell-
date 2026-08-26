@@ -79,6 +79,8 @@ make test
 make check
 ```
 
+Continuous integration runs backend tests, Python compile checks, frontend production build, Docker Compose configuration validation, and basic repository hygiene checks on pushes and pull requests to `main`. Secret scanning should still be enforced through GitHub security features; CI only blocks obvious tracked env/key files.
+
 Local URLs:
 
 - API: `http://localhost:8001`

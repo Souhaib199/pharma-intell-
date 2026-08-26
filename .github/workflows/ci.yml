@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools
+          python -m pip install -e ".[dev]"
+
+      - name: Compile Python sources
+        run: python -m compileall app tests alembic
+
+      - name: Run tests
+        run: python -m pytest
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+  compose:
+    name: Compose
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: docker compose --project-name pharma-intelligence config
+
+  repository-safety:
+    name: Repository Safety
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace in changed files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
+            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+          git diff --check "$BASE_SHA" HEAD
+
+      - name: Check tracked file sizes
+        run: |
+          max_bytes=5242880
+          failed=0
+
+          while IFS= read -r -d '' file; do
+            bytes="$(wc -c < "$file")"
+            if [ "$bytes" -gt "$max_bytes" ]; then
+              echo "::error file=$file::Tracked file is larger than 5 MiB ($bytes bytes)."
+              failed=1
+            fi
+          done < <(git ls-files -z)
+
+          exit "$failed"
+
+      - name: Check tracked environment and key files
+        run: |
+          tracked_env_files="$(
+            git ls-files \
+              | awk '($0 ~ /(^|\/)\.env($|[.])/) && ($0 !~ /(^|\/)\.env\.example$/) { print }'
+          )"
+
+          secret_like_files="$(
+            git ls-files \
+              | awk 'tolower($0) ~ /(^|\/)(id_rsa|id_dsa|id_ecdsa|id_ed25519|[^\/]+\.(pem|p12|pfx|key))$/ { print }'
+          )"
+
+          if [ -n "$tracked_env_files" ]; then
+            echo "::error::Tracked environment files are not allowed except .env.example:"
+            echo "$tracked_env_files"
+            exit 1
+          fi
+
+          if [ -n "$secret_like_files" ]; then
+            echo "::error::Tracked private key or certificate secret files are not allowed:"
+            echo "$secret_like_files"
+            exit 1
+          fi
