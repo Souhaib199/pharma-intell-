@@ -1,0 +1,90 @@
+"""Trusted operator CLI for administrative provisioning."""
+
+import argparse
+import asyncio
+import getpass
+import sys
+
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
+
+from app.core.config import get_settings
+from app.db.session import create_db_engine, create_session_factory
+from app.domains.tenants.schemas import TenantCreate
+from app.domains.users.schemas import UserCreate
+from app.services.provisioning import ProvisioningConflict, TenantAdminProvisioningService
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    provision = commands.add_parser("create-tenant-admin")
+    provision.add_argument("--legal-name", required=True)
+    provision.add_argument("--display-name", required=True)
+    provision.add_argument("--tenant-slug", required=True)
+    provision.add_argument("--email", required=True)
+    provision.add_argument("--first-name", required=True)
+    provision.add_argument("--last-name", required=True)
+    return parser
+
+
+async def _create_tenant_admin(args: argparse.Namespace, password: str) -> int:
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is required for provisioning.")
+
+    engine = create_db_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    try:
+        async with session_factory() as session:
+            try:
+                result = await TenantAdminProvisioningService(session, settings).provision(
+                    tenant=TenantCreate(
+                        legal_name=args.legal_name,
+                        display_name=args.display_name,
+                        slug=args.tenant_slug,
+                    ),
+                    user=UserCreate(
+                        email=args.email,
+                        first_name=args.first_name,
+                        last_name=args.last_name,
+                    ),
+                    password=password,
+                )
+            except IntegrityError as exc:
+                raise ProvisioningConflict(
+                    "Tenant or user data conflicts with existing records."
+                ) from exc
+    finally:
+        await engine.dispose()
+
+    print(
+        f"Created tenant-admin: tenant_id={result.tenant_id} "
+        f"user_id={result.user_id} email={result.email} role={result.role_key}"
+    )
+    return 0
+
+
+def main() -> int:
+    args = _parser().parse_args()
+    if args.command != "create-tenant-admin":
+        return 2
+
+    password = getpass.getpass("New administrator password: ")
+    confirmation = getpass.getpass("Confirm administrator password: ")
+    if password != confirmation:
+        print("Passwords do not match.", file=sys.stderr)
+        return 2
+
+    try:
+        return asyncio.run(_create_tenant_admin(args, password))
+    except (ProvisioningConflict, ValidationError, ValueError) as exc:
+        print(f"Provisioning rejected: {exc}", file=sys.stderr)
+        return 2
+    except Exception:
+        print("Provisioning failed.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

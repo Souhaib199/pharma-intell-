@@ -100,11 +100,16 @@ Domain modules may later own their own models, schemas, and services if that str
 - Session validity requires an unrevoked, unexpired session, an active user, and an active tenant. Session lookup is indexed and PostgreSQL remains the source of truth, so API processes remain horizontally scalable without Redis.
 - Local cookies can use `Secure=false`; HTTPS deployments must use `Secure=true`. Cookies use an explicit name, `Path=/`, no broad domain, and configurable SameSite policy.
 - Cookie-authenticated state-changing routes must enforce the double-submit CSRF boundary: a non-HttpOnly CSRF cookie must match the `X-CSRF-Token` request header. SameSite and CORS are defense-in-depth, not the CSRF control. Login is the unauthenticated exception; future mutations must opt into CSRF enforcement.
-- Distributed login throttling and account-abuse protection are deferred to a dedicated security phase. A future implementation must use shared infrastructure such as Redis rather than an in-memory process-local counter.
-- There is no public registration or default credential bootstrap. Production tenant/user provisioning requires a deliberate later mechanism. Native mobile clients may use another secure authentication transport while reusing the same authorization and domain boundaries.
+- Login abuse protection uses Redis-backed expiring account, direct-source, and combined buckets. The account identifier is an HMAC digest, raw email addresses and client headers are not used as Redis keys, and source identity comes from the direct connection address until a trusted reverse-proxy boundary is explicitly configured.
+- Redis throttling has bounded socket timeouts and one pooled client per process. Production configuration requires Redis and `AUTH_THROTTLE_KEY_SECRET`; a runtime Redis outage fails open for authentication availability but emits a security warning, while deployment monitoring must treat degraded throttling as an incident signal. The basic health endpoint does not perform a Redis readiness check.
+- There is no public registration or default credential bootstrap. The first tenant administrator is provisioned transactionally by a trusted backend operator through `python -m app.cli create-tenant-admin`, with an interactive password prompt and no password command argument. Existing tenant slugs and emails are rejected, and no existing password is reset.
+- Newly provisioned passwords use a centralized length policy that permits passphrases and avoids arbitrary character-class requirements; Argon2id remains the hashing boundary. Production must configure `AUTH_THROTTLE_KEY_SECRET` so privacy-safe throttling identifiers are deterministic across API instances.
+- Administrative deactivation flows must call the authentication service's user-session revocation capability. Session count/device tracking and password reset tooling are deferred until their security and privacy requirements are defined.
+- Forwarded client IP headers are not trusted by default. Production deployment must define the trusted proxy topology before using forwarded addresses in abuse controls.
+- Pharma local defaults are isolated to API `18001`, frontend `5174`, PostgreSQL host port `55433`, and Redis host port `6380`; container service ports remain PostgreSQL `5432` and Redis `6379`.
 
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, and the initial password/session authentication foundation.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, and operator provisioning foundations.
 
 No public business CRUD APIs are implemented yet.

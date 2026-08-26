@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
+from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.rbac.schemas import validate_permission_code
 from app.services.authentication import AuthenticatedContext, AuthenticationService
 from app.services.authorization import CurrentActor
+from app.services.throttling import LoginThrottleService
 
 
 def get_authentication_service(
@@ -21,6 +23,12 @@ def get_authentication_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthenticationService:
     return AuthenticationService(session, settings)
+
+
+def get_login_throttle(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LoginThrottleService:
+    return LoginThrottleService(get_redis_client(settings), settings)
 
 
 async def get_current_authentication(

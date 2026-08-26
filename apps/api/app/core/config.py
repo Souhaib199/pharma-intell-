@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,9 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     database_url: str | None = None
     redis_url: str | None = None
+    redis_socket_connect_timeout_seconds: float = 1.0
+    redis_socket_timeout_seconds: float = 1.0
+    redis_health_check_interval_seconds: int = 30
     ai_provider: str | None = None
     cors_allowed_origins: str = "http://localhost:5174"
     cors_allow_credentials: bool = True
@@ -31,6 +35,16 @@ class Settings(BaseSettings):
     password_hash_parallelism: int = 4
     password_hash_hash_len: int = 32
     password_hash_salt_len: int = 16
+    password_min_length: int = 12
+    password_max_length: int = 1024
+    auth_throttle_enabled: bool = True
+    auth_throttle_key_secret: str | None = None
+    auth_throttle_account_limit: int = 20
+    auth_throttle_account_window_seconds: int = 900
+    auth_throttle_source_limit: int = 30
+    auth_throttle_source_window_seconds: int = 60
+    auth_throttle_combined_limit: int = 5
+    auth_throttle_combined_window_seconds: int = 300
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -38,6 +52,17 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_production_throttling(self) -> "Settings":
+        if self.app_env.lower() in {"production", "prod"} and self.auth_throttle_enabled:
+            if not self.redis_url:
+                raise ValueError("REDIS_URL is required when production throttling is enabled.")
+            if not self.auth_throttle_key_secret:
+                raise ValueError(
+                    "AUTH_THROTTLE_KEY_SECRET is required when production throttling is enabled."
+                )
+        return self
 
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]

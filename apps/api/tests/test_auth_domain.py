@@ -171,6 +171,16 @@ async def test_revoke_session_updates_only_matching_active_session() -> None:
     session.execute.assert_awaited_once()
 
 
+@pytest.mark.anyio
+async def test_revoke_all_sessions_for_user_updates_every_active_session() -> None:
+    session = Mock()
+    session.execute = AsyncMock(return_value=Mock(rowcount=3))
+    service = AuthenticationService(session, Settings())
+
+    assert await service.revoke_all_sessions_for_user(uuid4()) == 3
+    session.execute.assert_awaited_once()
+
+
 def test_authentication_models_are_registered_without_password_exposure_in_schema() -> None:
     assert target_metadata is Base.metadata
     assert "user_credentials" in target_metadata.tables

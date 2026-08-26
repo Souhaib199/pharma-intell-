@@ -91,7 +91,7 @@ Local URLs:
 - API docs: `http://localhost:18001/docs`
 - Health: `http://localhost:18001/api/v1/health`
 - Frontend: `http://localhost:5174`
-- PostgreSQL: `localhost:5433`
+- PostgreSQL: `localhost:55433`
 - Redis: `localhost:6380`
 
 Configuration:
@@ -99,5 +99,7 @@ Configuration:
 - Root `.env` configures Docker Compose and backend runtime values.
 - `apps/web/.env` configures Vite variables such as `VITE_API_BASE_URL`.
 - Cookie-based authentication uses the API session and CSRF cookies; production HTTPS must enable `SESSION_COOKIE_SECURE=true`.
+- Login abuse protection uses Redis-backed, privacy-safe throttling. Production must configure `AUTH_THROTTLE_KEY_SECRET`; Redis outages are fail-open but emit a security warning for operational detection.
+- Administrative bootstrap is operator-only: from the repository root, use `PYTHONPATH=apps/api python -m app.cli create-tenant-admin` with an interactive password prompt. There is no public registration or default administrator credential.
 - Docker Compose uses the `pharma-intelligence` project namespace for isolated local containers, networks, and volumes.
 - Never commit real `.env` files or production secrets.

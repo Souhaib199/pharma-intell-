@@ -8,7 +8,7 @@ from app.db.base import Base
 from app.db.metadata import target_metadata
 from app.db.session import create_db_engine, create_session_factory
 
-TEST_DATABASE_URL = "postgresql+psycopg://pharma_user:db_pass@localhost:5432/pharma_intelligence"
+TEST_DATABASE_URL = "postgresql+psycopg://pharma_user:db_pass@localhost:55433/pharma_intelligence"
 
 
 def test_database_url_is_loaded_and_accepted(monkeypatch) -> None:

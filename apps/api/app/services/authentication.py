@@ -138,6 +138,20 @@ class AuthenticationService:
         )
         return bool(result.rowcount)
 
+    async def revoke_all_sessions_for_user(self, user_id: UUID) -> int:
+        """Invalidate every active session for administrative deactivation flows."""
+
+        revoked_at = utc_now()
+        result = await self.session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=revoked_at, updated_at=revoked_at)
+        )
+        return int(result.rowcount or 0)
+
 
 def generate_csrf_token() -> str:
     return secrets.token_urlsafe(SESSION_TOKEN_BYTES)

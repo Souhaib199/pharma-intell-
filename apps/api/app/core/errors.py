@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any
 
@@ -20,11 +21,13 @@ class ApplicationError(Exception):
         message: str,
         status_code: int = HTTPStatus.BAD_REQUEST,
         details: dict[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         self.code = code
         self.message = message
         self.status_code = status_code
         self.details = details
+        self.headers = dict(headers or {})
         super().__init__(message)
 
 
@@ -35,6 +38,7 @@ def build_error_response(
     status_code: int,
     request_id: str | None,
     details: dict[str, Any] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     error: dict[str, Any] = {
         "code": code,
@@ -45,12 +49,14 @@ def build_error_response(
     if details:
         error["details"] = details
 
-    headers = {REQUEST_ID_HEADER: request_id} if request_id else None
+    response_headers = dict(headers or {})
+    if request_id:
+        response_headers[REQUEST_ID_HEADER] = request_id
 
     return JSONResponse(
         status_code=status_code,
         content={"error": error},
-        headers=headers,
+        headers=response_headers or None,
     )
 
 
@@ -68,6 +74,7 @@ async def application_error_handler(
         status_code=exc.status_code,
         request_id=get_error_request_id(request),
         details=exc.details,
+        headers=exc.headers,
     )
 
 

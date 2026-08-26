@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,8 +13,17 @@ from app.core.middleware import (
     RequestIDMiddleware,
     SecurityHeadersMiddleware,
 )
+from app.core.redis import dispose_redis_client
+from app.db.session import dispose_db_engine
 
 API_V1_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+    await dispose_redis_client()
+    await dispose_db_engine()
 
 
 def create_app() -> FastAPI:
@@ -25,6 +36,7 @@ def create_app() -> FastAPI:
         docs_url="/docs" if settings.api_docs_enabled else None,
         redoc_url="/redoc" if settings.api_docs_enabled else None,
         openapi_url="/openapi.json" if settings.api_docs_enabled else None,
+        lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
