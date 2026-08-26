@@ -106,6 +106,7 @@ Domain modules may later own their own models, schemas, and services if that str
 - Newly provisioned passwords use a centralized length policy that permits passphrases and avoids arbitrary character-class requirements; Argon2id remains the hashing boundary. Production must configure `AUTH_THROTTLE_KEY_SECRET` so privacy-safe throttling identifiers are deterministic across API instances.
 - Administrative deactivation flows must call the authentication service's user-session revocation capability. Session count/device tracking and password reset tooling are deferred until their security and privacy requirements are defined.
 - Forwarded client IP headers are not trusted by default. Production deployment must define the trusted proxy topology before using forwarded addresses in abuse controls.
+- `GET /auth/me` exposes the authenticated user's effective permission codes for capability-aware client UX only. The backend remains the authorization source, and a client hiding a control never replaces route permission checks.
 - Pharma local defaults are isolated to API `18001`, frontend `5174`, PostgreSQL host port `55433`, and Redis host port `6380`; container service ports remain PostgreSQL `5432` and Redis `6379`.
 
 ## Tenant Administration API
@@ -115,6 +116,7 @@ Domain modules may later own their own models, schemas, and services if that str
 - Administrative reads use bounded pagination (maximum 100 items) and may expose only the fields needed by the administrator workflow. Initial passwords are accepted only through the protected create-user API and are never returned or logged.
 - Cookie-authenticated state changes require the existing double-submit CSRF check. Cross-tenant or missing resource IDs return the same generic 404 response without disclosing ownership.
 - Role and user mutations that could remove the final active administrator are rejected. For this phase, an administrator is an active tenant user with both `users.manage` and `roles.manage` effective permissions.
+- Tenant-scoped role assignment reads use the authenticated tenant context and the registered `roles.read` capability; clients never provide a trusted tenant identifier.
 - Administration mutations are an audit boundary. A future audit system must record security-sensitive changes without putting request bodies, passwords, tokens, or unrelated personal data into ordinary request logs.
 
 ## Security Audit Trail

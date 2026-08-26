@@ -1,0 +1,41 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import { useAuth } from "../../auth/AuthContext";
+import { PageLoader, InlineError } from "../../components/ui/Feedback";
+import { AppLayout } from "../layout/AppLayout";
+import { AuditPage } from "../../features/admin/audit/AuditPage";
+import { OrganizationPage } from "../../features/admin/tenant/OrganizationPage";
+import { UsersPage } from "../../features/admin/users/UsersPage";
+import { RolesPage } from "../../features/admin/roles/RolesPage";
+import { OverviewPage } from "../../features/admin/OverviewPage";
+import { LoginPage } from "../../features/auth/LoginPage";
+
+function ProtectedRoute() {
+  const { status, error, refresh } = useAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The session could not be restored."} onRetry={() => void refresh()} /></main>;
+  if (status === "unauthenticated") return <Navigate to="/login" replace />;
+  return <AppLayout />;
+}
+
+function PublicRoute() {
+  const { status } = useAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "authenticated") return <Navigate to="/app/admin" replace />;
+  return <LoginPage />;
+}
+
+export function AppRouter() {
+  return <Routes>
+    <Route path="/login" element={<PublicRoute />} />
+    <Route path="/app" element={<ProtectedRoute />}>
+      <Route index element={<Navigate to="admin" replace />} />
+      <Route path="admin" element={<OverviewPage />} />
+      <Route path="admin/organization" element={<OrganizationPage />} />
+      <Route path="admin/users" element={<UsersPage />} />
+      <Route path="admin/roles" element={<RolesPage />} />
+      <Route path="admin/audit" element={<AuditPage />} />
+    </Route>
+    <Route path="*" element={<Navigate to="/app/admin" replace />} />
+  </Routes>;
+}

@@ -101,4 +101,4 @@ async def logout(
 async def me(
     context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
 ) -> AuthenticatedUserRead:
-    return AuthenticatedUserRead.from_user(context.user)
+    return AuthenticatedUserRead.from_user(context.user, context.actor.permissions)

@@ -159,6 +159,12 @@ class AdministrationService:
             raise AdministrationNotFound
         return user
 
+    async def list_user_roles(self, tenant_id: UUID, user_id: UUID) -> list[tuple[Role, list[str]]]:
+        await self.get_user(tenant_id, user_id)
+        roles = await self.rbac.list_roles_for_tenant_user(tenant_id, user_id)
+        permissions = await self._permissions_for_roles([role.id for role in roles])
+        return [(role, permissions.get(role.id, [])) for role in roles]
+
     async def list_users(
         self,
         tenant_id: UUID,

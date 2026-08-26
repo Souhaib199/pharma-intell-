@@ -12,11 +12,44 @@ from app.api.v1.admin._helpers import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.domains.users.models import UserStatus
-from app.schemas.admin import AdminUserCreate, AdminUserPage, AdminUserRead, AdminUserUpdate
+from app.schemas.admin import (
+    AdminRoleRead,
+    AdminUserCreate,
+    AdminUserPage,
+    AdminUserRead,
+    AdminUserUpdate,
+)
 from app.services.administration import AdministrationService
 from app.services.authorization import CurrentActor
 
 router = APIRouter(prefix="/users", tags=["Administration - Users"])
+
+
+@router.get("/{user_id}/roles", response_model=list[AdminRoleRead])
+async def list_user_roles(
+    user_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.ROLES_READ))],
+    service: Annotated[AdministrationService, Depends(get_administration_service)],
+) -> list[AdminRoleRead]:
+    try:
+        roles = await service.list_user_roles(current_tenant_id(actor), user_id)
+    except Exception as exc:
+        raise_admin_error(exc)
+    return [_role_read(role, codes) for role, codes in roles]
+
+
+def _role_read(role, permission_codes: list[str]) -> AdminRoleRead:
+    return AdminRoleRead(
+        id=role.id,
+        tenant_id=role.tenant_id,
+        name=role.name,
+        key=role.key,
+        description=role.description,
+        status=role.status,
+        permission_codes=permission_codes,
+        created_at=role.created_at,
+        updated_at=role.updated_at,
+    )
 
 
 @router.get("", response_model=AdminUserPage)

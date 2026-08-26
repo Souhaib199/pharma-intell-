@@ -260,4 +260,5 @@ def test_admin_routes_are_registered() -> None:
     assert "/api/v1/admin/users" in paths
     assert "/api/v1/admin/roles" in paths
     assert "/api/v1/admin/permissions" in paths
+    assert "/api/v1/admin/users/{user_id}/roles" in paths
     assert REQUEST_ID_HEADER == "X-Request-ID"

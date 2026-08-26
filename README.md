@@ -33,7 +33,7 @@ Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
 
 ## Development Status
 
-Early foundation. No application modules or business features have been implemented yet.
+Early product foundation. The authenticated Administration Console is available; pharmaceutical distribution workflows follow in later phases.
 
 ## Local Development
 
@@ -61,6 +61,9 @@ Frontend setup:
 cd apps/web
 npm install
 ```
+
+Frontend tests and the authenticated app shell are run with `npm test` and `npm run build`.
+The Vite API base URL is configured with `VITE_API_BASE_URL` in `apps/web/.env`.
 
 Run from the repository root:
 

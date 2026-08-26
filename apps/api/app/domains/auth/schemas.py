@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
@@ -17,9 +18,14 @@ class AuthenticatedUserRead(BaseModel):
     first_name: str
     last_name: str
     is_active: bool
+    permissions: list[str] = Field(default_factory=list)
 
     @classmethod
-    def from_user(cls, user: User) -> "AuthenticatedUserRead":
+    def from_user(
+        cls,
+        user: User,
+        permissions: Iterable[str] = (),
+    ) -> "AuthenticatedUserRead":
         return cls(
             id=user.id,
             tenant_id=user.tenant_id,
@@ -27,4 +33,5 @@ class AuthenticatedUserRead(BaseModel):
             first_name=user.first_name,
             last_name=user.last_name,
             is_active=user.status == "active",
+            permissions=sorted(permissions),
         )

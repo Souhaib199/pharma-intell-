@@ -195,6 +195,21 @@ async def test_rbac_service_rejects_cross_tenant_role_assignment() -> None:
 
 
 @pytest.mark.anyio
+async def test_rbac_service_lists_roles_for_a_tenant_user() -> None:
+    session = Mock()
+    session.execute = AsyncMock()
+    service = RBACService(session)
+    tenant_id = new_uuid()
+    role = build_role(tenant_id=tenant_id)
+    session.execute.return_value = ScalarListResult([role])
+
+    roles = await service.list_roles_for_tenant_user(tenant_id, new_uuid())
+
+    assert roles == [role]
+    session.execute.assert_awaited_once()
+
+
+@pytest.mark.anyio
 async def test_rbac_service_rejects_duplicate_user_role_assignment() -> None:
     session = Mock()
     session.execute = AsyncMock(return_value=ScalarOneOrNoneResult(Mock()))

@@ -123,6 +123,7 @@ async def test_login_sets_opaque_httponly_session_cookie(auth_app) -> None:
         "first_name": user.first_name,
         "last_name": user.last_name,
         "is_active": True,
+        "permissions": [],
     }
     assert any(
         "pharma_session=raw-session-token" in cookie and "HttpOnly" in cookie for cookie in cookies
@@ -205,7 +206,7 @@ async def test_me_and_authorized_dependency_use_current_authentication_context(a
 
     assert me_response.status_code == HTTPStatus.OK
     assert me_response.json()["id"] == str(user.id)
-    assert "permissions" not in me_response.json()
+    assert me_response.json()["permissions"] == [PermissionCode.USERS_READ]
     assert protected_response.status_code == HTTPStatus.OK
     assert protected_response.json() == {"tenant_id": str(user.tenant_id)}
 

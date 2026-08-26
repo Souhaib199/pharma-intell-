@@ -1,39 +1,68 @@
 const DEFAULT_API_BASE_URL = "http://localhost:18001";
+const CSRF_COOKIE_NAME = "pharma_csrf";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+type ErrorPayload = { error?: { code?: string; message?: string } };
+
+const safeMessages: Record<string, string> = {
+  unauthenticated: "Your session has ended. Please sign in again.",
+  forbidden: "You do not have permission to perform this action.",
+  not_found: "The requested resource was not found.",
+  conflict: "This change conflicts with the current workspace state.",
+  last_administrator_protected: "The workspace must retain an active administrator.",
+  too_many_attempts: "Too many attempts. Please wait and try again.",
+  invalid_credentials: "Invalid email or password.",
+  csrf_failed: "This action could not be verified. Refresh and try again.",
+  validation_error: "Check the highlighted fields and try again.",
+};
 
 export class ApiClientError extends Error {
-  constructor(
-    message: string,
-    public readonly status?: number,
-  ) {
+  constructor(message: string, public readonly status?: number, public readonly code?: string) {
     super(message);
     this.name = "ApiClientError";
   }
 }
 
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
   return (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "");
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${getApiBaseUrl()}${path}`;
+export function getCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${CSRF_COOKIE_NAME}=`));
+  return cookie ? decodeURIComponent(cookie.slice(CSRF_COOKIE_NAME.length + 1)) : null;
+}
 
+function publicErrorMessage(code: string | undefined, status: number): string {
+  if (code && safeMessages[code]) return safeMessages[code];
+  if (status === 429) return "This request was throttled. Please try again shortly.";
+  if (status >= 500) return "The service is temporarily unavailable. Please try again.";
+  return "The request could not be completed. Please try again.";
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method || "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (MUTATING_METHODS.has(method)) {
+    const csrf = getCsrfToken();
+    if (csrf) headers.set("X-CSRF-Token", csrf);
+  }
   let response: Response;
   try {
-    response = await fetch(url, {
-      ...init,
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-        ...init?.headers,
-      },
-    });
+    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: "include", headers });
   } catch {
-    throw new ApiClientError("API is unavailable");
+    throw new ApiClientError("The API is unavailable.");
   }
-
   if (!response.ok) {
-    throw new ApiClientError("API request failed", response.status);
+    let payload: ErrorPayload = {};
+    try { payload = (await response.json()) as ErrorPayload; } catch { /* Use the safe fallback. */ }
+    const code = payload.error?.code;
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("pharma:unauthorized"));
+    }
+    throw new ApiClientError(publicErrorMessage(code, response.status), response.status, code);
   }
-
-  return response.json() as Promise<T>;
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
 }

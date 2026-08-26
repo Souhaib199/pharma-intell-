@@ -1,0 +1,22 @@
+# Frontend Architecture
+
+The web application is a React and Vite client for the modular-monolith API. It is organized around application concerns, shared UI primitives, and feature ownership rather than a generic page template.
+
+## Boundaries
+
+- `app/` owns routing and the authenticated application shell.
+- `auth/` owns cookie-session restoration, login, logout, and capability-aware UX state.
+- `api/` owns typed HTTP calls, safe error mapping, credentials, and CSRF headers.
+- `components/ui/` owns small reusable interaction primitives such as dialogs, status badges, loading states, and toasts.
+- `features/admin/` owns tenant administration screens and their view-specific state.
+- The browser never stores passwords or session tokens. The backend remains authoritative for authentication, tenant scope, permissions, and lockout protection.
+
+## Session and Security
+
+The app restores the server-side cookie session through `GET /api/v1/auth/me`. Effective permission codes are returned for capability-aware presentation only; hidden controls are not an authorization boundary. State-changing requests include the CSRF token from the non-HttpOnly CSRF cookie through the centralized API client.
+
+API errors are mapped to safe user-facing messages. A 401 response clears the client session state and returns protected routes to the login screen. Server internals, credentials, tokens, and sensitive operational data are not logged or displayed.
+
+## Product Surface
+
+The initial authenticated surface is the Administration Console: overview, organization, users, roles and permissions, and the read-only audit trail. Successful responses remain resource-oriented and each feature owns its loading, empty, validation, permission, and error states. Future pharmaceutical workflows should be added as separate feature modules without moving authorization or tenant trust into the client.

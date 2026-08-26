@@ -86,6 +86,19 @@ class RBACService:
     async def get_user_role(self, tenant_id: UUID, user_id: UUID, role_id: UUID) -> UserRole | None:
         return await self._get_user_role(tenant_id, user_id, role_id)
 
+    async def list_roles_for_tenant_user(self, tenant_id: UUID, user_id: UUID) -> list[Role]:
+        result = await self.session.execute(
+            select(Role)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(
+                UserRole.tenant_id == tenant_id,
+                UserRole.user_id == user_id,
+                Role.tenant_id == tenant_id,
+            )
+            .order_by(Role.name, Role.id)
+        )
+        return list(result.scalars().all())
+
     async def assign_role_to_tenant_user(
         self,
         tenant_id: UUID,
