@@ -103,6 +103,7 @@ def _reservation_read(record: ReservationRecord) -> ReservationRead:
         quantity=record.reservation.quantity,
         status=ReservationStatus(record.reservation.status),
         released_at=record.reservation.released_at,
+        consumed_at=record.reservation.consumed_at,
         created_at=record.reservation.created_at,
     )
 

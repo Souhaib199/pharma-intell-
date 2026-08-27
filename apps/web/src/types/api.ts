@@ -154,7 +154,7 @@ export type WarehouseStatus = "active" | "inactive";
 export type LocationStatus = "active" | "inactive";
 export type LocationType = "storage" | "cold_room" | "quarantine" | "returns" | "staging";
 export type BatchStatus = "active" | "blocked";
-export type MovementType = "receipt" | "adjustment_in" | "adjustment_out" | "transfer_in" | "transfer_out";
+export type MovementType = "receipt" | "adjustment_in" | "adjustment_out" | "transfer_in" | "transfer_out" | "order_fulfillment";
 export type InventoryStatus = "available" | "near_expiry" | "expired" | "out_of_stock";
 export type ExpiryBucket = "expired" | "within_30_days" | "within_60_days" | "within_90_days" | "over_90_days";
 
@@ -198,7 +198,7 @@ export type Price = {
 };
 export type OrderStatus = "draft" | "submitted" | "confirmed" | "cancelled";
 export type AllocationStatus = "unallocated" | "allocated";
-export type ReservationStatus = "active" | "released";
+export type ReservationStatus = "active" | "released" | "consumed";
 export type OrderLine = {
   id: string; product_id: string; product_code: string; product_name: string;
   requested_quantity: number; unit_price: string; line_subtotal: string; available_quantity: number | null;
@@ -215,3 +215,12 @@ export type Order = {
   confirmed_at: string | null; cancelled_at: string | null; lines: OrderLine[]; reservations: Reservation[];
 };
 export type Availability = { product_id: string; on_hand: number; reserved: number; available: number };
+
+export type FulfillmentStatus = "pending" | "prepared" | "dispatched" | "delivered" | "cancelled";
+export type FulfillmentLine = { id: string; reservation_id: string; order_line_id: string; product_id: string; product_code: string; product_name: string; batch_id: string; batch_number: string; location_id: string; location_code: string; quantity: number; created_at: string };
+export type Fulfillment = { id: string; tenant_id: string; order_id: string; order_number: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; warehouse_id: string; warehouse_name: string; status: FulfillmentStatus; created_by: string; prepared_by: string | null; prepared_at: string | null; dispatched_at: string | null; delivered_at: string | null; created_at: string; updated_at: string; lines: FulfillmentLine[] };
+export type DeliveryStatus = "planned" | "ready" | "dispatched" | "delivered" | "cancelled";
+export type Delivery = { id: string; tenant_id: string; delivery_number: string; fulfillment_id: string; order_id: string; order_number: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; vehicle_id: string | null; vehicle_code: string | null; status: DeliveryStatus; planned_date: string | null; assigned_at: string | null; dispatched_at: string | null; delivered_at: string | null; delivery_notes: string | null; created_by: string; delivered_by: string | null; created_at: string; updated_at: string };
+export type VehicleStatus = "available" | "on_mission" | "maintenance" | "unavailable";
+export type MaintenanceState = "current" | "due" | "overdue";
+export type Vehicle = { id: string; tenant_id: string; vehicle_code: string; registration_plate: string; vehicle_type: string; capacity_notes: string | null; status: VehicleStatus; maintenance_state: MaintenanceState; created_at: string; updated_at: string };

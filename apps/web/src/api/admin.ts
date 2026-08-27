@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, DosageForm, ExpiryBucket, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MovementType, Order, OrderStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -146,3 +146,30 @@ export const confirmOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orde
 export const allocateOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/allocate`, { method: "POST" });
 export const cancelOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/cancel`, { method: "POST" });
 export const getAvailability = (productId: string) => apiRequest<Availability>(`/api/v1/orders/availability?product_id=${encodeURIComponent(productId)}`);
+
+export const getFulfillments = (page = 1, pageSize = 25, status: FulfillmentStatus | "" = "") => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (status) params.set("status", status);
+  return apiRequest<ApiPage<Fulfillment>>(`/api/v1/fulfillments?${params}`);
+};
+export const getFulfillment = (fulfillmentId: string) => apiRequest<Fulfillment>(`/api/v1/fulfillments/${fulfillmentId}`);
+export const fulfillOrder = (orderId: string, warehouse_id: string) => apiRequest<Fulfillment>(`/api/v1/orders/${orderId}/fulfill`, json("POST", { warehouse_id }));
+export const getDeliveries = (page = 1, pageSize = 25, filters: { search?: string; status?: DeliveryStatus | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Delivery>>(`/api/v1/deliveries?${params}`);
+};
+export const getDelivery = (deliveryId: string) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}`);
+export const createDelivery = (data: { fulfillment_id: string; planned_date?: string | null; delivery_notes?: string | null }) => apiRequest<Delivery>("/api/v1/deliveries", json("POST", data));
+export const updateDelivery = (deliveryId: string, data: { vehicle_id?: string | null; planned_date?: string | null; delivery_notes?: string | null }) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}`, json("PATCH", data));
+export const readyDelivery = (deliveryId: string) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}/ready`, { method: "POST" });
+export const dispatchDelivery = (deliveryId: string) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}/dispatch`, { method: "POST" });
+export const deliverDelivery = (deliveryId: string) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}/deliver`, { method: "POST" });
+export const cancelDelivery = (deliveryId: string) => apiRequest<Delivery>(`/api/v1/deliveries/${deliveryId}/cancel`, { method: "POST" });
+export const getVehicles = (page = 1, pageSize = 100, status: VehicleStatus | "" = "") => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (status) params.set("status", status);
+  return apiRequest<ApiPage<Vehicle>>(`/api/v1/vehicles?${params}`);
+};
+export const createVehicle = (data: { vehicle_code: string; registration_plate: string; vehicle_type: string; capacity_notes?: string | null }) => apiRequest<Vehicle>("/api/v1/vehicles", json("POST", data));
+export const updateVehicle = (vehicleId: string, data: { registration_plate?: string; vehicle_type?: string; capacity_notes?: string | null; status?: VehicleStatus; maintenance_state?: MaintenanceState }) => apiRequest<Vehicle>(`/api/v1/vehicles/${vehicleId}`, json("PATCH", data));

@@ -24,6 +24,12 @@ class PermissionCode(StrEnum):
     PRICING_MANAGE = "pricing.manage"
     ORDERS_READ = "orders.read"
     ORDERS_MANAGE = "orders.manage"
+    FULFILLMENT_READ = "fulfillment.read"
+    FULFILLMENT_MANAGE = "fulfillment.manage"
+    DELIVERIES_READ = "deliveries.read"
+    DELIVERIES_MANAGE = "deliveries.manage"
+    VEHICLES_READ = "vehicles.read"
+    VEHICLES_MANAGE = "vehicles.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -59,6 +65,12 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PRICING_MANAGE.value: "Create and manage tenant product prices.",
     PermissionCode.ORDERS_READ.value: "Read pharmacy orders and reservations.",
     PermissionCode.ORDERS_MANAGE.value: "Create, manage, and allocate pharmacy orders.",
+    PermissionCode.FULFILLMENT_READ.value: "Read order fulfillment and stock preparation.",
+    PermissionCode.FULFILLMENT_MANAGE.value: "Prepare and complete allocated order fulfillment.",
+    PermissionCode.DELIVERIES_READ.value: "Read tenant delivery plans and status.",
+    PermissionCode.DELIVERIES_MANAGE.value: "Create and manage tenant deliveries.",
+    PermissionCode.VEHICLES_READ.value: "Read tenant fleet vehicles.",
+    PermissionCode.VEHICLES_MANAGE.value: "Create and manage tenant fleet vehicles.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

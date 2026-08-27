@@ -149,6 +149,7 @@ class ReservationRead(BaseModel):
     quantity: int
     status: ReservationStatus
     released_at: datetime | None
+    consumed_at: datetime | None
     created_at: datetime
 
 

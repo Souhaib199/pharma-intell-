@@ -165,8 +165,16 @@ Domain modules may later own their own models, schemas, and services if that str
 - Reservations are tenant-scoped commercial commitments, not stock movements. Available stock is calculated from eligible on-hand balances minus active reservations.
 - Allocation locks eligible balance rows, applies deterministic FEFO ordering, and either reserves the full requested quantity or commits nothing. Cancellation releases active reservations transactionally.
 
+## Fulfillment and Logistics
+
+- `domains/fulfillment/` owns the physical transition from an allocated order to a prepared shipment. The operation locks the order, active reservations, and exact inventory balance rows in one transaction.
+- Fulfillment consumes active reservations, decrements `inventory_balances`, and appends an immutable `order_fulfillment` movement for every consumed stock line. A unique tenant/order fulfillment prevents duplicate physical consumption.
+- `domains/logistics/` owns delivery planning, vehicle availability, and explicit delivery transitions (`planned`, `ready`, `dispatched`, `delivered`, or `cancelled`). A delivery is created only for prepared fulfillment and a vehicle is assigned explicitly.
+- Vehicle mission state is controlled by dispatch and delivery transitions. Active vehicle assignment is unique within a tenant; route optimization, GPS, proof of delivery, and driver workflows are intentionally deferred.
+- Fulfillment and delivery permissions are tenant-scoped and audit actions record lifecycle changes without copying operational payloads.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, and warehouse inventory APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surfaces are the tenant-scoped pharmacy/customer network and product catalog. Warehouse inventory and batch/lot foundations are available; ordering, logistics, and other business domains remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, ordering, physical fulfillment, delivery planning, and vehicle availability. Invoicing, payments, receivables, GPS, route optimization, proof of delivery, and AI workflows remain future scope.

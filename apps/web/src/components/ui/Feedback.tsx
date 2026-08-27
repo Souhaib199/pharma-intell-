@@ -1,6 +1,8 @@
 import { AlertCircle, CheckCircle2, Info, LoaderCircle, X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useDirtyForm } from "../../app/navigation/UnsavedChangesProvider";
+
 export function LoadingBlock({ label = "Loading" }: { label?: string }) {
   return <div className="loadingBlock" role="status"><LoaderCircle className="spin" size={20} /><span>{label}</span></div>;
 }
@@ -20,9 +22,11 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  return <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
+  const { confirmDiscard } = useDirtyForm(false);
+  const close = () => { if (confirmDiscard()) onClose(); };
+  return <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) close(); }}>
     <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div className="modalHeader"><h2 id="modal-title">{title}</h2><button className="iconButton" aria-label="Close dialog" onClick={onClose}><X size={18} /></button></div>
+      <div className="modalHeader"><h2 id="modal-title">{title}</h2><button className="iconButton" aria-label="Close dialog" onClick={close}><X size={18} /></button></div>
       {children}
     </section>
   </div>;

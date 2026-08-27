@@ -39,6 +39,7 @@ class AllocationStatus(StrEnum):
 class ReservationStatus(StrEnum):
     ACTIVE = "active"
     RELEASED = "released"
+    CONSUMED = "consumed"
 
 
 class ProductPrice(IDMixin, TimestampMixin, Base):
@@ -201,7 +202,7 @@ class InventoryReservation(IDMixin, CreatedAtMixin, Base):
     __table_args__ = (
         CheckConstraint("quantity > 0", name="ck_inventory_reservations_quantity_positive"),
         CheckConstraint(
-            "status in ('active', 'released')", name="ck_inventory_reservations_status"
+            "status in ('active', 'released', 'consumed')", name="ck_inventory_reservations_status"
         ),
         ForeignKeyConstraint(
             ["tenant_id", "order_id"],
@@ -261,3 +262,4 @@ class InventoryReservation(IDMixin, CreatedAtMixin, Base):
         String(16), nullable=False, default=ReservationStatus.ACTIVE.value, server_default="active"
     )
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

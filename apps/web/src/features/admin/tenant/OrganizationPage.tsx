@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
 
 import { getTenant, updateTenant } from "../../../api/admin";
@@ -6,6 +6,7 @@ import { ApiClientError } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthContext";
 import { InlineError, LoadingBlock, PageLoader, StatusBadge } from "../../../components/ui/Feedback";
 import { useToast } from "../../../components/ui/ToastContext";
+import { useDirtyForm } from "../../../app/navigation/UnsavedChangesProvider";
 import type { Tenant } from "../../../types/api";
 import { PageFrame } from "../OverviewPage";
 
@@ -16,14 +17,16 @@ export function OrganizationPage() {
   const [form, setForm] = useState({ legal_name: "", display_name: "", country_code: "", default_currency_code: "", default_timezone: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const initial = useRef("");
+  const { markClean } = useDirtyForm(Boolean(tenant) && JSON.stringify(form) !== initial.current);
   const canManage = hasPermission("tenant.manage");
 
-  const load = () => { setError(""); getTenant().then((next) => { setTenant(next); setForm({ legal_name: next.legal_name, display_name: next.display_name, country_code: next.country_code, default_currency_code: next.default_currency_code, default_timezone: next.default_timezone }); }).catch((cause) => setError(cause instanceof ApiClientError ? cause.message : "Organization could not be loaded.")); };
+  const load = () => { setError(""); getTenant().then((next) => { const nextForm = { legal_name: next.legal_name, display_name: next.display_name, country_code: next.country_code, default_currency_code: next.default_currency_code, default_timezone: next.default_timezone }; initial.current = JSON.stringify(nextForm); setTenant(next); setForm(nextForm); }).catch((cause) => setError(cause instanceof ApiClientError ? cause.message : "Organization could not be loaded.")); };
   useEffect(load, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
-    try { const next = await updateTenant(form); setTenant(next); notify("success", "Organization details saved."); }
+    try { const next = await updateTenant(form); markClean(); setTenant(next); notify("success", "Organization details saved."); }
     catch (cause) { const message = cause instanceof ApiClientError ? cause.message : "Organization could not be saved."; setError(message); notify("error", message); }
     finally { setBusy(false); }
   }

@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { createOrder, getAvailability, getPharmacies, getPrices, getProducts } from "../../api/admin";
 import { ApiClientError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
+import { useDirtyForm } from "../../app/navigation/UnsavedChangesProvider";
 import { EmptyState, InlineError, LoadingBlock } from "../../components/ui/Feedback";
 import type { Availability, Pharmacy, Price, Product } from "../../types/api";
 import { PageFrame } from "../admin/OverviewPage";
@@ -26,6 +27,7 @@ export function OrderCreatePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { markClean } = useDirtyForm(Boolean(lines.length || pharmacyId || customerReference || notes));
   const priceByProduct = useMemo(() => new Map(prices.map((price) => [price.product_id, price])), [prices]);
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export function OrderCreatePage() {
     setSaving(true); setError("");
     try {
       const order = await createOrder({ pharmacy_id: pharmacyId, lines: lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })), customer_reference: customerReference || undefined, notes: notes || undefined });
+      markClean();
       navigate(`/app/orders/${order.id}`);
     } catch (cause) { setError(cause instanceof ApiClientError ? cause.message : "The order could not be created."); } finally { setSaving(false); }
   };

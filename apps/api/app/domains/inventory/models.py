@@ -50,6 +50,7 @@ class MovementType(StrEnum):
     ADJUSTMENT_OUT = "adjustment_out"
     TRANSFER_IN = "transfer_in"
     TRANSFER_OUT = "transfer_out"
+    ORDER_FULFILLMENT = "order_fulfillment"
 
 
 class Warehouse(IDMixin, TimestampMixin, Base):
@@ -224,13 +225,13 @@ class StockMovement(IDMixin, CreatedAtMixin, Base):
         CheckConstraint("quantity > 0", name="ck_stock_movements_quantity_positive"),
         CheckConstraint(
             "movement_type in ('receipt', 'adjustment_in', 'adjustment_out', "
-            "'transfer_in', 'transfer_out')",
+            "'transfer_in', 'transfer_out', 'order_fulfillment')",
             name="ck_stock_movements_type",
         ),
         CheckConstraint(
             "((movement_type in ('receipt', 'adjustment_in', 'transfer_in') and "
             "source_location_id is null and destination_location_id is not null) or "
-            "(movement_type in ('adjustment_out', 'transfer_out') and "
+            "(movement_type in ('adjustment_out', 'transfer_out', 'order_fulfillment') and "
             "source_location_id is not null and destination_location_id is null))",
             name="ck_stock_movements_location_direction",
         ),

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowRight, MapPin, Plus, Warehouse as WarehouseIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { ApiClientError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { EmptyState, InlineError, LoadingBlock, Modal, StatusBadge } from "../../components/ui/Feedback";
 import { useToast } from "../../components/ui/ToastContext";
+import { useDirtyForm } from "../../app/navigation/UnsavedChangesProvider";
 import type { Warehouse } from "../../types/api";
 import { PageFrame } from "../admin/OverviewPage";
 
@@ -20,6 +21,7 @@ export function WarehousePage() {
 
 function WarehouseForm({ onClose, onSaved }: { onClose: () => void; onSaved: (warehouse: Warehouse) => void }) {
   const [code, setCode] = useState(""); const [name, setName] = useState(""); const [city, setCity] = useState(""); const [region, setRegion] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { onSaved(await createWarehouse({ warehouse_code: code, name, city: city || null, region_code: region || null })); } catch (cause) { setError(cause instanceof ApiClientError ? cause.message : "Warehouse could not be created."); } finally { setBusy(false); } }
+  const initial = useRef(JSON.stringify({ code, name, city, region })).current; const { markClean } = useDirtyForm(JSON.stringify({ code, name, city, region }) !== initial);
+  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { const next = await createWarehouse({ warehouse_code: code, name, city: city || null, region_code: region || null }); markClean(); onSaved(next); } catch (cause) { setError(cause instanceof ApiClientError ? cause.message : "Warehouse could not be created."); } finally { setBusy(false); } }
   return <Modal title="Add warehouse" onClose={onClose}><form className="modalForm" onSubmit={submit}><p className="modalIntro">Create a tenant-scoped storage site. Locations can be added after the warehouse is saved.</p><label className="formField"><span className="fieldLabel">Warehouse code</span><input className="textInput" required placeholder="WH-ALG-01" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} /></label><label className="formField"><span className="fieldLabel">Name</span><input className="textInput" required placeholder="Algiers distribution hub" value={name} onChange={(event) => setName(event.target.value)} /></label><label className="formField"><span className="fieldLabel">City <small>Optional</small></span><input className="textInput" value={city} onChange={(event) => setCity(event.target.value)} /></label><label className="formField"><span className="fieldLabel">Region code <small>Optional</small></span><input className="textInput" value={region} onChange={(event) => setRegion(event.target.value)} /></label>{error ? <div className="formError formFull">{error}</div> : null}<div className="formActions formFull"><button className="secondaryButton" type="button" onClick={onClose}>Cancel</button><button className="primaryButton" disabled={busy}><Plus size={16} />{busy ? "Creating..." : "Create warehouse"}</button></div></form></Modal>;
 }

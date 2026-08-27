@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
+import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
 import { AuditPage } from "../../features/admin/audit/AuditPage";
 import { OrganizationPage } from "../../features/admin/tenant/OrganizationPage";
 import { UsersPage } from "../../features/admin/users/UsersPage";
@@ -25,6 +26,8 @@ import { OrdersPage } from "../../features/orders/OrdersPage";
 import { OrderCreatePage } from "../../features/orders/OrderCreatePage";
 import { OrderDetailPage } from "../../features/orders/OrderDetailPage";
 import { PricingPage } from "../../features/orders/PricingPage";
+import { FulfillmentDetailPage, FulfillmentPage } from "../../features/fulfillment/FulfillmentPage";
+import { DeliveriesPage, DeliveryDetailPage, VehiclesPage } from "../../features/logistics/LogisticsPages";
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -41,8 +44,8 @@ function PublicRoute() {
   return <LoginPage />;
 }
 
-export function AppRouter() {
-  return <Routes>
+export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
+  return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Routes>
     <Route path="/login" element={<PublicRoute />} />
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />
@@ -67,7 +70,12 @@ export function AppRouter() {
       <Route path="orders/new" element={<OrderCreatePage />} />
       <Route path="orders/:orderId" element={<OrderDetailPage />} />
       <Route path="pricing" element={<PricingPage />} />
+      <Route path="fulfillment" element={<FulfillmentPage />} />
+      <Route path="fulfillment/:fulfillmentId" element={<FulfillmentDetailPage />} />
+      <Route path="deliveries" element={<DeliveriesPage />} />
+      <Route path="deliveries/:deliveryId" element={<DeliveryDetailPage />} />
+      <Route path="vehicles" element={<VehiclesPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/admin" replace />} />
-  </Routes>;
+  </Routes></UnsavedChangesProvider>;
 }

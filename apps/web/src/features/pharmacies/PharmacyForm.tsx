@@ -1,9 +1,10 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { Save } from "lucide-react";
 
 import { createPharmacy, updatePharmacy, type PharmacyInput } from "../../api/admin";
 import { ApiClientError } from "../../api/client";
 import { Modal } from "../../components/ui/Feedback";
+import { useDirtyForm } from "../../app/navigation/UnsavedChangesProvider";
 import type { Pharmacy, PharmacyStatus } from "../../types/api";
 
 type PharmacyFormValues = {
@@ -47,6 +48,8 @@ export function PharmacyForm({ pharmacy, onClose, onSaved }: { pharmacy: Pharmac
   const [form, setForm] = useState(() => valuesFrom(pharmacy));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const initial = useRef(JSON.stringify(valuesFrom(pharmacy))).current;
+  const { markClean } = useDirtyForm(JSON.stringify(form) !== initial);
   const set = (field: keyof PharmacyFormValues, value: string) => setForm((current) => ({ ...current, [field]: value }));
 
   async function submit(event: FormEvent) {
@@ -68,7 +71,7 @@ export function PharmacyForm({ pharmacy, onClose, onSaved }: { pharmacy: Pharmac
       const next = editing
         ? await updatePharmacy(pharmacy!.id, { ...base, status: form.status })
         : await createPharmacy({ ...base, customer_code: form.customer_code });
-      onSaved(next);
+      markClean(); onSaved(next);
     } catch (cause) {
       setError(cause instanceof ApiClientError ? cause.message : "Pharmacy could not be saved.");
     } finally { setBusy(false); }

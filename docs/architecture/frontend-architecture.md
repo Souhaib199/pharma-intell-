@@ -9,7 +9,14 @@ The web application is a React and Vite client for the modular-monolith API. It 
 - `api/` owns typed HTTP calls, safe error mapping, credentials, and CSRF headers.
 - `components/ui/` owns small reusable interaction primitives such as dialogs, status badges, loading states, and toasts.
 - `features/admin/` owns tenant administration screens and their view-specific state.
+- Fulfillment and logistics screens use typed API functions and display server-authoritative order, stock, delivery, and vehicle state; the client does not perform inventory transitions locally.
 - The browser never stores passwords or session tokens. The backend remains authoritative for authentication, tenant scope, permissions, and lockout protection.
+
+## Interaction Safeguards
+
+- Editable forms register dirty state centrally. Route changes, modal dismissal, and browser unload warn before discarding changes; successful saves clear the guard. No local draft persistence is enabled until its privacy and recovery behavior are defined.
+- Lifecycle actions that can consume stock, dispatch, deliver, deactivate, or cancel use explicit controls and server-side permission/state checks. There is no destructive hard-delete workflow for operational records in this phase.
+- The application supports Light, Dark, and System appearance settings. The preference is local UI state only, stored in local storage, and applied before paint to avoid a theme flash.
 
 ## Session and Security
 

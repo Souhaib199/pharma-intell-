@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Edit3, KeyRound, Plus, Search, UserCheck, UserX, X } from "lucide-react";
 
 import { assignRole, createUser, getRoles, getUserRoles, getUsers, removeRole, updateUser } from "../../../api/admin";
@@ -6,6 +6,7 @@ import { ApiClientError } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthContext";
 import { EmptyState, InlineError, LoadingBlock, Modal, StatusBadge } from "../../../components/ui/Feedback";
 import { useToast } from "../../../components/ui/ToastContext";
+import { useDirtyForm } from "../../../app/navigation/UnsavedChangesProvider";
 import type { Role, User } from "../../../types/api";
 import { PageFrame } from "../OverviewPage";
 
@@ -27,7 +28,8 @@ export function UsersPage() {
 
 function UserEditor({ mode, user, onClose, onSaved }: { mode: "create" | "edit"; user: User | null; onClose: () => void; onSaved: (user: User) => void }) {
   const [form, setForm] = useState({ email: user?.email || "", first_name: user?.first_name || "", last_name: user?.last_name || "", password: "" }); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { const next = mode === "create" ? await createUser(form) : await updateUser(user!.id, { email: form.email, first_name: form.first_name, last_name: form.last_name }); onSaved(next); } catch (cause) { setError(cause instanceof ApiClientError ? cause.message : "User could not be saved."); } finally { setBusy(false); } }
+  const initial = useRef(JSON.stringify(form)).current; const { markClean } = useDirtyForm(JSON.stringify(form) !== initial);
+  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { const next = mode === "create" ? await createUser(form) : await updateUser(user!.id, { email: form.email, first_name: form.first_name, last_name: form.last_name }); markClean(); onSaved(next); } catch (cause) { setError(cause instanceof ApiClientError ? cause.message : "User could not be saved."); } finally { setBusy(false); } }
   return <Modal title={mode === "create" ? "Add user" : "Edit user"} onClose={onClose}><form className="modalForm" onSubmit={submit}><p className="modalIntro">{mode === "create" ? "Create a secure account for a member of this workspace." : "Update the account identity. Credentials are never shown here."}</p><label className="formField"><span className="fieldLabel">First name</span><input className="textInput" required value={form.first_name} onChange={(event) => setForm({ ...form, first_name: event.target.value })} /></label><label className="formField"><span className="fieldLabel">Last name</span><input className="textInput" required value={form.last_name} onChange={(event) => setForm({ ...form, last_name: event.target.value })} /></label><label className="formField formFull"><span className="fieldLabel">Work email</span><input className="textInput" type="email" autoComplete="username" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>{mode === "create" ? <label className="formField formFull"><span className="fieldLabel">Temporary password</span><input className="textInput" type="password" autoComplete="new-password" minLength={12} required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /><small>Use at least 12 characters. The password is used once and never returned.</small></label> : null}{error ? <div className="formError formFull" role="alert">{error}</div> : null}<div className="formActions formFull"><button className="secondaryButton" type="button" onClick={onClose}>Cancel</button><button className="primaryButton" disabled={busy}>{busy ? "Saving..." : "Save user"}</button></div></form></Modal>;
 }
 
