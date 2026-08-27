@@ -156,7 +156,7 @@ def test_permission_schema_allows_only_registered_application_codes() -> None:
     assert permission.description == "Read users"
 
     with pytest.raises(ValidationError):
-        PermissionCreate(code="inventory.manage")
+        PermissionCreate(code="unregistered.manage")
 
 
 @pytest.mark.anyio
@@ -249,7 +249,7 @@ async def test_rbac_service_rejects_unregistered_permission_assignment() -> None
     service = RBACService(session)
     tenant_id = new_uuid()
     role = build_role(tenant_id=tenant_id)
-    permission = build_permission("inventory.manage")
+    permission = build_permission("unregistered.manage")
 
     with pytest.raises(ValueError):
         await service.assign_permission_to_role(tenant_id, role, permission)

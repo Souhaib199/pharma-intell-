@@ -36,3 +36,12 @@ class TimestampMixin:
         onupdate=utc_now,
         server_default=func.now(),
     )
+
+
+class CreatedAtMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        server_default=func.now(),
+    )

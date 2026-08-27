@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Building2, ChevronDown, ClipboardList, LayoutDashboard, Link2, LogOut, Menu, Pill, ShieldCheck, Users, X } from "lucide-react";
+import { Boxes, Building2, CalendarClock, ChevronDown, ClipboardList, LayoutDashboard, Link2, LogOut, Menu, Pill, ShieldCheck, Users, Warehouse as WarehouseIcon, X } from "lucide-react";
 
 import { getTenant } from "../../api/admin";
 import { useAuth } from "../../auth/AuthContext";
@@ -12,6 +12,10 @@ const navigation = [
   { label: "Pharmacies", section: "Workspace", to: "/app/pharmacies", icon: Pill },
   { label: "Products", section: "Catalog", to: "/app/products", icon: Pill },
   { label: "Suppliers", section: "Catalog", to: "/app/suppliers", icon: Link2 },
+  { label: "Inventory", section: "Inventory", to: "/app/inventory", icon: Boxes },
+  { label: "Stock", section: "Inventory", to: "/app/inventory/stock", icon: Boxes },
+  { label: "Batches", section: "Inventory", to: "/app/inventory/batches", icon: CalendarClock },
+  { label: "Warehouses", section: "Inventory", to: "/app/warehouses", icon: WarehouseIcon },
   { label: "Organization", section: "Administration", to: "/app/admin/organization", icon: Building2 },
   { label: "Users", section: "Administration", to: "/app/admin/users", icon: Users },
   { label: "Roles & permissions", section: "Administration", to: "/app/admin/roles", icon: ShieldCheck },
@@ -37,7 +41,7 @@ export function AppLayout() {
       <div className="brand"><span className="brandMark">PI</span><div><strong>Pharma</strong><span>Intelligence</span></div><button className="iconButton mobileClose" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="workspaceLabel">Workspace</div>
       <div className="tenantMini"><span className="tenantLogo"><Building2 size={17} /></span><div><strong>{tenant?.display_name || "Your workspace"}</strong><span>{tenant?.country_code || "Algeria"}</span></div></div>
-      <nav aria-label="Primary navigation"><div className="navLabel">Workspace</div>{navigation.slice(0, 2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Catalog</div>{navigation.slice(2, 4).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Administration</div>{navigation.slice(4).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
+      <nav aria-label="Primary navigation"><div className="navLabel">Workspace</div>{navigation.slice(0, 2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Catalog</div>{navigation.slice(2, 4).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Inventory</div>{navigation.slice(4, 8).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Administration</div>{navigation.slice(8).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
       <div className="sidebarFooter"><div className="systemStatus"><span className="statusDot" />All systems operational</div><span className="versionLabel">Foundation v0.1</span></div>
     </aside>
     <main className="mainArea">

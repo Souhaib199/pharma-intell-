@@ -149,3 +149,44 @@ export type ProductSupplier = {
   supplier_product_code: string | null;
   is_preferred: boolean;
 };
+
+export type WarehouseStatus = "active" | "inactive";
+export type LocationStatus = "active" | "inactive";
+export type LocationType = "storage" | "cold_room" | "quarantine" | "returns" | "staging";
+export type BatchStatus = "active" | "blocked";
+export type MovementType = "receipt" | "adjustment_in" | "adjustment_out" | "transfer_in" | "transfer_out";
+export type InventoryStatus = "available" | "near_expiry" | "expired" | "out_of_stock";
+export type ExpiryBucket = "expired" | "within_30_days" | "within_60_days" | "within_90_days" | "over_90_days";
+
+export type Warehouse = {
+  id: string; tenant_id: string; warehouse_code: string; name: string; status: WarehouseStatus;
+  country_code: string; region_code: string | null; city: string | null; address: string | null;
+  location_count: number; created_at: string; updated_at: string;
+};
+export type StockLocation = {
+  id: string; tenant_id: string; warehouse_id: string; location_code: string; name: string;
+  location_type: LocationType; status: LocationStatus; created_at: string; updated_at: string;
+};
+export type Batch = {
+  id: string; tenant_id: string; product_id: string; product_code: string; product_name: string;
+  batch_number: string; manufacture_date: string | null; expiry_date: string; supplier_id: string | null;
+  supplier_name: string | null; received_date: string | null; status: BatchStatus; quantity: number;
+  expiry_days: number; expiry_bucket: ExpiryBucket; created_at: string; updated_at: string;
+};
+export type InventoryItem = {
+  tenant_id: string; location_id: string; warehouse_id: string; product_id: string; batch_id: string;
+  warehouse_code: string; warehouse_name: string; location_code: string; location_name: string;
+  product_code: string; product_name: string; batch_number: string; expiry_date: string;
+  quantity: number; status: InventoryStatus; expiry_days: number; expiry_bucket: ExpiryBucket;
+};
+export type InventorySummary = {
+  stocked_products: number; total_units: number; near_expiry_batches: number;
+  expired_batches: number; warehouse_count: number;
+};
+export type StockMovement = {
+  id: string; tenant_id: string; product_id: string; batch_id: string; source_location_id: string | null;
+  destination_location_id: string | null; quantity: number; movement_type: MovementType;
+  movement_group_id: string | null; reference: string | null; reason: string | null;
+  actor_user_id: string; occurred_at: string; created_at: string;
+};
+export type InventoryOperation = { balances: InventoryItem[]; movements: StockMovement[] };

@@ -15,6 +15,12 @@ import { ProductDetailPage } from "../../features/catalog/ProductDetailPage";
 import { ProductsPage } from "../../features/catalog/ProductsPage";
 import { SupplierDetailPage } from "../../features/catalog/SupplierDetailPage";
 import { SuppliersPage } from "../../features/catalog/SuppliersPage";
+import { InventoryPage } from "../../features/inventory/InventoryPage";
+import { StockPage } from "../../features/inventory/StockPage";
+import { BatchesPage } from "../../features/inventory/BatchesPage";
+import { BatchDetailPage } from "../../features/inventory/BatchDetailPage";
+import { WarehousePage } from "../../features/inventory/WarehousePage";
+import { WarehouseDetailPage } from "../../features/inventory/WarehouseDetailPage";
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -47,6 +53,12 @@ export function AppRouter() {
       <Route path="products/:productId" element={<ProductDetailPage />} />
       <Route path="suppliers" element={<SuppliersPage />} />
       <Route path="suppliers/:supplierId" element={<SupplierDetailPage />} />
+      <Route path="inventory" element={<InventoryPage />} />
+      <Route path="inventory/stock" element={<StockPage />} />
+      <Route path="inventory/batches" element={<BatchesPage />} />
+      <Route path="inventory/batches/:batchId" element={<BatchDetailPage />} />
+      <Route path="warehouses" element={<WarehousePage />} />
+      <Route path="warehouses/:warehouseId" element={<WarehouseDetailPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/admin" replace />} />
   </Routes>;

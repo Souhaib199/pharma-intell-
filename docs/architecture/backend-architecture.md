@@ -149,8 +149,16 @@ Domain modules may later own their own models, schemas, and services if that str
 - Product and supplier codes are tenant-scoped stable operational references; product codes are immutable after creation.
 - Catalog mutations are audited with stable action codes and request correlation. Audit metadata remains minimal and contains no copied business payloads.
 
+## Warehouse Inventory
+
+- `domains/inventory/` owns tenant-scoped warehouses, storage locations, batches, stock balances, and the stock movement ledger.
+- `stock_movements` is the immutable authoritative history. `inventory_balances` is a read-optimized projection maintained in the same PostgreSQL transaction as each accepted movement.
+- Receipts, adjustments, and transfers are service-layer operations; routes do not edit balances directly. Decrements are atomic and reject negative stock, while transfers lock both balance rows in deterministic order.
+- Expiry status is derived from the batch expiry date at read time. Inventory queries order by expiry date so later order allocation can implement FEFO without duplicating expiry state.
+- Inventory audit events record action and target identifiers only. Movement quantities, references, and other operational payloads do not get copied into audit metadata or normal request logs.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer and product catalog APIs.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, and warehouse inventory APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surfaces are the tenant-scoped pharmacy/customer network and product catalog; inventory, batch/lot, ordering, logistics, and other business domains remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surfaces are the tenant-scoped pharmacy/customer network and product catalog. Warehouse inventory and batch/lot foundations are available; ordering, logistics, and other business domains remain future scope.

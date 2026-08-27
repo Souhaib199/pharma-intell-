@@ -15,6 +15,11 @@ class PermissionCode(StrEnum):
     PRODUCTS_MANAGE = "products.manage"
     SUPPLIERS_READ = "suppliers.read"
     SUPPLIERS_MANAGE = "suppliers.manage"
+    WAREHOUSES_READ = "warehouses.read"
+    WAREHOUSES_MANAGE = "warehouses.manage"
+    INVENTORY_READ = "inventory.read"
+    INVENTORY_MANAGE = "inventory.manage"
+    INVENTORY_ADJUST = "inventory.adjust"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -35,6 +40,17 @@ PERMISSION_DESCRIPTIONS = {
     ),
     PermissionCode.SUPPLIERS_READ.value: "Read suppliers in the current tenant.",
     PermissionCode.SUPPLIERS_MANAGE.value: "Create and manage suppliers in the current tenant.",
+    PermissionCode.WAREHOUSES_READ.value: (
+        "Read warehouses and storage locations in the current tenant."
+    ),
+    PermissionCode.WAREHOUSES_MANAGE.value: (
+        "Create and manage warehouses and storage locations in the current tenant."
+    ),
+    PermissionCode.INVENTORY_READ.value: (
+        "Read stock balances, batches, and movements in the current tenant."
+    ),
+    PermissionCode.INVENTORY_MANAGE.value: "Receive and transfer stock in the current tenant.",
+    PermissionCode.INVENTORY_ADJUST.value: "Adjust stock quantities in the current tenant.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

@@ -304,4 +304,9 @@ def test_foundational_permissions_are_bounded() -> None:
         "products.manage",
         "suppliers.read",
         "suppliers.manage",
+        "warehouses.read",
+        "warehouses.manage",
+        "inventory.read",
+        "inventory.manage",
+        "inventory.adjust",
     }

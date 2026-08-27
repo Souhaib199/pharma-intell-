@@ -7,6 +7,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.catalog import router as catalog_router
 from app.api.v1.health import router as health_router
+from app.api.v1.inventory import router as inventory_router
 from app.api.v1.pharmacies import router as pharmacies_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -69,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix=API_V1_PREFIX)
     app.include_router(pharmacies_router, prefix=API_V1_PREFIX)
     app.include_router(catalog_router, prefix=API_V1_PREFIX)
+    app.include_router(inventory_router, prefix=API_V1_PREFIX)
 
     return app
 

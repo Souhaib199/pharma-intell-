@@ -13,6 +13,7 @@ from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.catalog.service import CatalogService
+from app.domains.inventory.service import InventoryService
 from app.domains.pharmacies.service import PharmacyService
 from app.domains.rbac.schemas import validate_permission_code
 from app.services.administration import AdministrationService
@@ -107,6 +108,18 @@ def get_catalog_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> CatalogService:
     return CatalogService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+    )
+
+
+def get_inventory_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> InventoryService:
+    return InventoryService(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,

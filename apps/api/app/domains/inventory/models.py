@@ -1,0 +1,293 @@
+from datetime import date, datetime
+from enum import StrEnum
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.db.mixins import CreatedAtMixin, IDMixin, TimestampMixin, utc_now
+
+
+class WarehouseStatus(StrEnum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+class LocationStatus(StrEnum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+class LocationType(StrEnum):
+    STORAGE = "storage"
+    COLD_ROOM = "cold_room"
+    QUARANTINE = "quarantine"
+    RETURNS = "returns"
+    STAGING = "staging"
+
+
+class BatchStatus(StrEnum):
+    ACTIVE = "active"
+    BLOCKED = "blocked"
+
+
+class MovementType(StrEnum):
+    RECEIPT = "receipt"
+    ADJUSTMENT_IN = "adjustment_in"
+    ADJUSTMENT_OUT = "adjustment_out"
+    TRANSFER_IN = "transfer_in"
+    TRANSFER_OUT = "transfer_out"
+
+
+class Warehouse(IDMixin, TimestampMixin, Base):
+    __tablename__ = "warehouses"
+    __table_args__ = (
+        CheckConstraint(
+            "warehouse_code = upper(warehouse_code) and warehouse_code ~ "
+            "'^[A-Z0-9][A-Z0-9-]{2,31}$'",
+            name="ck_warehouses_code_format",
+        ),
+        CheckConstraint("status in ('active', 'inactive')", name="ck_warehouses_status"),
+        CheckConstraint(
+            "country_code = upper(country_code) and length(country_code) = 2",
+            name="ck_warehouses_country_code_format",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_warehouses_tenant_id_id"),
+        UniqueConstraint("tenant_id", "warehouse_code", name="uq_warehouses_tenant_id_code"),
+        Index("ix_warehouses_tenant_id", "tenant_id"),
+        Index("ix_warehouses_tenant_id_status", "tenant_id", "status"),
+        Index("ix_warehouses_tenant_id_region", "tenant_id", "region_code"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    warehouse_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=WarehouseStatus.ACTIVE.value, server_default="active"
+    )
+    country_code: Mapped[str] = mapped_column(
+        String(2), nullable=False, default="DZ", server_default="DZ"
+    )
+    region_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class StockLocation(IDMixin, TimestampMixin, Base):
+    __tablename__ = "stock_locations"
+    __table_args__ = (
+        CheckConstraint("status in ('active', 'inactive')", name="ck_stock_locations_status"),
+        CheckConstraint(
+            "location_type in ('storage', 'cold_room', 'quarantine', 'returns', 'staging')",
+            name="ck_stock_locations_type",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id"],
+            ["warehouses.tenant_id", "warehouses.id"],
+            name="fk_stock_locations_tenant_warehouse",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_stock_locations_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id", "warehouse_id", "location_code", name="uq_stock_locations_warehouse_code"
+        ),
+        Index("ix_stock_locations_tenant_id", "tenant_id"),
+        Index("ix_stock_locations_tenant_warehouse", "tenant_id", "warehouse_id"),
+        Index("ix_stock_locations_tenant_status", "tenant_id", "status"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    warehouse_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    location_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    location_type: Mapped[str] = mapped_column(
+        String(24), nullable=False, default=LocationType.STORAGE.value, server_default="storage"
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=LocationStatus.ACTIVE.value, server_default="active"
+    )
+
+
+class Batch(IDMixin, TimestampMixin, Base):
+    __tablename__ = "batches"
+    __table_args__ = (
+        CheckConstraint("status in ('active', 'blocked')", name="ck_batches_status"),
+        CheckConstraint(
+            "manufacture_date is null or manufacture_date <= expiry_date",
+            name="ck_batches_manufacture_before_expiry",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id"],
+            ["products.tenant_id", "products.id"],
+            name="fk_batches_tenant_product",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "supplier_id"],
+            ["suppliers.tenant_id", "suppliers.id"],
+            name="fk_batches_tenant_supplier",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_batches_tenant_id_id"),
+        UniqueConstraint("tenant_id", "product_id", "id", name="uq_batches_tenant_product_id"),
+        UniqueConstraint(
+            "tenant_id", "product_id", "batch_number", name="uq_batches_tenant_product_number"
+        ),
+        Index("ix_batches_tenant_product", "tenant_id", "product_id"),
+        Index("ix_batches_tenant_expiry", "tenant_id", "expiry_date"),
+        Index("ix_batches_tenant_status", "tenant_id", "status"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_number: Mapped[str] = mapped_column(String(120), nullable=False)
+    manufacture_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expiry_date: Mapped[date] = mapped_column(Date, nullable=False)
+    supplier_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    received_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=BatchStatus.ACTIVE.value, server_default="active"
+    )
+
+
+class InventoryBalance(Base):
+    __tablename__ = "inventory_balances"
+    __table_args__ = (
+        CheckConstraint("quantity >= 0", name="ck_inventory_balances_quantity_nonnegative"),
+        ForeignKeyConstraint(
+            ["tenant_id", "location_id"],
+            ["stock_locations.tenant_id", "stock_locations.id"],
+            name="fk_inventory_balances_tenant_location",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id"],
+            ["products.tenant_id", "products.id"],
+            name="fk_inventory_balances_tenant_product",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id", "batch_id"],
+            ["batches.tenant_id", "batches.product_id", "batches.id"],
+            name="fk_inventory_balances_tenant_product_batch",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_inventory_balances_tenant_product", "tenant_id", "product_id"),
+        Index(
+            "ix_inventory_balances_tenant_location_product",
+            "tenant_id",
+            "location_id",
+            "product_id",
+        ),
+        Index("ix_inventory_balances_tenant_batch", "tenant_id", "batch_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    location_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=func.now(),
+    )
+
+
+class StockMovement(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_stock_movements_quantity_positive"),
+        CheckConstraint(
+            "movement_type in ('receipt', 'adjustment_in', 'adjustment_out', "
+            "'transfer_in', 'transfer_out')",
+            name="ck_stock_movements_type",
+        ),
+        CheckConstraint(
+            "((movement_type in ('receipt', 'adjustment_in', 'transfer_in') and "
+            "source_location_id is null and destination_location_id is not null) or "
+            "(movement_type in ('adjustment_out', 'transfer_out') and "
+            "source_location_id is not null and destination_location_id is null))",
+            name="ck_stock_movements_location_direction",
+        ),
+        CheckConstraint(
+            "source_location_id is null or destination_location_id is null or "
+            "source_location_id <> destination_location_id",
+            name="ck_stock_movements_distinct_locations",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id"],
+            ["products.tenant_id", "products.id"],
+            name="fk_stock_movements_tenant_product",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id", "batch_id"],
+            ["batches.tenant_id", "batches.product_id", "batches.id"],
+            name="fk_stock_movements_tenant_product_batch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_location_id"],
+            ["stock_locations.tenant_id", "stock_locations.id"],
+            name="fk_stock_movements_tenant_source_location",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "destination_location_id"],
+            ["stock_locations.tenant_id", "stock_locations.id"],
+            name="fk_stock_movements_tenant_destination_location",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_stock_movements_tenant_id_id"),
+        Index("ix_stock_movements_tenant_occurred", "tenant_id", "occurred_at"),
+        Index("ix_stock_movements_tenant_product_batch", "tenant_id", "product_id", "batch_id"),
+        Index("ix_stock_movements_tenant_reference", "tenant_id", "reference"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    source_location_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    destination_location_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    movement_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    movement_group_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    actor_user_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
+    )

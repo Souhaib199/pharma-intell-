@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, DosageForm, Manufacturer, ManufacturerStatus, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StorageClass, Supplier, SupplierStatus, Tenant, User } from "../types/api";
+import type { ApiPage, AuditEvent, Batch, BatchStatus, DosageForm, ExpiryBucket, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MovementType, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -89,3 +89,37 @@ export const createSupplier = (data: SupplierInput) => apiRequest<Supplier>("/ap
 export const getSupplier = (supplierId: string) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`);
 export const updateSupplier = (supplierId: string, data: Omit<SupplierInput, "supplier_code"> & { status?: SupplierStatus }) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`, json("PATCH", data));
 export const getSupplierProducts = (supplierId: string) => apiRequest<Product[]>(`/api/v1/suppliers/${supplierId}/products`);
+
+export const getWarehouses = (page = 1, pageSize = 25, filters: { search?: string; status?: WarehouseStatus | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Warehouse>>(`/api/v1/warehouses?${params}`);
+};
+export const createWarehouse = (data: { warehouse_code: string; name: string; country_code?: string; region_code?: string | null; city?: string | null; address?: string | null }) => apiRequest<Warehouse>("/api/v1/warehouses", json("POST", data));
+export const getWarehouse = (warehouseId: string) => apiRequest<Warehouse>(`/api/v1/warehouses/${warehouseId}`);
+export const updateWarehouse = (warehouseId: string, data: { name?: string; country_code?: string; region_code?: string | null; city?: string | null; address?: string | null; status?: WarehouseStatus }) => apiRequest<Warehouse>(`/api/v1/warehouses/${warehouseId}`, json("PATCH", data));
+export const getLocations = (warehouseId: string, page = 1, pageSize = 100) => apiRequest<ApiPage<StockLocation>>(`/api/v1/warehouses/${warehouseId}/locations?${pageQuery(page, pageSize)}`);
+export const createLocation = (warehouseId: string, data: { location_code: string; name: string; location_type?: LocationType }) => apiRequest<StockLocation>(`/api/v1/warehouses/${warehouseId}/locations`, json("POST", data));
+export const getLocation = (locationId: string) => apiRequest<StockLocation>(`/api/v1/locations/${locationId}`);
+export const updateLocation = (locationId: string, data: { name?: string; location_type?: LocationType; status?: "active" | "inactive" }) => apiRequest<StockLocation>(`/api/v1/locations/${locationId}`, json("PATCH", data));
+export const getBatches = (page = 1, pageSize = 25, filters: { search?: string; product_id?: string; status?: BatchStatus | ""; expiry_bucket?: ExpiryBucket | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Batch>>(`/api/v1/inventory/batches?${params}`);
+};
+export const createBatch = (data: { product_id: string; batch_number: string; manufacture_date?: string | null; expiry_date: string; supplier_id?: string | null; received_date?: string | null; status?: BatchStatus }) => apiRequest<Batch>("/api/v1/inventory/batches", json("POST", data));
+export const getBatch = (batchId: string) => apiRequest<Batch>(`/api/v1/inventory/batches/${batchId}`);
+export const getInventory = (page = 1, pageSize = 25, filters: { search?: string; product_id?: string; warehouse_id?: string; location_id?: string; batch_id?: string; status?: InventoryStatus | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<InventoryItem>>(`/api/v1/inventory?${params}`);
+};
+export const getInventorySummary = () => apiRequest<InventorySummary>("/api/v1/inventory/summary");
+export const getInventoryMovements = (page = 1, pageSize = 25, filters: { product_id?: string; batch_id?: string; location_id?: string; movement_type?: MovementType | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<StockMovement>>(`/api/v1/inventory/movements?${params}`);
+};
+export const receiveStock = (data: { warehouse_id: string; location_id: string; product_id: string; batch_id?: string; batch_number?: string; manufacture_date?: string; expiry_date?: string; supplier_id?: string; received_date?: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/receipts", json("POST", data));
+export const adjustStock = (data: { location_id: string; product_id: string; batch_id: string; direction: "in" | "out"; quantity: number; reason: string; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/adjustments", json("POST", data));
+export const transferStock = (data: { source_location_id: string; destination_location_id: string; product_id: string; batch_id: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/transfers", json("POST", data));

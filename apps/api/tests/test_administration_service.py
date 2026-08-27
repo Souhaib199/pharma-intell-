@@ -42,7 +42,7 @@ def build_user() -> User:
 
 def test_invalid_permission_code_is_rejected_before_persistence() -> None:
     with pytest.raises(AdministrationValidation, match="not registered"):
-        AdministrationService._validate_permission("inventory.manage")
+        AdministrationService._validate_permission("unregistered.manage")
 
 
 @pytest.mark.anyio

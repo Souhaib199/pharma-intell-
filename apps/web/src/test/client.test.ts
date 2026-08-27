@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getPharmacies, getProducts, getSuppliers } from "../api/admin";
+import { getInventory, getPharmacies, getProducts, getSuppliers } from "../api/admin";
 import { ApiClientError, apiRequest, getCsrfToken } from "../api/client";
 
 describe("API client", () => {
@@ -56,5 +56,18 @@ describe("API client", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("storage_class=ambient");
     expect(String(fetchMock.mock.calls[1][0])).toContain("page=2");
     expect(String(fetchMock.mock.calls[1][0])).toContain("status=inactive");
+  });
+
+  it("encodes tenant inventory filters through the typed stock client", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], page: 1, page_size: 25, total: 0 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getInventory(2, 25, { search: "Amox 500", warehouse_id: "warehouse-1", status: "near_expiry" });
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain("page=2");
+    expect(url).toContain("search=Amox+500");
+    expect(url).toContain("warehouse_id=warehouse-1");
+    expect(url).toContain("status=near_expiry");
   });
 });
