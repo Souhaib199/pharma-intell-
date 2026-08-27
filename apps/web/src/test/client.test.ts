@@ -20,6 +20,19 @@ describe("API client", () => {
     expect(fetchMock.mock.calls[0][1].headers.get("X-CSRF-Token")).toBe("csrf-value");
   });
 
+  it("maps blocked deletion to the safe history message", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: "delete_blocked" } }), { status: 409 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiRequest("/api/v1/products/product-1", { method: "DELETE" })).rejects.toMatchObject({
+      status: 409,
+      code: "delete_blocked",
+      message: expect.stringContaining("referenced by business history"),
+    });
+  });
+
   it("does not add CSRF to the login request when no CSRF cookie exists", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

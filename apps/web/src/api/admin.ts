@@ -54,6 +54,7 @@ export const getPharmacies = (
 export const createPharmacy = (data: PharmacyInput) => apiRequest<Pharmacy>("/api/v1/pharmacies", json("POST", data));
 export const getPharmacy = (pharmacyId: string) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`);
 export const updatePharmacy = (pharmacyId: string, data: Omit<PharmacyInput, "customer_code"> & { status?: PharmacyStatus }) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`, json("PATCH", data));
+export const deletePharmacy = (pharmacyId: string) => apiRequest<void>(`/api/v1/pharmacies/${pharmacyId}`, { method: "DELETE" });
 
 export type ManufacturerInput = { name: string; country_code?: string };
 export type SupplierInput = { supplier_code?: string; legal_name: string; display_name?: string | null; country_code?: string; business_phone?: string | null; business_email?: string | null; address?: string | null };
@@ -67,6 +68,7 @@ export const getManufacturers = (page = 1, pageSize = 100, search = "", status: 
 };
 export const createManufacturer = (data: ManufacturerInput) => apiRequest<Manufacturer>("/api/v1/manufacturers", json("POST", data));
 export const updateManufacturer = (manufacturerId: string, data: Partial<ManufacturerInput> & { status?: ManufacturerStatus }) => apiRequest<Manufacturer>(`/api/v1/manufacturers/${manufacturerId}`, json("PATCH", data));
+export const deleteManufacturer = (manufacturerId: string) => apiRequest<void>(`/api/v1/manufacturers/${manufacturerId}`, { method: "DELETE" });
 
 export const getProducts = (page = 1, pageSize = 25, filters: { search?: string; status?: ProductStatus | ""; category?: ProductCategory | ""; manufacturer_id?: string; dosage_form?: DosageForm | ""; storage_class?: StorageClass | ""; supplier_id?: string } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));
@@ -76,6 +78,7 @@ export const getProducts = (page = 1, pageSize = 25, filters: { search?: string;
 export const createProduct = (data: ProductInput) => apiRequest<Product>("/api/v1/products", json("POST", data));
 export const getProduct = (productId: string) => apiRequest<Product>(`/api/v1/products/${productId}`);
 export const updateProduct = (productId: string, data: Omit<ProductInput, "product_code">) => apiRequest<Product>(`/api/v1/products/${productId}`, json("PATCH", data));
+export const deleteProduct = (productId: string) => apiRequest<void>(`/api/v1/products/${productId}`, { method: "DELETE" });
 export const getProductSuppliers = (productId: string) => apiRequest<ProductSupplier[]>(`/api/v1/products/${productId}/suppliers`);
 export const assignProductSupplier = (productId: string, supplierId: string, data: { supplier_product_code?: string | null; is_preferred?: boolean }) => apiRequest<ProductSupplier>(`/api/v1/products/${productId}/suppliers/${supplierId}`, json("POST", data));
 export const removeProductSupplier = (productId: string, supplierId: string) => apiRequest<void>(`/api/v1/products/${productId}/suppliers/${supplierId}`, { method: "DELETE" });
@@ -88,6 +91,7 @@ export const getSuppliers = (page = 1, pageSize = 25, filters: { search?: string
 export const createSupplier = (data: SupplierInput) => apiRequest<Supplier>("/api/v1/suppliers", json("POST", data));
 export const getSupplier = (supplierId: string) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`);
 export const updateSupplier = (supplierId: string, data: Omit<SupplierInput, "supplier_code"> & { status?: SupplierStatus }) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`, json("PATCH", data));
+export const deleteSupplier = (supplierId: string) => apiRequest<void>(`/api/v1/suppliers/${supplierId}`, { method: "DELETE" });
 export const getSupplierProducts = (supplierId: string) => apiRequest<Product[]>(`/api/v1/suppliers/${supplierId}/products`);
 
 export const getWarehouses = (page = 1, pageSize = 25, filters: { search?: string; status?: WarehouseStatus | "" } = {}) => {
@@ -98,10 +102,12 @@ export const getWarehouses = (page = 1, pageSize = 25, filters: { search?: strin
 export const createWarehouse = (data: { warehouse_code: string; name: string; country_code?: string; region_code?: string | null; city?: string | null; address?: string | null }) => apiRequest<Warehouse>("/api/v1/warehouses", json("POST", data));
 export const getWarehouse = (warehouseId: string) => apiRequest<Warehouse>(`/api/v1/warehouses/${warehouseId}`);
 export const updateWarehouse = (warehouseId: string, data: { name?: string; country_code?: string; region_code?: string | null; city?: string | null; address?: string | null; status?: WarehouseStatus }) => apiRequest<Warehouse>(`/api/v1/warehouses/${warehouseId}`, json("PATCH", data));
+export const deleteWarehouse = (warehouseId: string) => apiRequest<void>(`/api/v1/warehouses/${warehouseId}`, { method: "DELETE" });
 export const getLocations = (warehouseId: string, page = 1, pageSize = 100) => apiRequest<ApiPage<StockLocation>>(`/api/v1/warehouses/${warehouseId}/locations?${pageQuery(page, pageSize)}`);
 export const createLocation = (warehouseId: string, data: { location_code: string; name: string; location_type?: LocationType }) => apiRequest<StockLocation>(`/api/v1/warehouses/${warehouseId}/locations`, json("POST", data));
 export const getLocation = (locationId: string) => apiRequest<StockLocation>(`/api/v1/locations/${locationId}`);
 export const updateLocation = (locationId: string, data: { name?: string; location_type?: LocationType; status?: "active" | "inactive" }) => apiRequest<StockLocation>(`/api/v1/locations/${locationId}`, json("PATCH", data));
+export const deleteLocation = (locationId: string) => apiRequest<void>(`/api/v1/locations/${locationId}`, { method: "DELETE" });
 export const getBatches = (page = 1, pageSize = 25, filters: { search?: string; product_id?: string; status?: BatchStatus | ""; expiry_bucket?: ExpiryBucket | "" } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));
   Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
@@ -132,6 +138,7 @@ export const getPrices = (page = 1, pageSize = 25, filters: { product_id?: strin
 };
 export const createPrice = (data: { product_id: string; currency_code: string; unit_price: string; effective_from?: string; effective_to?: string | null; active?: boolean }) => apiRequest<Price>("/api/v1/pricing", json("POST", data));
 export const updatePrice = (priceId: string, data: { unit_price?: string; effective_from?: string; effective_to?: string | null; active?: boolean }) => apiRequest<Price>(`/api/v1/pricing/${priceId}`, json("PATCH", data));
+export const deletePrice = (priceId: string) => apiRequest<void>(`/api/v1/pricing/${priceId}`, { method: "DELETE" });
 export const getOrders = (page = 1, pageSize = 25, filters: { search?: string; status?: OrderStatus | "" } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));
   if (filters.search?.trim()) params.set("search", filters.search.trim());
@@ -145,6 +152,7 @@ export const submitOrder = (orderId: string) => apiRequest<Order>(`/api/v1/order
 export const confirmOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/confirm`, { method: "POST" });
 export const allocateOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/allocate`, { method: "POST" });
 export const cancelOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/cancel`, { method: "POST" });
+export const deleteOrder = (orderId: string) => apiRequest<void>(`/api/v1/orders/${orderId}`, { method: "DELETE" });
 export const getAvailability = (productId: string) => apiRequest<Availability>(`/api/v1/orders/availability?product_id=${encodeURIComponent(productId)}`);
 
 export const getFulfillments = (page = 1, pageSize = 25, status: FulfillmentStatus | "" = "") => {
@@ -173,6 +181,7 @@ export const getVehicles = (page = 1, pageSize = 100, status: VehicleStatus | ""
 };
 export const createVehicle = (data: { vehicle_code: string; registration_plate: string; vehicle_type: string; capacity_notes?: string | null }) => apiRequest<Vehicle>("/api/v1/vehicles", json("POST", data));
 export const updateVehicle = (vehicleId: string, data: { registration_plate?: string; vehicle_type?: string; capacity_notes?: string | null; status?: VehicleStatus; maintenance_state?: MaintenanceState }) => apiRequest<Vehicle>(`/api/v1/vehicles/${vehicleId}`, json("PATCH", data));
+export const deleteVehicle = (vehicleId: string) => apiRequest<void>(`/api/v1/vehicles/${vehicleId}`, { method: "DELETE" });
 
 export const getInvoices = (page = 1, pageSize = 25, filters: { search?: string; status?: InvoiceStatus | ""; pharmacy_id?: string; overdue?: boolean } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));
@@ -206,5 +215,6 @@ export const updatePurchaseOrder = (orderId: string, data: { expected_delivery_d
 export const submitPurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/submit`, { method: "POST" });
 export const approvePurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/approve`, { method: "POST" });
 export const cancelPurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/cancel`, { method: "POST" });
+export const deletePurchaseOrder = (orderId: string) => apiRequest<void>(`/api/v1/purchase-orders/${orderId}`, { method: "DELETE" });
 export const receivePurchaseOrder = (orderId: string, data: { purchase_order_line_id: string; warehouse_id: string; location_id: string; quantity: number; batch_id?: string; batch_number?: string; manufacture_date?: string; expiry_date?: string; received_date?: string; supplier_document_reference?: string; idempotency_key: string }) => apiRequest<PurchaseReceipt>(`/api/v1/purchase-orders/${orderId}/receive`, json("POST", data));
 export const getPurchaseReceipts = (page = 1, pageSize = 25) => apiRequest<ApiPage<PurchaseReceipt>>(`/api/v1/purchase-receipts?${pageQuery(page, pageSize)}`);

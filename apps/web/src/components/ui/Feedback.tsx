@@ -32,6 +32,26 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   </div>;
 }
 
+export function ConfirmDeleteModal({
+  recordName,
+  onClose,
+  onConfirm,
+  busy = false,
+}: {
+  recordName: string;
+  onClose: () => void;
+  onConfirm: () => void;
+  busy?: boolean;
+}) {
+  return <Modal title="Delete record" onClose={onClose}>
+    <div className="deleteConfirm">
+      <p className="modalIntro">Delete <strong>{recordName}</strong>?</p>
+      <p>This permanently removes this record. This action cannot be undone.</p>
+      <div className="formActions"><button type="button" className="secondaryButton" onClick={onClose} disabled={busy}>Keep record</button><button type="button" className="dangerButton" onClick={onConfirm} disabled={busy}>{busy ? "Deleting..." : "Delete permanently"}</button></div>
+    </div>
+  </Modal>;
+}
+
 export function Toast({ kind, message, onDismiss }: { kind: "success" | "error"; message: string; onDismiss: () => void }) {
   return <div className={`toast toast-${kind}`} role="status">{kind === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}<span>{message}</span><button className="iconButton" aria-label="Dismiss notification" onClick={onDismiss}><X size={16} /></button></div>;
 }

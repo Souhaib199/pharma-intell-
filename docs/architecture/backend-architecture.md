@@ -55,6 +55,16 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Raw server access logs that include full URLs or headers should stay disabled unless they pass privacy review.
 - Future production log aggregation can be added outside the application process without changing domain code.
 
+## Owner-Safe Deletion
+
+- Hard deletion is an explicit service operation, never a generic cascade or a frontend-only capability.
+- The deletion service scopes every lookup to `CurrentActor.tenant_id`, locks the candidate row, checks known references, and returns a generic 404 for missing or cross-tenant IDs.
+- Unreferenced pharmacies, manufacturers, suppliers, products, warehouses, locations, vehicles, and pricing records may be deleted by a role with the matching `*.delete` permission.
+- Draft orders may be deleted only while they have no reservations, fulfillment, delivery, or invoice history. Draft purchase orders may be deleted only while they have no receiving history. Non-draft documents and all operational history use cancellation, voiding, reversal, or deactivation instead.
+- A referenced record returns a safe conflict explaining that it can be deactivated or archived. Restrictive foreign keys remain the final database safeguard.
+- A successful hard delete writes a minimal `*.deleted` audit event in the same transaction before removing the record. Failed dependency checks create no success audit event and no deletion.
+- Delete permissions are separate from manage permissions and are seeded for `tenant_admin` only; ordinary staff receives them only through an explicit RBAC assignment.
+
 ## Package Responsibilities
 
 - `domains/` contains domain-specific business modules.
@@ -134,7 +144,7 @@ Domain modules may later own their own models, schemas, and services if that str
 - `domains/pharmacies/` owns professional-customer behavior; routes remain a thin HTTP boundary over its application service.
 - A pharmacy is a tenant-owned business record. Reads, searches, creates, and updates are scoped to the authenticated tenant in both route and service layers.
 - The operator supplies a tenant-scoped `customer_code` at creation. It is normalized to uppercase, unique within that tenant, and immutable after creation as a stable operational reference.
-- Pharmacy lifecycle uses `active`, `inactive`, and `suspended`. There is no delete API; deactivation is a state change and is audited.
+- Pharmacy lifecycle uses `active`, `inactive`, and `suspended`. Unreferenced pharmacies may be hard-deleted through the owner-safe deletion service; referenced pharmacies remain available for deactivation and historical continuity.
 - The initial record stores business contact and location data only. Personal profiles, health data, order history, credit, and financial data are outside this phase.
 - Search and pagination are bounded. Request logs must not copy customer record contents.
 - The first route surface is `/api/v1/pharmacies`, a domain API subject to tenant authorization rather than an administration-only subresource.

@@ -4,8 +4,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.api.dependencies import get_catalog_service, require_csrf_token, require_permission
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.dependencies import (
+    get_catalog_service,
+    get_deletion_service,
+    require_csrf_token,
+    require_permission,
+)
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.catalog.models import (
     DosageForm,
@@ -40,6 +45,7 @@ from app.domains.catalog.service import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 router = APIRouter(tags=["Catalog"])
 
@@ -156,6 +162,21 @@ async def update_manufacturer(
     except Exception as exc:
         _raise_catalog_error(exc)
     return _manufacturer_read(manufacturer)
+
+
+@router.delete("/manufacturers/{manufacturer_id}", status_code=204)
+async def delete_manufacturer(
+    manufacturer_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PRODUCTS_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_manufacturer(current_tenant_id(actor), manufacturer_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
 
 
 @router.get("/products", response_model=ProductPage)
@@ -298,6 +319,21 @@ async def update_product(
     return _product_read(record)
 
 
+@router.delete("/products/{product_id}", status_code=204)
+async def delete_product(
+    product_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PRODUCTS_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_product(current_tenant_id(actor), product_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
+
+
 @router.get("/suppliers", response_model=SupplierPage)
 async def list_suppliers(
     actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.SUPPLIERS_READ))],
@@ -376,3 +412,18 @@ async def update_supplier(
     except Exception as exc:
         _raise_catalog_error(exc)
     return _supplier_read(SupplierRecord(supplier, 0))
+
+
+@router.delete("/suppliers/{supplier_id}", status_code=204)
+async def delete_supplier(
+    supplier_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.SUPPLIERS_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_supplier(current_tenant_id(actor), supplier_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)

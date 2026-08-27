@@ -2,10 +2,15 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
-from app.api.dependencies import get_order_service, require_csrf_token, require_permission
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.dependencies import (
+    get_deletion_service,
+    get_order_service,
+    require_csrf_token,
+    require_permission,
+)
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.orders.models import AllocationStatus, OrderStatus, ReservationStatus
 from app.domains.orders.schemas import (
@@ -33,6 +38,7 @@ from app.domains.orders.service import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 pricing_router = APIRouter(prefix="/pricing", tags=["Pricing"])
 orders_router = APIRouter(prefix="/orders", tags=["Orders"])
@@ -194,6 +200,21 @@ async def update_price(
     raise AssertionError("unreachable")
 
 
+@pricing_router.delete("/{price_id}", status_code=204)
+async def delete_price(
+    price_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PRICING_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_price(current_tenant_id(actor), price_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
+
+
 @orders_router.get("", response_model=OrderPage)
 async def list_orders(
     actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.ORDERS_READ))],
@@ -277,6 +298,21 @@ async def update_order(
     except Exception as exc:
         _raise_order_error(exc)
     return _order_read(result)
+
+
+@orders_router.delete("/{order_id}", status_code=204)
+async def delete_order(
+    order_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.ORDERS_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_order(current_tenant_id(actor), order_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
 
 
 async def _mutate_order(

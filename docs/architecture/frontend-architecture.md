@@ -16,7 +16,9 @@ The web application is a React and Vite client for the modular-monolith API. It 
 ## Interaction Safeguards
 
 - Editable forms register dirty state centrally. Route changes, modal dismissal, and browser unload warn before discarding changes; successful saves clear the guard. The purchase-order composer stores only an explicitly scoped, non-sensitive draft in local storage and clears it after successful creation.
-- Lifecycle actions that can consume stock, dispatch, deliver, deactivate, or cancel use explicit controls and server-side permission/state checks. There is no destructive hard-delete workflow for operational records in this phase.
+- Lifecycle actions that can consume stock, dispatch, deliver, deactivate, cancel, or delete use explicit controls and server-side permission/state checks. Owner-safe delete buttons are visible on supported master-data and draft-document screens only; operational history never gets a hard-delete control.
+- Hard-delete confirmation names the record and states that the action is permanent. A blocked delete maps to the safe server message about business history and leaves the existing deactivate/archive or cancel action available.
+- After a successful delete, detail screens navigate to their list and list screens refresh without a full page reload. The delete flow is intentionally separate from dirty-form prompts so an explicit confirmed delete is not accidentally blocked.
 - The application supports Light, Dark, and System appearance settings. The preference is local UI state only, stored in local storage, and applied before paint to avoid a theme flash.
 - Purchasing screens use server-authoritative totals and lifecycle state. Receiving submits an idempotency key and never mutates inventory locally; the API response is the source of truth.
 - The authenticated shell keeps the theme selector in the sidebar footer, with a scrollable navigation region so the full operational menu remains reachable on short screens.

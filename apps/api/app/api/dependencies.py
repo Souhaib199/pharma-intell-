@@ -25,6 +25,7 @@ from app.services.administration import AdministrationService
 from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionService
 from app.services.throttling import LoginThrottleService
 
 
@@ -185,6 +186,18 @@ def get_purchasing_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> PurchasingService:
     return PurchasingService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+    )
+
+
+def get_deletion_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> DeletionService:
+    return DeletionService(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,

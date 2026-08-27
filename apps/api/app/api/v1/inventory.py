@@ -3,14 +3,15 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.dependencies import (
+    get_deletion_service,
     get_inventory_service,
     require_csrf_token,
     require_permission,
 )
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.inventory.models import MovementType, WarehouseStatus
 from app.domains.inventory.schemas import (
@@ -50,6 +51,7 @@ from app.domains.inventory.service import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 router = APIRouter(tags=["Inventory"])
 
@@ -227,6 +229,21 @@ async def update_warehouse(
     return _warehouse_read(record)
 
 
+@router.delete("/warehouses/{warehouse_id}", status_code=204)
+async def delete_warehouse(
+    warehouse_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.WAREHOUSES_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_warehouse(current_tenant_id(actor), warehouse_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
+
+
 @router.get("/warehouses/{warehouse_id}/locations", response_model=LocationPage)
 async def list_locations(
     warehouse_id: UUID,
@@ -292,6 +309,21 @@ async def update_location(
     except Exception as exc:
         _raise_inventory_error(exc)
     return LocationRead.model_validate(location)
+
+
+@router.delete("/locations/{location_id}", status_code=204)
+async def delete_location(
+    location_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.WAREHOUSES_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_location(current_tenant_id(actor), location_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
 
 
 @router.get("/inventory/batches", response_model=BatchPage)

@@ -4,10 +4,15 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
-from app.api.dependencies import get_purchasing_service, require_csrf_token, require_permission
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.dependencies import (
+    get_deletion_service,
+    get_purchasing_service,
+    require_csrf_token,
+    require_permission,
+)
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.purchasing.models import PurchaseOrderStatus as PurchaseOrderStatusModel
 from app.domains.purchasing.schemas import (
@@ -32,6 +37,7 @@ from app.domains.purchasing.service import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 router = APIRouter(tags=["Purchasing"])
 
@@ -246,6 +252,21 @@ async def approve_purchase_order(
     _: Annotated[None, Depends(require_csrf_token)],
 ) -> PurchaseOrderRead:
     return await _transition(order_id, actor, service, "approve_order")
+
+
+@router.delete("/purchase-orders/{order_id}", status_code=204)
+async def delete_purchase_order(
+    order_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PURCHASING_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_purchase_order(current_tenant_id(actor), order_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
 
 
 @router.post("/purchase-orders/{order_id}/cancel", response_model=PurchaseOrderRead)

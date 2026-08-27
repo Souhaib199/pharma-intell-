@@ -2,14 +2,15 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.dependencies import (
+    get_deletion_service,
     get_logistics_service,
     require_csrf_token,
     require_permission,
 )
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.fulfillment.schemas import (
     DeliveryCreate,
@@ -30,6 +31,7 @@ from app.domains.logistics.service import (
 )
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 router = APIRouter(tags=["logistics"])
 
@@ -145,6 +147,21 @@ async def update_vehicle(
     except Exception as exc:
         _raise_logistics_error(exc)
     return _vehicle_read(vehicle)
+
+
+@router.delete("/vehicles/{vehicle_id}", status_code=204)
+async def delete_vehicle(
+    vehicle_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.VEHICLES_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_vehicle(current_tenant_id(actor), vehicle_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
 
 
 @router.get("/deliveries", response_model=DeliveryPage)

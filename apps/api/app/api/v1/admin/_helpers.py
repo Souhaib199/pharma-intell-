@@ -15,6 +15,7 @@ from app.services.administration import (
     LastAdministratorProtection,
 )
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound
 
 
 def current_tenant_id(actor: CurrentActor) -> UUID:
@@ -51,6 +52,18 @@ def raise_admin_error(exc: Exception) -> NoReturn:
             code="conflict",
             message=str(exc),
             status_code=HTTPStatus.CONFLICT,
+        ) from exc
+    raise exc
+
+
+def raise_deletion_error(exc: Exception) -> NoReturn:
+    if isinstance(exc, DeletionNotFound):
+        raise ApplicationError(
+            code="not_found", message="Resource not found", status_code=HTTPStatus.NOT_FOUND
+        ) from exc
+    if isinstance(exc, DeletionBlocked):
+        raise ApplicationError(
+            code="delete_blocked", message=str(exc), status_code=HTTPStatus.CONFLICT
         ) from exc
     raise exc
 

@@ -11,25 +11,32 @@ class PermissionCode(StrEnum):
     AUDIT_READ = "audit.read"
     PHARMACIES_READ = "pharmacies.read"
     PHARMACIES_MANAGE = "pharmacies.manage"
+    PHARMACIES_DELETE = "pharmacies.delete"
     PRODUCTS_READ = "products.read"
     PRODUCTS_MANAGE = "products.manage"
+    PRODUCTS_DELETE = "products.delete"
     SUPPLIERS_READ = "suppliers.read"
     SUPPLIERS_MANAGE = "suppliers.manage"
+    SUPPLIERS_DELETE = "suppliers.delete"
     WAREHOUSES_READ = "warehouses.read"
     WAREHOUSES_MANAGE = "warehouses.manage"
+    WAREHOUSES_DELETE = "warehouses.delete"
     INVENTORY_READ = "inventory.read"
     INVENTORY_MANAGE = "inventory.manage"
     INVENTORY_ADJUST = "inventory.adjust"
     PRICING_READ = "pricing.read"
     PRICING_MANAGE = "pricing.manage"
+    PRICING_DELETE = "pricing.delete"
     ORDERS_READ = "orders.read"
     ORDERS_MANAGE = "orders.manage"
+    ORDERS_DELETE = "orders.delete"
     FULFILLMENT_READ = "fulfillment.read"
     FULFILLMENT_MANAGE = "fulfillment.manage"
     DELIVERIES_READ = "deliveries.read"
     DELIVERIES_MANAGE = "deliveries.manage"
     VEHICLES_READ = "vehicles.read"
     VEHICLES_MANAGE = "vehicles.manage"
+    VEHICLES_DELETE = "vehicles.delete"
     INVOICES_READ = "invoices.read"
     INVOICES_MANAGE = "invoices.manage"
     PAYMENTS_READ = "payments.read"
@@ -38,6 +45,7 @@ class PermissionCode(StrEnum):
     PURCHASING_READ = "purchasing.read"
     PURCHASING_MANAGE = "purchasing.manage"
     PURCHASING_APPROVE = "purchasing.approve"
+    PURCHASING_DELETE = "purchasing.delete"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -52,17 +60,29 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.AUDIT_READ.value: "Read security audit events in the current tenant.",
     PermissionCode.PHARMACIES_READ.value: "Read pharmacies in the current tenant.",
     PermissionCode.PHARMACIES_MANAGE.value: "Create and manage pharmacies in the current tenant.",
+    PermissionCode.PHARMACIES_DELETE.value: (
+        "Permanently delete unreferenced pharmacies in the current tenant."
+    ),
     PermissionCode.PRODUCTS_READ.value: "Read products and manufacturers in the current tenant.",
     PermissionCode.PRODUCTS_MANAGE.value: (
         "Create and manage products and manufacturers in the current tenant."
     ),
+    PermissionCode.PRODUCTS_DELETE.value: (
+        "Permanently delete unreferenced products and manufacturers in the current tenant."
+    ),
     PermissionCode.SUPPLIERS_READ.value: "Read suppliers in the current tenant.",
     PermissionCode.SUPPLIERS_MANAGE.value: "Create and manage suppliers in the current tenant.",
+    PermissionCode.SUPPLIERS_DELETE.value: (
+        "Permanently delete unreferenced suppliers in the current tenant."
+    ),
     PermissionCode.WAREHOUSES_READ.value: (
         "Read warehouses and storage locations in the current tenant."
     ),
     PermissionCode.WAREHOUSES_MANAGE.value: (
         "Create and manage warehouses and storage locations in the current tenant."
+    ),
+    PermissionCode.WAREHOUSES_DELETE.value: (
+        "Permanently delete unreferenced warehouses and locations in the current tenant."
     ),
     PermissionCode.INVENTORY_READ.value: (
         "Read stock balances, batches, and movements in the current tenant."
@@ -71,14 +91,19 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.INVENTORY_ADJUST.value: "Adjust stock quantities in the current tenant.",
     PermissionCode.PRICING_READ.value: "Read tenant product prices.",
     PermissionCode.PRICING_MANAGE.value: "Create and manage tenant product prices.",
+    PermissionCode.PRICING_DELETE.value: "Permanently delete unreferenced pricing records.",
     PermissionCode.ORDERS_READ.value: "Read pharmacy orders and reservations.",
     PermissionCode.ORDERS_MANAGE.value: "Create, manage, and allocate pharmacy orders.",
+    PermissionCode.ORDERS_DELETE.value: (
+        "Permanently delete draft orders without downstream history."
+    ),
     PermissionCode.FULFILLMENT_READ.value: "Read order fulfillment and stock preparation.",
     PermissionCode.FULFILLMENT_MANAGE.value: "Prepare and complete allocated order fulfillment.",
     PermissionCode.DELIVERIES_READ.value: "Read tenant delivery plans and status.",
     PermissionCode.DELIVERIES_MANAGE.value: "Create and manage tenant deliveries.",
     PermissionCode.VEHICLES_READ.value: "Read tenant fleet vehicles.",
     PermissionCode.VEHICLES_MANAGE.value: "Create and manage tenant fleet vehicles.",
+    PermissionCode.VEHICLES_DELETE.value: "Permanently delete unreferenced fleet vehicles.",
     PermissionCode.INVOICES_READ.value: "Read tenant invoices and invoice balances.",
     PermissionCode.INVOICES_MANAGE.value: "Create, issue, and void tenant invoices.",
     PermissionCode.PAYMENTS_READ.value: "Read tenant payments and allocations.",
@@ -87,6 +112,9 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PURCHASING_READ.value: "Read tenant purchase orders and inbound receipts.",
     PermissionCode.PURCHASING_MANAGE.value: "Create purchase orders and receive stock.",
     PermissionCode.PURCHASING_APPROVE.value: "Approve submitted purchase orders.",
+    PermissionCode.PURCHASING_DELETE.value: (
+        "Permanently delete draft purchase orders without receiving history."
+    ),
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

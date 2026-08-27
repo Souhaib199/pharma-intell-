@@ -9,6 +9,7 @@ const safeMessages: Record<string, string> = {
   forbidden: "You do not have permission to perform this action.",
   not_found: "The requested resource was not found.",
   conflict: "This change conflicts with the current workspace state.",
+  delete_blocked: "This record cannot be permanently deleted because it is referenced by business history. You can deactivate/archive it instead.",
   last_administrator_protected: "The workspace must retain an active administrator.",
   too_many_attempts: "Too many attempts. Please wait and try again.",
   invalid_credentials: "Invalid email or password.",

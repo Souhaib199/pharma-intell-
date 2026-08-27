@@ -1,10 +1,15 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
-from app.api.dependencies import get_pharmacy_service, require_csrf_token, require_permission
-from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
+from app.api.dependencies import (
+    get_deletion_service,
+    get_pharmacy_service,
+    require_csrf_token,
+    require_permission,
+)
+from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
 from app.domains.pharmacies.models import PharmacyStatus
 from app.domains.pharmacies.schemas import (
@@ -16,6 +21,7 @@ from app.domains.pharmacies.schemas import (
 from app.domains.pharmacies.service import PharmacyConflict, PharmacyNotFound, PharmacyService
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
+from app.services.deletion import DeletionBlocked, DeletionNotFound, DeletionService
 
 router = APIRouter(prefix="/pharmacies", tags=["Pharmacies"])
 
@@ -115,3 +121,18 @@ async def update_pharmacy(
     except Exception as exc:
         _raise_pharmacy_error(exc)
     return PharmacyRead.model_validate(pharmacy)
+
+
+@router.delete("/{pharmacy_id}", status_code=204)
+async def delete_pharmacy(
+    pharmacy_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PHARMACIES_DELETE))],
+    service: Annotated[DeletionService, Depends(get_deletion_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> Response:
+    try:
+        await service.delete_pharmacy(current_tenant_id(actor), pharmacy_id)
+        await commit_or_raise(service.session)
+    except (DeletionBlocked, DeletionNotFound) as exc:
+        raise_deletion_error(exc)
+    return Response(status_code=204)
