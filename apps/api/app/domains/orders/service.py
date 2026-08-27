@@ -1,0 +1,742 @@
+"""Tenant-scoped pricing, ordering, and reservation use cases."""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.mixins import utc_now
+from app.domains.audit.actions import AuditActionCode
+from app.domains.audit.models import AuditEvent
+from app.domains.catalog.models import Product, ProductStatus
+from app.domains.inventory.models import (
+    Batch,
+    BatchStatus,
+    InventoryBalance,
+    LocationStatus,
+    StockLocation,
+)
+from app.domains.orders.models import (
+    AllocationStatus,
+    InventoryReservation,
+    OrderNumberCounter,
+    OrderStatus,
+    ProductPrice,
+    ReservationStatus,
+    SalesOrder,
+    SalesOrderLine,
+)
+from app.domains.orders.schemas import (
+    OrderCreate,
+    OrderUpdate,
+    PriceCreate,
+    PriceUpdate,
+)
+from app.domains.pharmacies.models import Pharmacy, PharmacyStatus
+from app.domains.tenants.models import Tenant
+from app.services.audit import AuditService
+
+PAGE_SIZE_MAX = 100
+
+
+class OrdersNotFound(Exception):
+    """An order or pricing resource is absent or outside the current tenant."""
+
+
+class OrdersConflict(Exception):
+    """An ordering operation conflicts with the current state."""
+
+
+class InsufficientStock(OrdersConflict):
+    def __init__(self, requested: int, available: int) -> None:
+        self.requested = requested
+        self.available = available
+        super().__init__(f"Insufficient stock: {available} available for {requested} requested.")
+
+
+@dataclass(frozen=True, slots=True)
+class PriceRecord:
+    price: ProductPrice
+    product: Product
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLineRecord:
+    line: SalesOrderLine
+    product: Product
+    available_quantity: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReservationRecord:
+    reservation: InventoryReservation
+    batch: Batch
+    location: StockLocation
+
+
+@dataclass(frozen=True, slots=True)
+class OrderRecord:
+    order: SalesOrder
+    pharmacy: Pharmacy
+    lines: list[OrderLineRecord]
+    reservations: list[ReservationRecord]
+
+
+@dataclass(frozen=True, slots=True)
+class OrderPageResult:
+    items: list[OrderRecord]
+    page: int
+    page_size: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class PricePageResult:
+    items: list[PriceRecord]
+    page: int
+    page_size: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class AvailabilityResult:
+    product_id: UUID
+    on_hand: int
+    reserved: int
+    available: int
+
+
+class OrderService:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        actor_user_id: UUID | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        self.session = session
+        self.actor_user_id = actor_user_id
+        self.request_id = request_id
+        self.audit = AuditService(session)
+
+    async def create_price(self, tenant_id: UUID, data: PriceCreate) -> ProductPrice:
+        await self._active_product(tenant_id, data.product_id)
+        await self._ensure_price_range_available(
+            tenant_id,
+            data.product_id,
+            data.currency_code,
+            data.effective_from,
+            data.effective_to,
+        )
+        price = ProductPrice(tenant_id=tenant_id, **data.model_dump())
+        self.session.add(price)
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.PRICE_CREATED, price.id)
+        return price
+
+    async def update_price(
+        self, tenant_id: UUID, price_id: UUID, data: PriceUpdate
+    ) -> ProductPrice:
+        price = await self._get_price(tenant_id, price_id)
+        values = data.model_dump(exclude_unset=True)
+        effective_from = values.get("effective_from", price.effective_from)
+        effective_to = values.get("effective_to", price.effective_to)
+        if effective_to is not None and effective_to < effective_from:
+            raise ValueError("The price effective date range is invalid.")
+        if "effective_from" in values or "effective_to" in values:
+            await self._ensure_price_range_available(
+                tenant_id,
+                price.product_id,
+                price.currency_code,
+                effective_from,
+                effective_to,
+                excluding=price.id,
+            )
+        for field, value in values.items():
+            setattr(price, field, value)
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.PRICE_UPDATED, price.id)
+        return price
+
+    async def get_price(self, tenant_id: UUID, price_id: UUID) -> PriceRecord:
+        result = await self.session.execute(
+            select(ProductPrice, Product)
+            .join(
+                Product,
+                and_(
+                    Product.tenant_id == ProductPrice.tenant_id,
+                    Product.id == ProductPrice.product_id,
+                ),
+            )
+            .where(ProductPrice.tenant_id == tenant_id, ProductPrice.id == price_id)
+        )
+        row = result.first()
+        if row is None:
+            raise OrdersNotFound
+        return PriceRecord(row[0], row[1])
+
+    async def list_prices(
+        self,
+        tenant_id: UUID,
+        *,
+        page: int,
+        page_size: int,
+        product_id: UUID | None = None,
+        active: bool | None = None,
+    ) -> PricePageResult:
+        self._validate_pagination(page, page_size)
+        statement = (
+            select(ProductPrice, Product)
+            .join(
+                Product,
+                and_(
+                    Product.tenant_id == ProductPrice.tenant_id,
+                    Product.id == ProductPrice.product_id,
+                ),
+            )
+            .where(ProductPrice.tenant_id == tenant_id)
+        )
+        if product_id is not None:
+            statement = statement.where(ProductPrice.product_id == product_id)
+        if active is not None:
+            statement = statement.where(ProductPrice.active == active)
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        result = await self.session.execute(
+            statement.order_by(ProductPrice.effective_from.desc(), ProductPrice.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return PricePageResult(
+            [PriceRecord(row[0], row[1]) for row in result.all()], page, page_size, total
+        )
+
+    async def create_order(
+        self, tenant_id: UUID, actor_user_id: UUID, data: OrderCreate
+    ) -> OrderRecord:
+        pharmacy = await self._active_pharmacy(tenant_id, data.pharmacy_id)
+        tenant = await self.session.get(Tenant, tenant_id)
+        if tenant is None:
+            raise OrdersNotFound
+        products = await self._active_products(tenant_id, [line.product_id for line in data.lines])
+        missing = {line.product_id for line in data.lines} - set(products)
+        if missing:
+            raise OrdersNotFound
+        prices = await self._prices_for_products(
+            tenant_id, list(products), tenant.default_currency_code, date.today()
+        )
+        if len(prices) != len(products):
+            raise OrdersConflict("A current price is required for every order product.")
+        order = SalesOrder(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy.id,
+            order_number=await self._next_order_number(tenant_id),
+            currency_code=tenant.default_currency_code,
+            created_by=actor_user_id,
+            customer_reference=data.customer_reference,
+            notes=data.notes,
+        )
+        self.session.add(order)
+        await self.session.flush()
+        subtotal = Decimal("0")
+        for requested in data.lines:
+            unit_price = prices[requested.product_id].unit_price
+            line_subtotal = (unit_price * requested.quantity).quantize(Decimal("0.01"))
+            self.session.add(
+                SalesOrderLine(
+                    tenant_id=tenant_id,
+                    order_id=order.id,
+                    product_id=requested.product_id,
+                    requested_quantity=requested.quantity,
+                    unit_price=unit_price,
+                    line_subtotal=line_subtotal,
+                )
+            )
+            subtotal += line_subtotal
+        order.subtotal = subtotal
+        order.grand_total = subtotal
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_CREATED, order.id)
+        return await self.get_order(tenant_id, order.id)
+
+    async def update_order(self, tenant_id: UUID, order_id: UUID, data: OrderUpdate) -> OrderRecord:
+        record = await self.get_order(tenant_id, order_id)
+        if record.order.status != OrderStatus.DRAFT.value:
+            raise OrdersConflict("Only draft orders can be updated.")
+        values = data.model_dump(exclude_unset=True)
+        if "customer_reference" in values:
+            record.order.customer_reference = values["customer_reference"]
+        if "notes" in values:
+            record.order.notes = values["notes"]
+        if data.lines is not None:
+            lines = data.lines
+            products = await self._active_products(tenant_id, [line.product_id for line in lines])
+            tenant = await self.session.get(Tenant, tenant_id)
+            if tenant is None:
+                raise OrdersNotFound
+            prices = await self._prices_for_products(
+                tenant_id, list(products), tenant.default_currency_code, date.today()
+            )
+            if len(products) != len(prices):
+                raise OrdersConflict("A current price is required for every order product.")
+            await self.session.execute(
+                delete(SalesOrderLine).where(
+                    SalesOrderLine.tenant_id == tenant_id, SalesOrderLine.order_id == order_id
+                )
+            )
+            subtotal = Decimal("0")
+            for requested in lines:
+                unit_price = prices[requested.product_id].unit_price
+                line_subtotal = (unit_price * requested.quantity).quantize(Decimal("0.01"))
+                self.session.add(
+                    SalesOrderLine(
+                        tenant_id=tenant_id,
+                        order_id=order_id,
+                        product_id=requested.product_id,
+                        requested_quantity=requested.quantity,
+                        unit_price=unit_price,
+                        line_subtotal=line_subtotal,
+                    )
+                )
+                subtotal += line_subtotal
+            record.order.subtotal = subtotal
+            record.order.grand_total = subtotal
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_UPDATED, order_id)
+        return await self.get_order(tenant_id, order_id)
+
+    async def get_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
+        order_result = await self.session.execute(
+            select(SalesOrder, Pharmacy)
+            .join(
+                Pharmacy,
+                and_(
+                    Pharmacy.tenant_id == SalesOrder.tenant_id,
+                    Pharmacy.id == SalesOrder.pharmacy_id,
+                ),
+            )
+            .where(SalesOrder.tenant_id == tenant_id, SalesOrder.id == order_id)
+        )
+        order_row = order_result.first()
+        if order_row is None:
+            raise OrdersNotFound
+        lines_result = await self.session.execute(
+            select(SalesOrderLine, Product)
+            .join(
+                Product,
+                and_(
+                    Product.tenant_id == SalesOrderLine.tenant_id,
+                    Product.id == SalesOrderLine.product_id,
+                ),
+            )
+            .where(SalesOrderLine.tenant_id == tenant_id, SalesOrderLine.order_id == order_id)
+            .order_by(SalesOrderLine.created_at, SalesOrderLine.id)
+        )
+        reservations_result = await self.session.execute(
+            select(InventoryReservation, Batch, StockLocation)
+            .join(
+                Batch,
+                and_(
+                    Batch.tenant_id == InventoryReservation.tenant_id,
+                    Batch.product_id == InventoryReservation.product_id,
+                    Batch.id == InventoryReservation.batch_id,
+                ),
+            )
+            .join(
+                StockLocation,
+                and_(
+                    StockLocation.tenant_id == InventoryReservation.tenant_id,
+                    StockLocation.id == InventoryReservation.location_id,
+                ),
+            )
+            .where(
+                InventoryReservation.tenant_id == tenant_id,
+                InventoryReservation.order_id == order_id,
+            )
+            .order_by(Batch.expiry_date, Batch.id)
+        )
+        return OrderRecord(
+            order_row[0],
+            order_row[1],
+            [OrderLineRecord(row[0], row[1]) for row in lines_result.all()],
+            [ReservationRecord(row[0], row[1], row[2]) for row in reservations_result.all()],
+        )
+
+    async def list_orders(
+        self,
+        tenant_id: UUID,
+        *,
+        page: int,
+        page_size: int,
+        search: str | None = None,
+        status: OrderStatus | None = None,
+    ) -> OrderPageResult:
+        self._validate_pagination(page, page_size)
+        statement = (
+            select(SalesOrder, Pharmacy)
+            .join(
+                Pharmacy,
+                and_(
+                    Pharmacy.tenant_id == SalesOrder.tenant_id,
+                    Pharmacy.id == SalesOrder.pharmacy_id,
+                ),
+            )
+            .where(SalesOrder.tenant_id == tenant_id)
+        )
+        if status is not None:
+            statement = statement.where(SalesOrder.status == status.value)
+        if search and (term := search.strip()):
+            pattern = f"%{term}%"
+            statement = statement.where(
+                or_(
+                    SalesOrder.order_number.ilike(pattern),
+                    Pharmacy.customer_code.ilike(pattern),
+                    Pharmacy.legal_name.ilike(pattern),
+                )
+            )
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        result = await self.session.execute(
+            statement.order_by(SalesOrder.created_at.desc(), SalesOrder.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        records = [await self.get_order(tenant_id, row[0].id) for row in result.all()]
+        return OrderPageResult(records, page, page_size, total)
+
+    async def submit_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
+        record = await self.get_order(tenant_id, order_id)
+        if record.order.status != OrderStatus.DRAFT.value or not record.lines:
+            raise OrdersConflict("Only non-empty draft orders can be submitted.")
+        record.order.status = OrderStatus.SUBMITTED.value
+        record.order.submitted_at = utc_now()
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_SUBMITTED, order_id)
+        return await self.get_order(tenant_id, order_id)
+
+    async def confirm_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
+        record = await self.get_order(tenant_id, order_id)
+        if record.order.status != OrderStatus.SUBMITTED.value:
+            raise OrdersConflict("Only submitted orders can be confirmed.")
+        record.order.status = OrderStatus.CONFIRMED.value
+        record.order.confirmed_at = utc_now()
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_CONFIRMED, order_id)
+        return await self.get_order(tenant_id, order_id)
+
+    async def allocate_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
+        await self._lock_order(tenant_id, order_id)
+        record = await self.get_order(tenant_id, order_id)
+        if record.order.status != OrderStatus.CONFIRMED.value:
+            raise OrdersConflict("Only confirmed orders can be allocated.")
+        if record.order.allocation_status == AllocationStatus.ALLOCATED.value:
+            return record
+        today = datetime.now(UTC).date()
+        allocations: list[tuple[SalesOrderLine, UUID, UUID, int]] = []
+        for line_record in sorted(record.lines, key=lambda item: item.line.product_id.int):
+            candidates = await self._locked_candidates(
+                tenant_id, line_record.line.product_id, today
+            )
+            reserved = await self._active_reservations_by_balance(
+                tenant_id, line_record.line.product_id
+            )
+            remaining = line_record.line.requested_quantity
+            total_available = sum(
+                max(balance.quantity - reserved.get((batch.id, location.id), 0), 0)
+                for balance, batch, location in candidates
+            )
+            if total_available < remaining:
+                raise InsufficientStock(line_record.line.requested_quantity, total_available)
+            for balance, batch, location in candidates:
+                available = max(balance.quantity - reserved.get((batch.id, location.id), 0), 0)
+                if available <= 0:
+                    continue
+                quantity = min(remaining, available)
+                allocations.append((line_record.line, batch.id, location.id, quantity))
+                remaining -= quantity
+                if remaining == 0:
+                    break
+        for line, batch_id, location_id, quantity in allocations:
+            self.session.add(
+                InventoryReservation(
+                    tenant_id=tenant_id,
+                    order_id=order_id,
+                    order_line_id=line.id,
+                    product_id=line.product_id,
+                    batch_id=batch_id,
+                    location_id=location_id,
+                    quantity=quantity,
+                )
+            )
+        record.order.allocation_status = AllocationStatus.ALLOCATED.value
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_ALLOCATED, order_id)
+        return await self.get_order(tenant_id, order_id)
+
+    async def cancel_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
+        await self._lock_order(tenant_id, order_id)
+        record = await self.get_order(tenant_id, order_id)
+        if record.order.status == OrderStatus.CANCELLED.value:
+            raise OrdersConflict("The order is already cancelled.")
+        await self.session.execute(
+            update(InventoryReservation)
+            .where(
+                InventoryReservation.tenant_id == tenant_id,
+                InventoryReservation.order_id == order_id,
+                InventoryReservation.status == ReservationStatus.ACTIVE.value,
+            )
+            .values(status=ReservationStatus.RELEASED.value, released_at=utc_now())
+        )
+        record.order.status = OrderStatus.CANCELLED.value
+        record.order.cancelled_at = utc_now()
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.ORDER_CANCELLED, order_id)
+        return await self.get_order(tenant_id, order_id)
+
+    async def get_product_availability(
+        self, tenant_id: UUID, product_id: UUID
+    ) -> AvailabilityResult:
+        await self._active_product(tenant_id, product_id)
+        on_hand = int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+                .join(
+                    Batch,
+                    and_(
+                        Batch.tenant_id == InventoryBalance.tenant_id,
+                        Batch.product_id == InventoryBalance.product_id,
+                        Batch.id == InventoryBalance.batch_id,
+                    ),
+                )
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .where(
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.product_id == product_id,
+                    InventoryBalance.quantity > 0,
+                    Batch.status == BatchStatus.ACTIVE.value,
+                    Batch.expiry_date >= date.today(),
+                    StockLocation.status == LocationStatus.ACTIVE.value,
+                )
+            )
+            or 0
+        )
+        reserved = int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(InventoryReservation.quantity), 0)).where(
+                    InventoryReservation.tenant_id == tenant_id,
+                    InventoryReservation.product_id == product_id,
+                    InventoryReservation.status == ReservationStatus.ACTIVE.value,
+                )
+            )
+            or 0
+        )
+        return AvailabilityResult(product_id, on_hand, reserved, max(on_hand - reserved, 0))
+
+    async def _get_price(self, tenant_id: UUID, price_id: UUID) -> ProductPrice:
+        price = await self.session.scalar(
+            select(ProductPrice).where(
+                ProductPrice.tenant_id == tenant_id, ProductPrice.id == price_id
+            )
+        )
+        if price is None:
+            raise OrdersNotFound
+        return price
+
+    async def _lock_order(self, tenant_id: UUID, order_id: UUID) -> SalesOrder:
+        order = await self.session.scalar(
+            select(SalesOrder)
+            .where(SalesOrder.tenant_id == tenant_id, SalesOrder.id == order_id)
+            .with_for_update()
+        )
+        if order is None:
+            raise OrdersNotFound
+        return order
+
+    async def _active_product(self, tenant_id: UUID, product_id: UUID) -> Product:
+        product = await self.session.scalar(
+            select(Product).where(
+                Product.tenant_id == tenant_id,
+                Product.id == product_id,
+                Product.status == ProductStatus.ACTIVE.value,
+            )
+        )
+        if product is None:
+            raise OrdersNotFound
+        return product
+
+    async def _active_products(
+        self, tenant_id: UUID, product_ids: list[UUID]
+    ) -> dict[UUID, Product]:
+        result = await self.session.execute(
+            select(Product).where(
+                Product.tenant_id == tenant_id,
+                Product.id.in_(product_ids),
+                Product.status == ProductStatus.ACTIVE.value,
+            )
+        )
+        return {product.id: product for product in result.scalars().all()}
+
+    async def _active_pharmacy(self, tenant_id: UUID, pharmacy_id: UUID) -> Pharmacy:
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == tenant_id,
+                Pharmacy.id == pharmacy_id,
+                Pharmacy.status == PharmacyStatus.ACTIVE.value,
+            )
+        )
+        if pharmacy is None:
+            raise OrdersNotFound
+        return pharmacy
+
+    async def _prices_for_products(
+        self,
+        tenant_id: UUID,
+        products: list[UUID] | list[Product],
+        currency_code: str,
+        on_date: date,
+    ) -> dict[UUID, ProductPrice]:
+        product_ids = [item if isinstance(item, UUID) else item.id for item in products]
+        result = await self.session.execute(
+            select(ProductPrice)
+            .where(
+                ProductPrice.tenant_id == tenant_id,
+                ProductPrice.product_id.in_(product_ids),
+                ProductPrice.currency_code == currency_code,
+                ProductPrice.active.is_(True),
+                ProductPrice.effective_from <= on_date,
+                or_(ProductPrice.effective_to.is_(None), ProductPrice.effective_to >= on_date),
+            )
+            .order_by(ProductPrice.effective_from.desc(), ProductPrice.id.desc())
+        )
+        prices: dict[UUID, ProductPrice] = {}
+        for price in result.scalars().all():
+            prices.setdefault(price.product_id, price)
+        return prices
+
+    async def _ensure_price_range_available(
+        self,
+        tenant_id: UUID,
+        product_id: UUID,
+        currency_code: str,
+        effective_from: date,
+        effective_to: date | None,
+        *,
+        excluding: UUID | None = None,
+    ) -> None:
+        result = await self.session.execute(
+            select(ProductPrice).where(
+                ProductPrice.tenant_id == tenant_id,
+                ProductPrice.product_id == product_id,
+                ProductPrice.currency_code == currency_code,
+                ProductPrice.active.is_(True),
+                *([ProductPrice.id != excluding] if excluding else []),
+            )
+        )
+        for existing in result.scalars().all():
+            if existing.effective_to is not None and existing.effective_to < effective_from:
+                continue
+            if effective_to is not None and existing.effective_from > effective_to:
+                continue
+            raise OrdersConflict("The effective price range overlaps an existing active price.")
+
+    async def _next_order_number(self, tenant_id: UUID) -> str:
+        year = datetime.now(UTC).year
+        statement = (
+            insert(OrderNumberCounter)
+            .values(tenant_id=tenant_id, counter_year=year, next_value=1)
+            .on_conflict_do_update(
+                index_elements=[OrderNumberCounter.tenant_id, OrderNumberCounter.counter_year],
+                set_={"next_value": OrderNumberCounter.next_value + 1},
+            )
+            .returning(OrderNumberCounter.next_value)
+        )
+        result = await self.session.execute(statement)
+        sequence = int(result.scalar_one())
+        return f"ORD-{year}-{sequence:06d}"
+
+    async def _locked_candidates(
+        self, tenant_id: UUID, product_id: UUID, today: date
+    ) -> list[tuple[InventoryBalance, Batch, StockLocation]]:
+        result = await self.session.execute(
+            select(InventoryBalance, Batch, StockLocation)
+            .join(
+                Batch,
+                and_(
+                    Batch.tenant_id == InventoryBalance.tenant_id,
+                    Batch.product_id == InventoryBalance.product_id,
+                    Batch.id == InventoryBalance.batch_id,
+                ),
+            )
+            .join(
+                StockLocation,
+                and_(
+                    StockLocation.tenant_id == InventoryBalance.tenant_id,
+                    StockLocation.id == InventoryBalance.location_id,
+                ),
+            )
+            .where(
+                InventoryBalance.tenant_id == tenant_id,
+                InventoryBalance.product_id == product_id,
+                InventoryBalance.quantity > 0,
+                Batch.status == BatchStatus.ACTIVE.value,
+                Batch.expiry_date >= today,
+                StockLocation.status == LocationStatus.ACTIVE.value,
+            )
+            .order_by(
+                Batch.expiry_date,
+                Batch.received_date.nulls_last(),
+                Batch.created_at,
+                Batch.id,
+            )
+            .with_for_update()
+        )
+        return list(result.all())
+
+    async def _active_reservations_by_balance(
+        self, tenant_id: UUID, product_id: UUID
+    ) -> dict[tuple[UUID, UUID], int]:
+        result = await self.session.execute(
+            select(
+                InventoryReservation.batch_id,
+                InventoryReservation.location_id,
+                func.sum(InventoryReservation.quantity),
+            )
+            .where(
+                InventoryReservation.tenant_id == tenant_id,
+                InventoryReservation.product_id == product_id,
+                InventoryReservation.status == ReservationStatus.ACTIVE.value,
+            )
+            .group_by(InventoryReservation.batch_id, InventoryReservation.location_id)
+        )
+        return {(row[0], row[1]): int(row[2]) for row in result.all()}
+
+    async def _record(
+        self, tenant_id: UUID, action_code: AuditActionCode, target_id: UUID
+    ) -> AuditEvent | None:
+        if self.actor_user_id is None or not self.request_id:
+            return None
+        return await self.audit.record_event(
+            tenant_id=tenant_id,
+            actor_user_id=self.actor_user_id,
+            action_code=action_code,
+            target_type=action_code.value.split(".")[0],
+            target_id=target_id,
+            request_id=self.request_id,
+        )
+
+    @staticmethod
+    def _validate_pagination(page: int, page_size: int) -> None:
+        if page < 1 or page_size < 1 or page_size > PAGE_SIZE_MAX:
+            raise ValueError("Invalid pagination parameters.")

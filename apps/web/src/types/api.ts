@@ -190,3 +190,28 @@ export type StockMovement = {
   actor_user_id: string; occurred_at: string; created_at: string;
 };
 export type InventoryOperation = { balances: InventoryItem[]; movements: StockMovement[] };
+
+export type Price = {
+  id: string; tenant_id: string; product_id: string; product_code: string; product_name: string;
+  currency_code: string; unit_price: string; effective_from: string; effective_to: string | null;
+  active: boolean; created_at: string; updated_at: string;
+};
+export type OrderStatus = "draft" | "submitted" | "confirmed" | "cancelled";
+export type AllocationStatus = "unallocated" | "allocated";
+export type ReservationStatus = "active" | "released";
+export type OrderLine = {
+  id: string; product_id: string; product_code: string; product_name: string;
+  requested_quantity: number; unit_price: string; line_subtotal: string; available_quantity: number | null;
+};
+export type Reservation = {
+  id: string; batch_id: string; batch_number: string; location_id: string; location_code: string;
+  quantity: number; status: ReservationStatus; released_at: string | null; created_at: string;
+};
+export type Order = {
+  id: string; tenant_id: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string;
+  order_number: string; status: OrderStatus; allocation_status: AllocationStatus; currency_code: string;
+  subtotal: string; grand_total: string; customer_reference: string | null; notes: string | null;
+  created_by: string; created_at: string; updated_at: string; submitted_at: string | null;
+  confirmed_at: string | null; cancelled_at: string | null; lines: OrderLine[]; reservations: Reservation[];
+};
+export type Availability = { product_id: string; on_hand: number; reserved: number; available: number };

@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Batch, BatchStatus, DosageForm, ExpiryBucket, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MovementType, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, DosageForm, ExpiryBucket, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MovementType, Order, OrderStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -123,3 +123,26 @@ export const getInventoryMovements = (page = 1, pageSize = 25, filters: { produc
 export const receiveStock = (data: { warehouse_id: string; location_id: string; product_id: string; batch_id?: string; batch_number?: string; manufacture_date?: string; expiry_date?: string; supplier_id?: string; received_date?: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/receipts", json("POST", data));
 export const adjustStock = (data: { location_id: string; product_id: string; batch_id: string; direction: "in" | "out"; quantity: number; reason: string; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/adjustments", json("POST", data));
 export const transferStock = (data: { source_location_id: string; destination_location_id: string; product_id: string; batch_id: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/transfers", json("POST", data));
+
+export const getPrices = (page = 1, pageSize = 25, filters: { product_id?: string; active?: boolean } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (filters.product_id) params.set("product_id", filters.product_id);
+  if (filters.active !== undefined) params.set("active", String(filters.active));
+  return apiRequest<ApiPage<Price>>(`/api/v1/pricing?${params}`);
+};
+export const createPrice = (data: { product_id: string; currency_code: string; unit_price: string; effective_from?: string; effective_to?: string | null; active?: boolean }) => apiRequest<Price>("/api/v1/pricing", json("POST", data));
+export const updatePrice = (priceId: string, data: { unit_price?: string; effective_from?: string; effective_to?: string | null; active?: boolean }) => apiRequest<Price>(`/api/v1/pricing/${priceId}`, json("PATCH", data));
+export const getOrders = (page = 1, pageSize = 25, filters: { search?: string; status?: OrderStatus | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  if (filters.status) params.set("status", filters.status);
+  return apiRequest<ApiPage<Order>>(`/api/v1/orders?${params}`);
+};
+export const getOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}`);
+export const createOrder = (data: { pharmacy_id: string; lines: { product_id: string; quantity: number }[]; customer_reference?: string; notes?: string }) => apiRequest<Order>("/api/v1/orders", json("POST", data));
+export const updateOrder = (orderId: string, data: { lines?: { product_id: string; quantity: number }[]; customer_reference?: string | null; notes?: string | null }) => apiRequest<Order>(`/api/v1/orders/${orderId}`, json("PATCH", data));
+export const submitOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/submit`, { method: "POST" });
+export const confirmOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/confirm`, { method: "POST" });
+export const allocateOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/allocate`, { method: "POST" });
+export const cancelOrder = (orderId: string) => apiRequest<Order>(`/api/v1/orders/${orderId}/cancel`, { method: "POST" });
+export const getAvailability = (productId: string) => apiRequest<Availability>(`/api/v1/orders/availability?product_id=${encodeURIComponent(productId)}`);

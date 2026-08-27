@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getInventory, getPharmacies, getProducts, getSuppliers } from "../api/admin";
+import { createOrder, getInventory, getPharmacies, getProducts, getSuppliers } from "../api/admin";
 import { ApiClientError, apiRequest, getCsrfToken } from "../api/client";
 
 describe("API client", () => {
@@ -69,5 +69,16 @@ describe("API client", () => {
     expect(url).toContain("search=Amox+500");
     expect(url).toContain("warehouse_id=warehouse-1");
     expect(url).toContain("status=near_expiry");
+  });
+
+  it("sends order quantities only and leaves price authority on the server", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "order-1" }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createOrder({ pharmacy_id: "pharmacy-1", lines: [{ product_id: "product-1", quantity: 3 }] });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body).toEqual({ pharmacy_id: "pharmacy-1", lines: [{ product_id: "product-1", quantity: 3 }] });
+    expect(body.lines[0].unit_price).toBeUndefined();
   });
 });

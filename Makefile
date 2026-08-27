@@ -56,7 +56,7 @@ format:
 	cd apps/api && $(API_RUFF) format app tests alembic
 
 test:
-	cd apps/api && $(API_PYTHON) -m pytest
+	cd apps/api && REDIS_URL= APP_ENV=test $(API_PYTHON) -m pytest
 	cd apps/web && $(NPM) run build
 
 check:
@@ -64,5 +64,5 @@ check:
 	$(MAKE) lint
 	$(MAKE) format-check
 	cd apps/api && $(API_PYTHON) -m compileall app tests alembic
-	cd apps/api && $(API_PYTHON) -m pytest
+	cd apps/api && REDIS_URL= APP_ENV=test $(API_PYTHON) -m pytest
 	cd apps/web && $(NPM) run build

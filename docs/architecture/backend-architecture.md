@@ -157,6 +157,14 @@ Domain modules may later own their own models, schemas, and services if that str
 - Expiry status is derived from the batch expiry date at read time. Inventory queries order by expiry date so later order allocation can implement FEFO without duplicating expiry state.
 - Inventory audit events record action and target identifiers only. Movement quantities, references, and other operational payloads do not get copied into audit metadata or normal request logs.
 
+## Sales Ordering
+
+- `domains/orders/` owns pharmacy orders, order lines, price snapshots, and inventory reservations; it does not directly mutate physical inventory balances.
+- Order lifecycle is explicit (`draft`, `submitted`, `confirmed`, `cancelled`); allocation is tracked separately from commercial status.
+- Product prices are tenant-owned effective-dated `NUMERIC` records. Order lines snapshot the server-authoritative price and subtotal so historical orders cannot change when a current price changes.
+- Reservations are tenant-scoped commercial commitments, not stock movements. Available stock is calculated from eligible on-hand balances minus active reservations.
+- Allocation locks eligible balance rows, applies deterministic FEFO ordering, and either reserves the full requested quantity or commits nothing. Cancellation releases active reservations transactionally.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, and warehouse inventory APIs.

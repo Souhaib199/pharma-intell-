@@ -20,6 +20,10 @@ class PermissionCode(StrEnum):
     INVENTORY_READ = "inventory.read"
     INVENTORY_MANAGE = "inventory.manage"
     INVENTORY_ADJUST = "inventory.adjust"
+    PRICING_READ = "pricing.read"
+    PRICING_MANAGE = "pricing.manage"
+    ORDERS_READ = "orders.read"
+    ORDERS_MANAGE = "orders.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -51,6 +55,10 @@ PERMISSION_DESCRIPTIONS = {
     ),
     PermissionCode.INVENTORY_MANAGE.value: "Receive and transfer stock in the current tenant.",
     PermissionCode.INVENTORY_ADJUST.value: "Adjust stock quantities in the current tenant.",
+    PermissionCode.PRICING_READ.value: "Read tenant product prices.",
+    PermissionCode.PRICING_MANAGE.value: "Create and manage tenant product prices.",
+    PermissionCode.ORDERS_READ.value: "Read pharmacy orders and reservations.",
+    PermissionCode.ORDERS_MANAGE.value: "Create, manage, and allocate pharmacy orders.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(
