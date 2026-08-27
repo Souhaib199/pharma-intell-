@@ -11,6 +11,10 @@ import { OverviewPage } from "../../features/admin/OverviewPage";
 import { LoginPage } from "../../features/auth/LoginPage";
 import { PharmaciesPage } from "../../features/pharmacies/PharmaciesPage";
 import { PharmacyDetailPage } from "../../features/pharmacies/PharmacyDetailPage";
+import { ProductDetailPage } from "../../features/catalog/ProductDetailPage";
+import { ProductsPage } from "../../features/catalog/ProductsPage";
+import { SupplierDetailPage } from "../../features/catalog/SupplierDetailPage";
+import { SuppliersPage } from "../../features/catalog/SuppliersPage";
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -39,6 +43,10 @@ export function AppRouter() {
       <Route path="admin/audit" element={<AuditPage />} />
       <Route path="pharmacies" element={<PharmaciesPage />} />
       <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
+      <Route path="products" element={<ProductsPage />} />
+      <Route path="products/:productId" element={<ProductDetailPage />} />
+      <Route path="suppliers" element={<SuppliersPage />} />
+      <Route path="suppliers/:supplierId" element={<SupplierDetailPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/admin" replace />} />
   </Routes>;

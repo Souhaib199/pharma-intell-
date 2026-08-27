@@ -139,8 +139,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - Search and pagination are bounded. Request logs must not copy customer record contents.
 - The first route surface is `/api/v1/pharmacies`, a domain API subject to tenant authorization rather than an administration-only subresource.
 
+## Product Catalog
+
+- `domains/catalog/` owns the tenant-scoped product master, manufacturers, suppliers, and product-supplier relationships.
+- A manufacturer describes the producer of a product; a supplier describes a commercial source. They are separate records and must not be merged.
+- Product identity is separate from inventory, batches, pricing, purchasing, orders, and regulatory certificates, which belong to later modules.
+- Catalog reads and writes are scoped to the authenticated tenant in both routes and services.
+- Controlled values such as category, dosage form, storage class, and lifecycle are explicit contracts backed by database constraints and reviewed migrations.
+- Product and supplier codes are tenant-scoped stable operational references; product codes are immutable after creation.
+- Catalog mutations are audited with stable action codes and request correlation. Audit metadata remains minimal and contains no copied business payloads.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and the first tenant-scoped pharmacy/customer network API.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer and product catalog APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surface is the tenant-scoped pharmacy/customer network; catalog, inventory, ordering, logistics, and other business domains remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The first pharmaceutical CRUD surfaces are the tenant-scoped pharmacy/customer network and product catalog; inventory, batch/lot, ordering, logistics, and other business domains remain future scope.

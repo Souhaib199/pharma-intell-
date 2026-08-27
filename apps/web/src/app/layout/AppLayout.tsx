@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Building2, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, Pill, ShieldCheck, Users, X } from "lucide-react";
+import { Building2, ChevronDown, ClipboardList, LayoutDashboard, Link2, LogOut, Menu, Pill, ShieldCheck, Users, X } from "lucide-react";
 
 import { getTenant } from "../../api/admin";
 import { useAuth } from "../../auth/AuthContext";
@@ -8,12 +8,14 @@ import { StatusBadge } from "../../components/ui/Feedback";
 import type { Tenant } from "../../types/api";
 
 const navigation = [
-  { label: "Overview", to: "/app/admin", icon: LayoutDashboard, end: true },
-  { label: "Pharmacies", to: "/app/pharmacies", icon: Pill },
-  { label: "Organization", to: "/app/admin/organization", icon: Building2 },
-  { label: "Users", to: "/app/admin/users", icon: Users },
-  { label: "Roles & permissions", to: "/app/admin/roles", icon: ShieldCheck },
-  { label: "Audit trail", to: "/app/admin/audit", icon: ClipboardList },
+  { label: "Overview", section: "Workspace", to: "/app/admin", icon: LayoutDashboard, end: true },
+  { label: "Pharmacies", section: "Workspace", to: "/app/pharmacies", icon: Pill },
+  { label: "Products", section: "Catalog", to: "/app/products", icon: Pill },
+  { label: "Suppliers", section: "Catalog", to: "/app/suppliers", icon: Link2 },
+  { label: "Organization", section: "Administration", to: "/app/admin/organization", icon: Building2 },
+  { label: "Users", section: "Administration", to: "/app/admin/users", icon: Users },
+  { label: "Roles & permissions", section: "Administration", to: "/app/admin/roles", icon: ShieldCheck },
+  { label: "Audit trail", section: "Administration", to: "/app/admin/audit", icon: ClipboardList },
 ];
 
 export function AppLayout() {
@@ -35,11 +37,11 @@ export function AppLayout() {
       <div className="brand"><span className="brandMark">PI</span><div><strong>Pharma</strong><span>Intelligence</span></div><button className="iconButton mobileClose" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="workspaceLabel">Workspace</div>
       <div className="tenantMini"><span className="tenantLogo"><Building2 size={17} /></span><div><strong>{tenant?.display_name || "Your workspace"}</strong><span>{tenant?.country_code || "Algeria"}</span></div></div>
-      <nav aria-label="Primary navigation"><div className="navLabel">Workspace</div>{navigation.slice(0, 2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Administration</div>{navigation.slice(2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
+      <nav aria-label="Primary navigation"><div className="navLabel">Workspace</div>{navigation.slice(0, 2).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Catalog</div>{navigation.slice(2, 4).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}<div className="navLabel navLabelSecondary">Administration</div>{navigation.slice(4).map(({ label, to, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `navItem ${isActive ? "navItemActive" : ""}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
       <div className="sidebarFooter"><div className="systemStatus"><span className="statusDot" />All systems operational</div><span className="versionLabel">Foundation v0.1</span></div>
     </aside>
     <main className="mainArea">
-      <header className="topbar"><button className="iconButton mobileMenu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div className="breadcrumb"><span>Administration</span><span className="breadcrumbDivider">/</span><strong>{current.label}</strong></div><div className="topbarActions"><div className="profileWrap"><button className="profileButton" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><span className="avatar">{initials}</span><span className="profileText"><strong>{user?.first_name} {user?.last_name}</strong><small>{user?.email}</small></span><ChevronDown size={16} /></button>{profileOpen ? <div className="profileMenu"><div className="profileMenuIdentity"><strong>{user?.first_name} {user?.last_name}</strong><span>{user?.email}</span></div><button className="menuAction" onClick={() => void logout()}><LogOut size={16} />Sign out</button></div> : null}</div></div></header>
+      <header className="topbar"><button className="iconButton mobileMenu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div className="breadcrumb"><span>{current.section}</span><span className="breadcrumbDivider">/</span><strong>{current.label}</strong></div><div className="topbarActions"><div className="profileWrap"><button className="profileButton" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><span className="avatar">{initials}</span><span className="profileText"><strong>{user?.first_name} {user?.last_name}</strong><small>{user?.email}</small></span><ChevronDown size={16} /></button>{profileOpen ? <div className="profileMenu"><div className="profileMenuIdentity"><strong>{user?.first_name} {user?.last_name}</strong><span>{user?.email}</span></div><button className="menuAction" onClick={() => void logout()}><LogOut size={16} />Sign out</button></div> : null}</div></div></header>
       <div className="content"><Outlet /></div>
     </main>
   </div>;

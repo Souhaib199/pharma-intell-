@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Permission, Pharmacy, PharmacyStatus, Role, Tenant, User } from "../types/api";
+import type { ApiPage, AuditEvent, DosageForm, Manufacturer, ManufacturerStatus, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StorageClass, Supplier, SupplierStatus, Tenant, User } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -54,3 +54,38 @@ export const getPharmacies = (
 export const createPharmacy = (data: PharmacyInput) => apiRequest<Pharmacy>("/api/v1/pharmacies", json("POST", data));
 export const getPharmacy = (pharmacyId: string) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`);
 export const updatePharmacy = (pharmacyId: string, data: Omit<PharmacyInput, "customer_code"> & { status?: PharmacyStatus }) => apiRequest<Pharmacy>(`/api/v1/pharmacies/${pharmacyId}`, json("PATCH", data));
+
+export type ManufacturerInput = { name: string; country_code?: string };
+export type SupplierInput = { supplier_code?: string; legal_name: string; display_name?: string | null; country_code?: string; business_phone?: string | null; business_email?: string | null; address?: string | null };
+export type ProductInput = { product_code?: string; commercial_name: string; generic_name?: string | null; category?: ProductCategory; strength?: string | null; dosage_form?: DosageForm | null; presentation?: string | null; manufacturer_id?: string | null; country_of_manufacture?: string | null; barcode_gtin?: string | null; registration_reference?: string | null; storage_class?: StorageClass; status?: ProductStatus };
+
+export const getManufacturers = (page = 1, pageSize = 100, search = "", status: ManufacturerStatus | "" = "") => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (search.trim()) params.set("search", search.trim());
+  if (status) params.set("status", status);
+  return apiRequest<ApiPage<Manufacturer>>(`/api/v1/manufacturers?${params}`);
+};
+export const createManufacturer = (data: ManufacturerInput) => apiRequest<Manufacturer>("/api/v1/manufacturers", json("POST", data));
+export const updateManufacturer = (manufacturerId: string, data: Partial<ManufacturerInput> & { status?: ManufacturerStatus }) => apiRequest<Manufacturer>(`/api/v1/manufacturers/${manufacturerId}`, json("PATCH", data));
+
+export const getProducts = (page = 1, pageSize = 25, filters: { search?: string; status?: ProductStatus | ""; category?: ProductCategory | ""; manufacturer_id?: string; dosage_form?: DosageForm | ""; storage_class?: StorageClass | ""; supplier_id?: string } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Product>>(`/api/v1/products?${params}`);
+};
+export const createProduct = (data: ProductInput) => apiRequest<Product>("/api/v1/products", json("POST", data));
+export const getProduct = (productId: string) => apiRequest<Product>(`/api/v1/products/${productId}`);
+export const updateProduct = (productId: string, data: Omit<ProductInput, "product_code">) => apiRequest<Product>(`/api/v1/products/${productId}`, json("PATCH", data));
+export const getProductSuppliers = (productId: string) => apiRequest<ProductSupplier[]>(`/api/v1/products/${productId}/suppliers`);
+export const assignProductSupplier = (productId: string, supplierId: string, data: { supplier_product_code?: string | null; is_preferred?: boolean }) => apiRequest<ProductSupplier>(`/api/v1/products/${productId}/suppliers/${supplierId}`, json("POST", data));
+export const removeProductSupplier = (productId: string, supplierId: string) => apiRequest<void>(`/api/v1/products/${productId}/suppliers/${supplierId}`, { method: "DELETE" });
+
+export const getSuppliers = (page = 1, pageSize = 25, filters: { search?: string; status?: SupplierStatus | "" } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<Supplier>>(`/api/v1/suppliers?${params}`);
+};
+export const createSupplier = (data: SupplierInput) => apiRequest<Supplier>("/api/v1/suppliers", json("POST", data));
+export const getSupplier = (supplierId: string) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`);
+export const updateSupplier = (supplierId: string, data: Omit<SupplierInput, "supplier_code"> & { status?: SupplierStatus }) => apiRequest<Supplier>(`/api/v1/suppliers/${supplierId}`, json("PATCH", data));
+export const getSupplierProducts = (supplierId: string) => apiRequest<Product[]>(`/api/v1/suppliers/${supplierId}/products`);

@@ -300,4 +300,8 @@ def test_foundational_permissions_are_bounded() -> None:
         "audit.read",
         "pharmacies.read",
         "pharmacies.manage",
+        "products.read",
+        "products.manage",
+        "suppliers.read",
+        "suppliers.manage",
     }

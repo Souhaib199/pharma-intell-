@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getPharmacies } from "../api/admin";
+import { getPharmacies, getProducts, getSuppliers } from "../api/admin";
 import { ApiClientError, apiRequest, getCsrfToken } from "../api/client";
 
 describe("API client", () => {
@@ -40,5 +40,21 @@ describe("API client", () => {
     expect(url).toContain("status=active");
     expect(url).toContain("region=16");
     expect(url).toContain("locality=Bab+Ezzouar");
+  });
+
+  it("encodes catalog filters through the typed product and supplier clients", async () => {
+    const page = JSON.stringify({ items: [], page: 1, page_size: 25, total: 0 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(page, { status: 200 }))
+      .mockResolvedValueOnce(new Response(page, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getProducts(1, 25, { search: "Amox 500", status: "active", category: "medicine", storage_class: "ambient" });
+    await getSuppliers(2, 25, { search: "Atlas", status: "inactive" });
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain("category=medicine");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("storage_class=ambient");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("page=2");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("status=inactive");
   });
 });

@@ -86,3 +86,66 @@ export type Pharmacy = {
   created_at: string;
   updated_at: string;
 };
+
+export type ProductCategory = "medicine" | "medical_device" | "consumable" | "para_pharmaceutical";
+export type DosageForm = "tablet" | "capsule" | "syrup" | "solution" | "injection" | "cream" | "ointment" | "drops" | "inhalation" | "powder";
+export type StorageClass = "ambient" | "refrigerated" | "frozen" | "controlled";
+export type ProductStatus = "active" | "inactive" | "discontinued";
+export type ManufacturerStatus = "active" | "inactive";
+export type SupplierStatus = "active" | "inactive";
+
+export type Manufacturer = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  country_code: string;
+  status: ManufacturerStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Supplier = {
+  id: string;
+  tenant_id: string;
+  supplier_code: string;
+  legal_name: string;
+  display_name: string | null;
+  country_code: string;
+  business_phone: string | null;
+  business_email: string | null;
+  address: string | null;
+  status: SupplierStatus;
+  product_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Product = {
+  id: string;
+  tenant_id: string;
+  product_code: string;
+  commercial_name: string;
+  generic_name: string | null;
+  category: ProductCategory;
+  strength: string | null;
+  dosage_form: DosageForm | null;
+  presentation: string | null;
+  manufacturer_id: string | null;
+  manufacturer_name: string | null;
+  country_of_manufacture: string | null;
+  barcode_gtin: string | null;
+  registration_reference: string | null;
+  storage_class: StorageClass;
+  status: ProductStatus;
+  supplier_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProductSupplier = {
+  supplier_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  supplier_product_code: string | null;
+  is_preferred: boolean;
+};

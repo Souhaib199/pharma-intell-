@@ -33,7 +33,7 @@ Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
 
 ## Development Status
 
-Early product foundation. The authenticated Administration Console is available; pharmaceutical distribution workflows follow in later phases.
+Early product foundation. The authenticated Administration Console, pharmacy/customer network, and product catalog are available; inventory and distribution workflows follow in later phases.
 
 ## Local Development
 

@@ -11,6 +11,10 @@ class PermissionCode(StrEnum):
     AUDIT_READ = "audit.read"
     PHARMACIES_READ = "pharmacies.read"
     PHARMACIES_MANAGE = "pharmacies.manage"
+    PRODUCTS_READ = "products.read"
+    PRODUCTS_MANAGE = "products.manage"
+    SUPPLIERS_READ = "suppliers.read"
+    SUPPLIERS_MANAGE = "suppliers.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -25,6 +29,12 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.AUDIT_READ.value: "Read security audit events in the current tenant.",
     PermissionCode.PHARMACIES_READ.value: "Read pharmacies in the current tenant.",
     PermissionCode.PHARMACIES_MANAGE.value: "Create and manage pharmacies in the current tenant.",
+    PermissionCode.PRODUCTS_READ.value: "Read products and manufacturers in the current tenant.",
+    PermissionCode.PRODUCTS_MANAGE.value: (
+        "Create and manage products and manufacturers in the current tenant."
+    ),
+    PermissionCode.SUPPLIERS_READ.value: "Read suppliers in the current tenant.",
+    PermissionCode.SUPPLIERS_MANAGE.value: "Create and manage suppliers in the current tenant.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(
