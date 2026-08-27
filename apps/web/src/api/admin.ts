@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, PurchaseOrder, PurchaseOrderStatus, PurchaseReceipt, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -194,3 +194,17 @@ export const allocatePayment = (paymentId: string, data: { invoice_id: string; a
 export const getReceivablesSummary = () => apiRequest<ReceivablesSummary>("/api/v1/receivables/summary");
 export const getCustomerBalances = (page = 1, pageSize = 25) => apiRequest<ApiPage<CustomerBalance>>(`/api/v1/receivables/customers?${pageQuery(page, pageSize)}`);
 export const getPharmacyBalance = (pharmacyId: string) => apiRequest<ReceivablesSummary>(`/api/v1/receivables/pharmacies/${pharmacyId}`);
+
+export const getPurchaseOrders = (page = 1, pageSize = 25, filters: { search?: string; status?: PurchaseOrderStatus | ""; supplier_id?: string } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<PurchaseOrder>>(`/api/v1/purchase-orders?${params}`);
+};
+export const getPurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}`);
+export const createPurchaseOrder = (data: { supplier_id: string; expected_delivery_date?: string; supplier_reference?: string; internal_note?: string; lines: { product_id: string; quantity: number; unit_cost: string }[] }) => apiRequest<PurchaseOrder>("/api/v1/purchase-orders", json("POST", data));
+export const updatePurchaseOrder = (orderId: string, data: { expected_delivery_date?: string | null; supplier_reference?: string | null; internal_note?: string | null; lines?: { product_id: string; quantity: number; unit_cost: string }[] }) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}`, json("PATCH", data));
+export const submitPurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/submit`, { method: "POST" });
+export const approvePurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/approve`, { method: "POST" });
+export const cancelPurchaseOrder = (orderId: string) => apiRequest<PurchaseOrder>(`/api/v1/purchase-orders/${orderId}/cancel`, { method: "POST" });
+export const receivePurchaseOrder = (orderId: string, data: { purchase_order_line_id: string; warehouse_id: string; location_id: string; quantity: number; batch_id?: string; batch_number?: string; manufacture_date?: string; expiry_date?: string; received_date?: string; supplier_document_reference?: string; idempotency_key: string }) => apiRequest<PurchaseReceipt>(`/api/v1/purchase-orders/${orderId}/receive`, json("POST", data));
+export const getPurchaseReceipts = (page = 1, pageSize = 25) => apiRequest<ApiPage<PurchaseReceipt>>(`/api/v1/purchase-receipts?${pageQuery(page, pageSize)}`);

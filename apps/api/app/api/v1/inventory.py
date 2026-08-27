@@ -95,15 +95,24 @@ def _expiry_details(expiry_date: date) -> tuple[int, ExpiryBucket]:
 
 def _batch_read(record: BatchRecord) -> BatchRead:
     expiry_days, expiry_bucket = _expiry_details(record.batch.expiry_date)
-    return BatchRead.model_validate(record.batch).model_copy(
-        update={
-            "product_code": record.product.product_code,
-            "product_name": record.product.commercial_name,
-            "supplier_name": record.supplier_name,
-            "quantity": record.quantity,
-            "expiry_days": expiry_days,
-            "expiry_bucket": expiry_bucket,
-        }
+    return BatchRead(
+        id=record.batch.id,
+        tenant_id=record.batch.tenant_id,
+        product_id=record.batch.product_id,
+        product_code=record.product.product_code,
+        product_name=record.product.commercial_name,
+        batch_number=record.batch.batch_number,
+        manufacture_date=record.batch.manufacture_date,
+        expiry_date=record.batch.expiry_date,
+        supplier_id=record.batch.supplier_id,
+        supplier_name=record.supplier_name,
+        received_date=record.batch.received_date,
+        status=record.batch.status,
+        quantity=record.quantity,
+        expiry_days=expiry_days,
+        expiry_bucket=expiry_bucket,
+        created_at=record.batch.created_at,
+        updated_at=record.batch.updated_at,
     )
 
 

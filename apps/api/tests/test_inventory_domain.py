@@ -67,6 +67,31 @@ def test_inventory_timestamps_are_timezone_aware() -> None:
     assert warehouse.updated_at.tzinfo == UTC
 
 
+def test_batch_response_mapper_includes_orm_and_derived_fields() -> None:
+    from app.api.v1.inventory import _batch_read
+    from app.domains.inventory.service import BatchRecord
+
+    now = utc_now()
+    batch = Batch(
+        id=uuid4(),
+        tenant_id=uuid4(),
+        product_id=uuid4(),
+        batch_number="BATCH-01",
+        expiry_date=date.today(),
+        status="active",
+        created_at=now,
+        updated_at=now,
+    )
+    product = Mock(product_code="MED-01", commercial_name="Medicine")
+
+    result = _batch_read(BatchRecord(batch, product, None, 4))
+
+    assert result.product_code == "MED-01"
+    assert result.product_name == "Medicine"
+    assert result.quantity == 4
+    assert result.expiry_days == 0
+
+
 @pytest.mark.parametrize(
     ("days", "bucket"),
     [

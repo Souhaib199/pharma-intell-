@@ -18,6 +18,7 @@ from app.domains.inventory.service import InventoryService
 from app.domains.logistics.service import LogisticsService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
+from app.domains.purchasing.service import PurchasingService
 from app.domains.rbac.schemas import validate_permission_code
 from app.domains.receivables.service import ReceivablesService
 from app.services.administration import AdministrationService
@@ -172,6 +173,18 @@ def get_receivables_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> ReceivablesService:
     return ReceivablesService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+    )
+
+
+def get_purchasing_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> PurchasingService:
+    return PurchasingService(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,

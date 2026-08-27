@@ -35,6 +35,9 @@ class PermissionCode(StrEnum):
     PAYMENTS_READ = "payments.read"
     PAYMENTS_MANAGE = "payments.manage"
     RECEIVABLES_READ = "receivables.read"
+    PURCHASING_READ = "purchasing.read"
+    PURCHASING_MANAGE = "purchasing.manage"
+    PURCHASING_APPROVE = "purchasing.approve"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -81,6 +84,9 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PAYMENTS_READ.value: "Read tenant payments and allocations.",
     PermissionCode.PAYMENTS_MANAGE.value: "Record payments and allocate them to invoices.",
     PermissionCode.RECEIVABLES_READ.value: "Read tenant receivables summaries and balances.",
+    PermissionCode.PURCHASING_READ.value: "Read tenant purchase orders and inbound receipts.",
+    PermissionCode.PURCHASING_MANAGE.value: "Create purchase orders and receive stock.",
+    PermissionCode.PURCHASING_APPROVE.value: "Approve submitted purchase orders.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

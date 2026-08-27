@@ -183,8 +183,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - Overdue state is derived from the server date, due date, and outstanding amount. Tax calculation, foreign exchange, gateways, and a general accounting ledger are outside this phase.
 - Finance reads and mutations use `invoices.read`, `invoices.manage`, `payments.read`, `payments.manage`, and `receivables.read`; all records remain tenant-scoped in routes and services.
 
+## Supplier Purchasing and Receiving
+
+- `domains/purchasing/` owns supplier purchase orders and inbound receiving; supplier and product master data remain owned by `domains/catalog/`.
+- Purchase order lifecycle is explicit: draft, submitted, approved, partially received, received, or cancelled. State transitions are dedicated commands with tenant-scoped permission checks rather than arbitrary status updates.
+- Purchase order lines snapshot the product identity and supplier unit cost at creation. Costs use `Decimal` and PostgreSQL `NUMERIC(18, 2)`; browser values are never authoritative for totals.
+- Purchase and receipt numbers use the existing tenant/year atomic counter. Receipt requests require a tenant-scoped idempotency key and lock the order and line before checking remaining quantity.
+- Receiving calls the existing inventory receipt service in the same transaction. The receipt header, receipt line, stock movement, balance projection, audit event, and purchase-order status update commit or roll back together.
+- Existing or newly created batches are accepted through the inventory boundary. Over-receipts, cross-tenant references, inactive suppliers/products, and invalid lifecycle transitions are rejected by the service layer.
+- Purchasing permissions are separated into `purchasing.read`, `purchasing.manage`, and `purchasing.approve`. Owner-level access remains an RBAC assignment; there is no hidden owner flag or frontend-only authorization.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, warehouse inventory, ordering, fulfillment, logistics, invoicing, payments, and receivables APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery, supplier purchasing, and AI workflows remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, supplier purchasing, inbound receiving, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery, quality certificates, and AI workflows remain future scope.

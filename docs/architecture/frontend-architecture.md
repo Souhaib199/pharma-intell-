@@ -15,9 +15,11 @@ The web application is a React and Vite client for the modular-monolith API. It 
 
 ## Interaction Safeguards
 
-- Editable forms register dirty state centrally. Route changes, modal dismissal, and browser unload warn before discarding changes; successful saves clear the guard. No local draft persistence is enabled until its privacy and recovery behavior are defined.
+- Editable forms register dirty state centrally. Route changes, modal dismissal, and browser unload warn before discarding changes; successful saves clear the guard. The purchase-order composer stores only an explicitly scoped, non-sensitive draft in local storage and clears it after successful creation.
 - Lifecycle actions that can consume stock, dispatch, deliver, deactivate, or cancel use explicit controls and server-side permission/state checks. There is no destructive hard-delete workflow for operational records in this phase.
 - The application supports Light, Dark, and System appearance settings. The preference is local UI state only, stored in local storage, and applied before paint to avoid a theme flash.
+- Purchasing screens use server-authoritative totals and lifecycle state. Receiving submits an idempotency key and never mutates inventory locally; the API response is the source of truth.
+- The authenticated shell keeps the theme selector in the sidebar footer, with a scrollable navigation region so the full operational menu remains reachable on short screens.
 
 ## Session and Security
 

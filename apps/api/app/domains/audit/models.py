@@ -14,11 +14,11 @@ class AuditEvent(IDMixin, Base):
     __tablename__ = "audit_events"
     __table_args__ = (
         CheckConstraint(
-            "action_code ~ '^[a-z]+(\\.[a-z_]+)+$'",
+            "action_code ~ '^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$'",
             name="ck_audit_events_action_code_format",
         ),
         CheckConstraint(
-            "target_type ~ '^[a-z]+(\\.[a-z_]+)*$'",
+            "target_type ~ '^[a-z][a-z_]*(\\.[a-z][a-z_]*)*$'",
             name="ck_audit_events_target_type_format",
         ),
         ForeignKeyConstraint(

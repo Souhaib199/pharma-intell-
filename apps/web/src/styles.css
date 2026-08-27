@@ -168,3 +168,48 @@ nav { display: grid; gap: 4px; }
 [data-theme="dark"] .status-dispatched, [data-theme="dark"] .status-on_mission { color: #a7d1e9; background: #213b4b; }
 [data-theme="dark"] .status-unavailable { color: #efb2c7; background: #4b2939; }
 @media (max-width: 760px) { .detailHero { align-items: flex-start; flex-direction: column; }.fulfillmentToolbar { align-items: flex-start; flex-wrap: wrap; } }
+
+/* Purchasing keeps the receiving workflow compact and usable at warehouse desks. */
+.sidebar { overflow: hidden; }
+.sidebarNav { min-height: 0; flex: 1; overflow-y: auto; align-content: start; padding: 0 4px 12px 0; scrollbar-width: thin; }
+.sidebarFooter { flex: 0 0 auto; }
+.pageFrame { animation: pageReveal .22s ease-out both; }
+.primaryButton, .secondaryButton, .dangerButton, .navItem, .receivingCard { transition: transform .16s ease, color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.primaryButton:active, .secondaryButton:active, .dangerButton:active { transform: translateY(1px); }
+.purchasingPanel { min-width: 0; overflow: hidden; }
+.progressText { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.purchasingForm { max-height: calc(100vh - 70px); overflow-y: auto; }
+.lineComposer { display: grid; grid-template-columns: minmax(0, 1fr) 90px 125px auto; gap: 8px; }
+.narrowInput, .costInput { min-width: 0; }
+.draftLineList { display: grid; gap: 1px; border-top: 1px solid var(--line); }
+.draftLine { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.draftLine > div { display: grid; gap: 4px; min-width: 0; }
+.draftLine span, .formHint { color: var(--muted); font-size: .72rem; }
+.purchaseOrderTotal { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.purchaseOrderTotal strong { color: var(--brand); font-size: 1.1rem; }
+.receiptFacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.receiptFacts span { flex: 1 1 120px; padding: 11px; border: 1px solid var(--line); color: var(--muted); font-size: .7rem; }
+.receiptFacts strong { display: block; margin-top: 4px; color: var(--ink); font-size: .9rem; }
+.receivingQueue { display: grid; gap: 10px; }
+.receivingCard { display: grid; gap: 8px; padding: 17px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--surface); }
+.receivingCard:hover { border-color: var(--brand); box-shadow: var(--shadow); transform: translateY(-1px); }
+.receivingCard strong { color: var(--ink); font-size: .9rem; }
+.receivingCardTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sidebarTheme { margin: 0 -8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-alt); }
+@keyframes pageReveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Dark mode is intentionally neutral charcoal with green reserved for actions and status. */
+[data-theme="dark"] { --ink: #f2f2f2; --muted: #a1a1a1; --soft: #737373; --canvas: #050505; --surface: #101010; --surface-alt: #191919; --line: #292929; --line-strong: #3a3a3a; --brand: #75d3a8; --brand-dark: #9ae7c3; --brand-soft: #18372b; --warning: #e6bb67; --warning-soft: #3a2d16; --danger: #f09b91; --danger-soft: #3d201e; --shadow: 0 14px 44px rgba(0, 0, 0, .42); }
+[data-theme="dark"] .sidebar, [data-theme="dark"] .topbar { background: #090909; }
+[data-theme="dark"] .topbar { background: rgba(9, 9, 9, .96); }
+[data-theme="dark"] .loginAside { background: #0d0d0d; }
+[data-theme="dark"] .avatar { color: var(--brand); background: #1b1b1b; }
+[data-theme="dark"] th, [data-theme="dark"] .emptyState { background: #171717; }
+[data-theme="dark"] .sidebarTheme { background: #141414; }
+[data-theme="dark"] .primaryButton { color: #07130d; }
+[data-theme="dark"] .status-partially_paid, [data-theme="dark"] .status-submitted { color: #a7d1e9; background: #182933; }
+[data-theme="dark"] .status-paid, [data-theme="dark"] .status-confirmed, [data-theme="dark"] .status-allocated, [data-theme="dark"] .status-prepared, [data-theme="dark"] .status-ready, [data-theme="dark"] .status-delivered { color: #9ee3bd; background: #183a2c; }
+[data-theme="dark"] .status-draft, [data-theme="dark"] .status-unallocated, [data-theme="dark"] .status-pending, [data-theme="dark"] .status-due, [data-theme="dark"] .status-overdue { color: #f1d98a; background: #3a2d16; }
+[data-theme="dark"] .status-cancelled, [data-theme="dark"] .status-released, [data-theme="dark"] .status-void, [data-theme="dark"] .status-inactive { color: #efb2c7; background: #38202b; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
+@media (max-width: 760px) { .lineComposer { grid-template-columns: 1fr 1fr; }.lineComposer .selectInput { grid-column: 1 / -1; }.lineComposer .secondaryButton { width: 100%; }.purchasingForm { max-height: calc(100vh - 40px); }.purchasingDetailGrid .detailActions { flex-wrap: wrap; }.purchasingDetailGrid .detailActions button { flex: 1 1 auto; } }

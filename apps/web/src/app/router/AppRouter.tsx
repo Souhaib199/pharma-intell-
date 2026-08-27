@@ -31,6 +31,8 @@ import { DeliveriesPage, DeliveryDetailPage, VehiclesPage } from "../../features
 import { InvoiceDetailPage, InvoicesPage } from "../../features/finance/InvoicesPage";
 import { PaymentsPage } from "../../features/finance/PaymentsPage";
 import { ReceivablesPage } from "../../features/finance/ReceivablesPage";
+import { PurchaseOrderDetailPage, PurchaseOrdersPage } from "../../features/purchasing/PurchaseOrdersPage";
+import { ReceivingPage } from "../../features/purchasing/ReceivingPage";
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -82,6 +84,9 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="invoices/:invoiceId" element={<InvoiceDetailPage />} />
       <Route path="payments" element={<PaymentsPage />} />
       <Route path="receivables" element={<ReceivablesPage />} />
+      <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
+      <Route path="purchase-orders/:orderId" element={<PurchaseOrderDetailPage />} />
+      <Route path="receiving" element={<ReceivingPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/admin" replace />} />
   </Routes></UnsavedChangesProvider>;
