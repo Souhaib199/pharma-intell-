@@ -64,3 +64,8 @@ class AuditActionCode(StrEnum):
     VEHICLE_CREATED = "vehicle.created"
     VEHICLE_UPDATED = "vehicle.updated"
     VEHICLE_STATUS_CHANGED = "vehicle.status_changed"
+    INVOICE_CREATED = "invoice.created"
+    INVOICE_ISSUED = "invoice.issued"
+    INVOICE_VOIDED = "invoice.voided"
+    PAYMENT_RECORDED = "payment.recorded"
+    PAYMENT_ALLOCATED = "payment.allocated"

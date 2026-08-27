@@ -30,6 +30,11 @@ class PermissionCode(StrEnum):
     DELIVERIES_MANAGE = "deliveries.manage"
     VEHICLES_READ = "vehicles.read"
     VEHICLES_MANAGE = "vehicles.manage"
+    INVOICES_READ = "invoices.read"
+    INVOICES_MANAGE = "invoices.manage"
+    PAYMENTS_READ = "payments.read"
+    PAYMENTS_MANAGE = "payments.manage"
+    RECEIVABLES_READ = "receivables.read"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -71,6 +76,11 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.DELIVERIES_MANAGE.value: "Create and manage tenant deliveries.",
     PermissionCode.VEHICLES_READ.value: "Read tenant fleet vehicles.",
     PermissionCode.VEHICLES_MANAGE.value: "Create and manage tenant fleet vehicles.",
+    PermissionCode.INVOICES_READ.value: "Read tenant invoices and invoice balances.",
+    PermissionCode.INVOICES_MANAGE.value: "Create, issue, and void tenant invoices.",
+    PermissionCode.PAYMENTS_READ.value: "Read tenant payments and allocations.",
+    PermissionCode.PAYMENTS_MANAGE.value: "Record payments and allocate them to invoices.",
+    PermissionCode.RECEIVABLES_READ.value: "Read tenant receivables summaries and balances.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

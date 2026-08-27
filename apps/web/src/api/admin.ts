@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, Pharmacy, PharmacyStatus, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -173,3 +173,24 @@ export const getVehicles = (page = 1, pageSize = 100, status: VehicleStatus | ""
 };
 export const createVehicle = (data: { vehicle_code: string; registration_plate: string; vehicle_type: string; capacity_notes?: string | null }) => apiRequest<Vehicle>("/api/v1/vehicles", json("POST", data));
 export const updateVehicle = (vehicleId: string, data: { registration_plate?: string; vehicle_type?: string; capacity_notes?: string | null; status?: VehicleStatus; maintenance_state?: MaintenanceState }) => apiRequest<Vehicle>(`/api/v1/vehicles/${vehicleId}`, json("PATCH", data));
+
+export const getInvoices = (page = 1, pageSize = 25, filters: { search?: string; status?: InvoiceStatus | ""; pharmacy_id?: string; overdue?: boolean } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== "") params.set(key, String(value)); });
+  return apiRequest<ApiPage<Invoice>>(`/api/v1/invoices?${params}`);
+};
+export const getInvoice = (invoiceId: string) => apiRequest<Invoice>(`/api/v1/invoices/${invoiceId}`);
+export const createInvoice = (orderId: string, dueDate: string) => apiRequest<Invoice>(`/api/v1/orders/${orderId}/invoice`, json("POST", { due_date: dueDate }));
+export const issueInvoice = (invoiceId: string) => apiRequest<Invoice>(`/api/v1/invoices/${invoiceId}/issue`, { method: "POST" });
+export const voidInvoice = (invoiceId: string) => apiRequest<Invoice>(`/api/v1/invoices/${invoiceId}/void`, { method: "POST" });
+export const getPayments = (page = 1, pageSize = 25, pharmacyId = "") => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  if (pharmacyId) params.set("pharmacy_id", pharmacyId);
+  return apiRequest<ApiPage<Payment>>(`/api/v1/payments?${params}`);
+};
+export const getPayment = (paymentId: string) => apiRequest<Payment>(`/api/v1/payments/${paymentId}`);
+export const createPayment = (data: { pharmacy_id: string; amount: string; currency_code: string; payment_method: PaymentMethod; payment_date: string; external_reference?: string; note?: string }) => apiRequest<Payment>("/api/v1/payments", json("POST", data));
+export const allocatePayment = (paymentId: string, data: { invoice_id: string; amount: string }) => apiRequest<Payment>(`/api/v1/payments/${paymentId}/allocations`, json("POST", data));
+export const getReceivablesSummary = () => apiRequest<ReceivablesSummary>("/api/v1/receivables/summary");
+export const getCustomerBalances = (page = 1, pageSize = 25) => apiRequest<ApiPage<CustomerBalance>>(`/api/v1/receivables/customers?${pageQuery(page, pageSize)}`);
+export const getPharmacyBalance = (pharmacyId: string) => apiRequest<ReceivablesSummary>(`/api/v1/receivables/pharmacies/${pharmacyId}`);

@@ -319,4 +319,9 @@ def test_foundational_permissions_are_bounded() -> None:
         "deliveries.manage",
         "vehicles.read",
         "vehicles.manage",
+        "invoices.read",
+        "invoices.manage",
+        "payments.read",
+        "payments.manage",
+        "receivables.read",
     }

@@ -173,8 +173,18 @@ Domain modules may later own their own models, schemas, and services if that str
 - Vehicle mission state is controlled by dispatch and delivery transitions. Active vehicle assignment is unique within a tenant; route optimization, GPS, proof of delivery, and driver workflows are intentionally deferred.
 - Fulfillment and delivery permissions are tenant-scoped and audit actions record lifecycle changes without copying operational payloads.
 
+## Invoicing and Receivables
+
+- `domains/receivables/` owns invoice snapshots, customer payments, payment allocations, and server-derived balances.
+- An invoice can be created only from a confirmed order with prepared, dispatched, or delivered fulfillment. Draft creation and issuance are separate actions.
+- Invoice customer, product, quantity, price, and total values are snapshots. Issued invoices are immutable; voiding is an explicit state transition and is blocked after payment allocation.
+- Monetary values use PostgreSQL `NUMERIC(18, 2)` and Python `Decimal`. The browser displays server totals but never calculates authoritative balances.
+- Payments are tenant-scoped records with many-to-many allocations. Allocation operations lock both payment and invoice rows and reject over-allocation.
+- Overdue state is derived from the server date, due date, and outstanding amount. Tax calculation, foreign exchange, gateways, and a general accounting ledger are outside this phase.
+- Finance reads and mutations use `invoices.read`, `invoices.manage`, `payments.read`, `payments.manage`, and `receivables.read`; all records remain tenant-scoped in routes and services.
+
 ## Current Scope
 
-The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, and warehouse inventory APIs.
+The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, warehouse inventory, ordering, fulfillment, logistics, invoicing, payments, and receivables APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, ordering, physical fulfillment, delivery planning, and vehicle availability. Invoicing, payments, receivables, GPS, route optimization, proof of delivery, and AI workflows remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery, supplier purchasing, and AI workflows remain future scope.

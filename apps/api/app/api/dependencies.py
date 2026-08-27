@@ -19,6 +19,7 @@ from app.domains.logistics.service import LogisticsService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
 from app.domains.rbac.schemas import validate_permission_code
+from app.domains.receivables.service import ReceivablesService
 from app.services.administration import AdministrationService
 from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
@@ -159,6 +160,18 @@ def get_logistics_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> LogisticsService:
     return LogisticsService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+    )
+
+
+def get_receivables_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> ReceivablesService:
+    return ReceivablesService(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,

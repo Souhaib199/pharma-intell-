@@ -137,6 +137,32 @@ nav { display: grid; gap: 4px; }
 .status-maintenance, .status-due, .status-overdue { color: #735c17; background: #fbf1cf; }
 .status-on_mission { color: #365e77; background: #e3eef5; }
 .status-unavailable { color: #7e3f56; background: #f5e5ed; }
+[data-theme="dark"] .status-void { color: #efb2c7; background: #4b2939; }
+.financeToolbar { align-items: center; }
+.financeToolbar .toolbarIntro { display: flex; align-items: center; gap: 8px; color: var(--brand); }
+.financeToolbar .toolbarIntro strong { color: var(--muted); white-space: nowrap; }
+.financePanel { min-width: 0; }
+.financeOverdue { display: inline-block; margin-left: 8px; color: var(--danger); font-size: .68rem; font-weight: 750; }
+.tableButton { padding: 0; border: 0; background: transparent; }
+.capitalize { text-transform: capitalize; }
+.financeDetailGrid { align-items: start; }
+.financeSummary h2 { color: var(--brand); }
+.financeForm .modalIntro { grid-column: 1 / -1; }
+.financeDetailModal { display: grid; gap: 18px; padding: 0 22px 22px; }
+.financeModalMeta { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); background: var(--surface-alt); font-size: .78rem; }
+.financeModalMeta span { color: var(--muted); font-size: .72rem; }
+.pharmacyFinancePanel { display: grid; gap: 18px; }
+.financeBalanceGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.financeBalanceGrid > div { display: grid; gap: 7px; padding: 15px; border: 1px solid var(--line); background: var(--surface-alt); }
+.financeBalanceGrid span { color: var(--muted); font-size: .72rem; }
+.financeBalanceGrid strong { font-size: 1.05rem; }
+.financeMetrics .metricCard strong { font-size: 1.35rem; }
+.status-partially_paid { color: #365e77; background: #e3eef5; }
+.status-paid { color: #14704d; background: #e0f4e9; }
+.status-void { color: #7e3f56; background: #f5e5ed; }
+@media (max-width: 1050px) { .financeBalanceGrid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .financeToolbar { align-items: stretch; }.financeToolbar .toolbarIntro { width: 100%; }.financeToolbar .searchWrap, .financeToolbar .selectInput, .financeToolbar .primaryButton { width: 100%; }.financeBalanceGrid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .financeBalanceGrid { grid-template-columns: 1fr; } }
 [data-theme="dark"] .status-prepared, [data-theme="dark"] .status-ready, [data-theme="dark"] .status-delivered { color: #9ee3bd; background: #204936; }
 [data-theme="dark"] .status-pending, [data-theme="dark"] .status-maintenance, [data-theme="dark"] .status-due, [data-theme="dark"] .status-overdue { color: #f1d98a; background: #4a3b20; }
 [data-theme="dark"] .status-dispatched, [data-theme="dark"] .status-on_mission { color: #a7d1e9; background: #213b4b; }

@@ -10,6 +10,7 @@ The web application is a React and Vite client for the modular-monolith API. It 
 - `components/ui/` owns small reusable interaction primitives such as dialogs, status badges, loading states, and toasts.
 - `features/admin/` owns tenant administration screens and their view-specific state.
 - Fulfillment and logistics screens use typed API functions and display server-authoritative order, stock, delivery, and vehicle state; the client does not perform inventory transitions locally.
+- Finance screens use typed API functions and display server-authoritative invoice, payment, and receivables state; the client never calculates or persists commercial totals.
 - The browser never stores passwords or session tokens. The backend remains authoritative for authentication, tenant scope, permissions, and lockout protection.
 
 ## Interaction Safeguards

@@ -224,3 +224,13 @@ export type Delivery = { id: string; tenant_id: string; delivery_number: string;
 export type VehicleStatus = "available" | "on_mission" | "maintenance" | "unavailable";
 export type MaintenanceState = "current" | "due" | "overdue";
 export type Vehicle = { id: string; tenant_id: string; vehicle_code: string; registration_plate: string; vehicle_type: string; capacity_notes: string | null; status: VehicleStatus; maintenance_state: MaintenanceState; created_at: string; updated_at: string };
+
+export type InvoiceStatus = "draft" | "issued" | "partially_paid" | "paid" | "void";
+export type InvoiceLine = { id: string; product_id: string; product_code: string; product_name: string; strength: string | null; presentation: string | null; quantity: number; unit_price: string; line_total: string };
+export type InvoiceAllocation = { id: string; payment_id: string; payment_number: string; amount: string; created_at: string };
+export type Invoice = { id: string; tenant_id: string; invoice_number: string; order_id: string; order_number: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; pharmacy_address: string | null; status: InvoiceStatus; currency_code: string; subtotal: string; grand_total: string; amount_paid: string; outstanding: string; overdue: boolean; issue_date: string | null; due_date: string; issued_at: string | null; voided_at: string | null; created_by: string; created_at: string; updated_at: string; lines: InvoiceLine[]; allocations: InvoiceAllocation[] };
+export type PaymentMethod = "cash" | "bank_transfer" | "cheque" | "other";
+export type PaymentAllocation = { id: string; invoice_id: string; invoice_number: string; amount: string; created_at: string };
+export type Payment = { id: string; tenant_id: string; payment_number: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; amount: string; amount_allocated: string; amount_unallocated: string; currency_code: string; payment_method: PaymentMethod; payment_date: string; external_reference: string | null; note: string | null; received_by: string; status: string; created_at: string; updated_at: string; allocations: PaymentAllocation[] };
+export type CustomerBalance = { pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; currency_code: string; total_invoiced: string; total_paid: string; outstanding: string; overdue: string; open_invoice_count: number };
+export type ReceivablesSummary = { currency_code: string; total_invoiced: string; total_paid: string; outstanding: string; overdue: string; customers_with_balance: number; overdue_invoice_count: number };
