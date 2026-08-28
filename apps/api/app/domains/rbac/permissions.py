@@ -53,6 +53,10 @@ class PermissionCode(StrEnum):
     NOTIFICATIONS_READ = "notifications.read"
     NOTIFICATIONS_MANAGE = "notifications.manage"
     PORTAL_ACCESS_MANAGE = "portal.access.manage"
+    ENTITLEMENTS_READ = "entitlements.read"
+    ENTITLEMENTS_MANAGE = "entitlements.manage"
+    RETURNS_READ = "returns.read"
+    RETURNS_MANAGE = "returns.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -70,6 +74,10 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PHARMACIES_DELETE.value: (
         "Permanently delete unreferenced pharmacies in the current tenant."
     ),
+    PermissionCode.ENTITLEMENTS_READ.value: "Read workspace feature entitlements.",
+    PermissionCode.ENTITLEMENTS_MANAGE.value: "Manage workspace feature rules and overrides.",
+    PermissionCode.RETURNS_READ.value: "Read customer returns in the current tenant.",
+    PermissionCode.RETURNS_MANAGE.value: "Authorize, receive, and resolve customer returns.",
     PermissionCode.PRODUCTS_READ.value: "Read products and manufacturers in the current tenant.",
     PermissionCode.PRODUCTS_MANAGE.value: (
         "Create and manage products and manufacturers in the current tenant."

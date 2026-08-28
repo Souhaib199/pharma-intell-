@@ -58,6 +58,9 @@ class MovementType(StrEnum):
     TRANSFER_IN = "transfer_in"
     TRANSFER_OUT = "transfer_out"
     ORDER_FULFILLMENT = "order_fulfillment"
+    RETURN_RECEIPT = "return_receipt"
+    RETURN_RESTOCK_OUT = "return_restock_out"
+    RETURN_RESTOCK_IN = "return_restock_in"
 
 
 class Warehouse(IDMixin, TimestampMixin, Base):
@@ -242,13 +245,16 @@ class StockMovement(IDMixin, CreatedAtMixin, Base):
         CheckConstraint("quantity > 0", name="ck_stock_movements_quantity_positive"),
         CheckConstraint(
             "movement_type in ('receipt', 'adjustment_in', 'adjustment_out', "
-            "'transfer_in', 'transfer_out', 'order_fulfillment')",
+            "'transfer_in', 'transfer_out', 'order_fulfillment', 'return_receipt', "
+            "'return_restock_out', 'return_restock_in')",
             name="ck_stock_movements_type",
         ),
         CheckConstraint(
-            "((movement_type in ('receipt', 'adjustment_in', 'transfer_in') and "
+            "((movement_type in ('receipt', 'adjustment_in', 'transfer_in', "
+            "'return_receipt', 'return_restock_in') and "
             "source_location_id is null and destination_location_id is not null) or "
-            "(movement_type in ('adjustment_out', 'transfer_out', 'order_fulfillment') and "
+            "(movement_type in ('adjustment_out', 'transfer_out', "
+            "'order_fulfillment', 'return_restock_out') and "
             "source_location_id is not null and destination_location_id is null))",
             name="ck_stock_movements_location_direction",
         ),

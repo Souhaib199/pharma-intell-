@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { PortalCatalogPage, PortalDelivery, PortalFinanceSummary, PortalInvoice, PortalInvitationPreview, PortalMe, PortalNotificationPage, PortalOrder, PortalOrderPage, PortalReorderPage, PortalRole } from "../types/api";
+import type { FeatureEntitlementPage, PortalCatalogPage, PortalDelivery, PortalFinanceSummary, PortalInvoice, PortalInvitationPreview, PortalMe, PortalNotificationPage, PortalOrder, PortalOrderPage, PortalReorderPage, PortalReturn, PortalReturnPage, PortalRole } from "../types/api";
 
 const query = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 
@@ -7,6 +7,7 @@ export const portalLogin = (email: string, password: string) => apiRequest<Porta
 export const portalActivate = (token: string, password: string) => apiRequest<PortalMe>("/api/v1/portal/activate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password }) });
 export const getPortalInvitationPreview = (token: string) => apiRequest<PortalInvitationPreview>(`/api/v1/portal/invitations/${encodeURIComponent(token)}`);
 export const portalMe = () => apiRequest<PortalMe>("/api/v1/portal/me");
+export const getPortalFeatures = () => apiRequest<FeatureEntitlementPage>("/api/v1/portal/features");
 export const portalLogout = () => apiRequest<void>("/api/v1/portal/logout", { method: "POST" });
 export const changePortalPassword = (currentPassword: string, newPassword: string, confirmPassword: string) => apiRequest<PortalMe>("/api/v1/portal/password/change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current_password: currentPassword, new_password: newPassword, confirm_password: confirmPassword }) });
 export const requestPortalPasswordReset = (email: string) => apiRequest<{ status: string }>("/api/v1/portal/password/reset/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
@@ -15,6 +16,9 @@ export const getPortalCatalog = (page = 1, pageSize = 24, search = "") => apiReq
 export const createPortalOrder = (items: { product_id: string; quantity: number }[], customer_reference: string | null, idempotencyKey: string) => apiRequest<PortalOrder>("/api/v1/portal/orders", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey }, body: JSON.stringify({ items, customer_reference }) });
 export const getPortalOrders = (page = 1, pageSize = 20) => apiRequest<PortalOrderPage>(`/api/v1/portal/orders?${query(page, pageSize)}`);
 export const getPortalOrder = (id: string) => apiRequest<PortalOrder>(`/api/v1/portal/orders/${id}`);
+export const cancelPortalOrder = (id: string) => apiRequest<PortalOrder>(`/api/v1/portal/orders/${id}/cancel`, { method: "POST" });
+export const createPortalReturn = (data: { order_id: string; reason: string; lines: { order_line_id: string; quantity: number }[] }) => apiRequest<PortalReturn>("/api/v1/portal/returns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, category: "medicine" }) });
+export const getPortalReturns = (page = 1, pageSize = 20) => apiRequest<PortalReturnPage>(`/api/v1/portal/returns?${query(page, pageSize)}`);
 export const getPortalReorder = (id: string) => apiRequest<PortalReorderPage>(`/api/v1/portal/orders/${id}/reorder`);
 export const getPortalDeliveries = (page = 1, pageSize = 20) => apiRequest<{ items: PortalDelivery[]; page: number; page_size: number; total: number }>(`/api/v1/portal/deliveries?${query(page, pageSize)}`);
 export const getPortalDelivery = (id: string) => apiRequest<PortalDelivery>(`/api/v1/portal/deliveries/${id}`);

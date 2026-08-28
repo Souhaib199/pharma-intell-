@@ -342,4 +342,8 @@ def test_foundational_permissions_are_bounded() -> None:
         "notifications.read",
         "notifications.manage",
         "portal.access.manage",
+        "entitlements.read",
+        "entitlements.manage",
+        "returns.read",
+        "returns.manage",
     }

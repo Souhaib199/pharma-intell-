@@ -96,6 +96,7 @@ class PortalOrderCreate(BaseModel):
 
 
 class PortalOrderLineRead(BaseModel):
+    order_line_id: UUID
     product_id: UUID
     product_code: str
     product_name: str

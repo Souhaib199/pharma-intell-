@@ -15,6 +15,8 @@ from app.api.dependencies import (
 from app.api.v1.admin._helpers import commit_or_raise
 from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
+from app.domains.customer_segments.schemas import FeatureEntitlementPage
+from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.portal.schemas import (
     PortalActivationRequest,
     PortalCatalogPage,
@@ -42,6 +44,13 @@ from app.domains.portal.service import (
     PortalService,
     PortalValidation,
 )
+from app.domains.returns.schemas import ReturnCreate, ReturnPage, ReturnRead
+from app.domains.returns.service import (
+    ReturnsConflict,
+    ReturnsNotFound,
+    ReturnsService,
+    ReturnsValidation,
+)
 from app.services.authentication import generate_csrf_token, hash_session_token
 from app.services.throttling import LoginThrottleService
 
@@ -55,6 +64,14 @@ def _raise_portal_error(exc: Exception) -> None:
         ) from exc
     if isinstance(exc, PortalConflict):
         raise ApplicationError(code="conflict", message=str(exc), status_code=409) from exc
+    if isinstance(exc, ReturnsNotFound):
+        raise ApplicationError(
+            code="not_found", message="Resource not found", status_code=404
+        ) from exc
+    if isinstance(exc, ReturnsConflict):
+        raise ApplicationError(code="conflict", message=str(exc), status_code=409) from exc
+    if isinstance(exc, ReturnsValidation):
+        raise ApplicationError(code="validation_error", message=str(exc), status_code=422) from exc
     if isinstance(exc, (PortalValidation, ValueError)):
         raise ApplicationError(code="validation_error", message=str(exc), status_code=422) from exc
     raise exc
@@ -237,6 +254,21 @@ async def me(
     return _me(context)
 
 
+@router.get("/features", response_model=FeatureEntitlementPage)
+async def features(
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> FeatureEntitlementPage:
+    try:
+        result = await CustomerSegmentService(service.session).pharmacy_features(
+            context.membership.tenant_id, context.membership.pharmacy_id
+        )
+        await commit_or_raise(service.session)
+        return result
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
 @router.get("/catalog", response_model=PortalCatalogPage)
 async def catalog(
     context: Annotated[PortalContext, Depends(require_portal_capability("catalog.read"))],
@@ -292,6 +324,57 @@ async def order(
 ) -> dict:
     try:
         return await service.get_order(context, order_id)
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
+@router.post("/orders/{order_id}/cancel", response_model=dict)
+async def cancel_order(
+    order_id: UUID,
+    context: Annotated[PortalContext, Depends(require_portal_capability("order.cancel"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    _: Annotated[None, Depends(require_portal_csrf_token)],
+) -> dict:
+    try:
+        result = await service.cancel_order(context, order_id)
+        await commit_or_raise(service.session)
+        return result
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
+@router.post("/returns", response_model=ReturnRead, status_code=201)
+async def request_return(
+    data: ReturnCreate,
+    request: Request,
+    context: Annotated[PortalContext, Depends(require_portal_capability("order.create"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    _: Annotated[None, Depends(require_portal_csrf_token)],
+) -> ReturnRead:
+    try:
+        result = await ReturnsService(
+            service.session, actor_user_id=context.user.id, request_id=request.state.request_id
+        ).request_from_portal(context, data)
+        await commit_or_raise(service.session)
+        return result
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
+@router.get("/returns", response_model=ReturnPage)
+async def list_portal_returns(
+    context: Annotated[PortalContext, Depends(require_portal_capability("order.read"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+) -> ReturnPage:
+    try:
+        return await ReturnsService(service.session).list_returns(
+            context.membership.tenant_id,
+            page=page,
+            page_size=page_size,
+            pharmacy_id=context.membership.pharmacy_id,
+        )
     except Exception as exc:
         _raise_portal_error(exc)
 

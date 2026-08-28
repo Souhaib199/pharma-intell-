@@ -13,6 +13,7 @@ from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.catalog.service import CatalogService
+from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
@@ -25,6 +26,7 @@ from app.domains.purchasing.service import PurchasingService
 from app.domains.quality.service import QualityService
 from app.domains.rbac.schemas import validate_permission_code
 from app.domains.receivables.service import ReceivablesService
+from app.domains.returns.service import ReturnsService
 from app.services.administration import AdministrationService
 from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
@@ -248,6 +250,24 @@ def get_portal_service(
     request: Request,
 ) -> PortalService:
     return PortalService(session, settings, request.state.request_id)
+
+
+def get_customer_segment_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> CustomerSegmentService:
+    return CustomerSegmentService(
+        session, actor_user_id=actor.user_id, request_id=request.state.request_id
+    )
+
+
+def get_returns_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> ReturnsService:
+    return ReturnsService(session, actor_user_id=actor.user_id, request_id=request.state.request_id)
 
 
 async def get_current_portal_context(

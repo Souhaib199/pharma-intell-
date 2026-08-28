@@ -13,12 +13,14 @@ from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus
+from app.domains.fulfillment.models import Fulfillment
 from app.domains.inventory.models import (
     Batch,
     BatchQualityStatus,
     BatchStatus,
     InventoryBalance,
     LocationStatus,
+    LocationType,
     StockLocation,
 )
 from app.domains.notifications.models import NotificationSeverity
@@ -40,6 +42,7 @@ from app.domains.orders.schemas import (
     PriceUpdate,
 )
 from app.domains.pharmacies.models import Pharmacy, PharmacyStatus
+from app.domains.receivables.models import Invoice, InvoiceStatus
 from app.domains.tenants.models import Tenant
 from app.services.audit import AuditService
 
@@ -525,7 +528,25 @@ class OrderService:
         await self._lock_order(tenant_id, order_id)
         record = await self.get_order(tenant_id, order_id)
         if record.order.status == OrderStatus.CANCELLED.value:
-            raise OrdersConflict("The order is already cancelled.")
+            return record
+        has_fulfillment = await self.session.scalar(
+            select(Fulfillment.id).where(
+                Fulfillment.tenant_id == tenant_id,
+                Fulfillment.order_id == order_id,
+                Fulfillment.status != "cancelled",
+            )
+        )
+        has_issued_invoice = await self.session.scalar(
+            select(Invoice.id).where(
+                Invoice.tenant_id == tenant_id,
+                Invoice.order_id == order_id,
+                Invoice.status != InvoiceStatus.DRAFT.value,
+            )
+        )
+        if has_fulfillment is not None or has_issued_invoice is not None:
+            raise OrdersConflict(
+                "Fulfilled or invoiced orders require a controlled reversal workflow."
+            )
         await self.session.execute(
             update(InventoryReservation)
             .where(
@@ -872,6 +893,9 @@ class OrderService:
                 Batch.quality_status == BatchQualityStatus.RELEASED.value,
                 Batch.expiry_date >= today,
                 StockLocation.status == LocationStatus.ACTIVE.value,
+                StockLocation.location_type.not_in(
+                    (LocationType.QUARANTINE.value, LocationType.RETURNS.value)
+                ),
             )
             .order_by(
                 Batch.expiry_date,

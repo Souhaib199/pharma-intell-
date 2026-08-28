@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.catalog import router as catalog_router
+from app.api.v1.customer_segments import router as customer_segments_router
 from app.api.v1.fulfillment import router as fulfillment_router
 from app.api.v1.health import router as health_router
 from app.api.v1.intelligence import router as intelligence_router
@@ -19,6 +20,7 @@ from app.api.v1.portal_access import router as portal_access_router
 from app.api.v1.purchasing import router as purchasing_router
 from app.api.v1.quality import router as quality_router
 from app.api.v1.receivables import router as receivables_router
+from app.api.v1.returns import router as returns_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -86,6 +88,8 @@ def create_app() -> FastAPI:
     app.include_router(fulfillment_router, prefix=API_V1_PREFIX)
     app.include_router(logistics_router, prefix=API_V1_PREFIX)
     app.include_router(receivables_router, prefix=API_V1_PREFIX)
+    app.include_router(customer_segments_router, prefix=API_V1_PREFIX)
+    app.include_router(returns_router, prefix=API_V1_PREFIX)
     app.include_router(purchasing_router, prefix=API_V1_PREFIX)
     app.include_router(quality_router, prefix=API_V1_PREFIX)
     app.include_router(intelligence_router, prefix=API_V1_PREFIX)

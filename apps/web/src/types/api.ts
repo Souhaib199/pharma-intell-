@@ -32,7 +32,7 @@ export type PortalCatalogItem = {
   availability: number;
 };
 export type PortalCatalogPage = ApiPage<PortalCatalogItem>;
-export type PortalOrderLine = { product_id: string; product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number };
+export type PortalOrderLine = { order_line_id: string; product_id: string; product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number };
 export type PortalTimelineEvent = { key: string; label: string; occurred_at: string };
 export type PortalOrder = { id: string; order_number: string; status: string; currency_code: string; subtotal: string | number; grand_total: string | number; customer_reference: string | null; created_at: string; submitted_at: string | null; confirmed_at: string | null; cancelled_at: string | null; lines: PortalOrderLine[]; timeline: PortalTimelineEvent[] };
 export type PortalOrderPage = ApiPage<PortalOrder>;
@@ -44,6 +44,11 @@ export type PortalFinanceSummary = { currency_code: string; outstanding: string 
 export type PortalNotification = { id: string; notification_type: string; title: string; message: string; severity: string; entity_type: string | null; entity_id: string | null; read_at: string | null; created_at: string };
 export type PortalNotificationPage = ApiPage<PortalNotification> & { unread_count: number };
 export type PortalInvitationPreview = { status: "valid" | "expired" | "revoked" | "accepted" | "pharmacy_inactive" | "pharmacy_suspended" | "invalid"; email: string | null; pharmacy_name: string | null; expires_at: string | null };
+export type FeatureEntitlement = { feature_code: string; state: "locked" | "unlocked"; source: "manual" | "automatic"; metric: "fulfilled_order_count" | "fulfilled_order_value" | "manual" | null; threshold: string | number | null; progress: string | number | null };
+export type FeatureEntitlementPage = { workspace_id: string; workspace_type: "pharmacy" | "medical_practice" | "clinic" | "hospital"; items: FeatureEntitlement[] };
+export type ReturnLineRequest = { order_line_id: string; quantity: number };
+export type PortalReturn = { id: string; pharmacy_id: string; order_id: string; category: "medicine" | "equipment"; status: string; reason: string; rejected_reason: string | null; created_at: string; updated_at: string; lines: { id: string; order_line_id: string; product_id: string; quantity: number }[]; receipts: { id: string; return_line_id: string; product_id: string; batch_id: string; location_id: string; quantity: number; quality_status: string; sellable_quantity: number; restocked_at: string | null }[] };
+export type PortalReturnPage = ApiPage<PortalReturn>;
 
 export type SessionUser = {
   id: string;

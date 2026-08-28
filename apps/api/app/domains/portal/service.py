@@ -23,6 +23,7 @@ from app.domains.notifications.models import (
 )
 from app.domains.orders.models import (
     InventoryReservation,
+    OrderStatus,
     ProductPrice,
     ReservationStatus,
     SalesOrder,
@@ -71,6 +72,7 @@ PORTAL_CAPABILITIES = {
             "catalog.read",
             "order.create",
             "order.read",
+            "order.cancel",
             "invoice.read",
             "delivery.read",
             "notification.read",
@@ -82,6 +84,7 @@ PORTAL_CAPABILITIES = {
             "catalog.read",
             "order.create",
             "order.read",
+            "order.cancel",
             "invoice.read",
             "delivery.read",
             "notification.read",
@@ -732,6 +735,14 @@ class PortalService:
         }
 
     async def reorder(self, context: PortalContext, order_id: UUID) -> PortalReorderPage:
+        from app.domains.customer_segments.models import PHARMACY_FEATURE_CODES
+        from app.domains.customer_segments.service import CustomerSegmentService
+
+        await CustomerSegmentService(self.session).require_pharmacy_feature(
+            context.membership.tenant_id,
+            context.membership.pharmacy_id,
+            PHARMACY_FEATURE_CODES[2],
+        )
         record = await OrderService(
             self.session, actor_user_id=context.user.id, request_id=self.request_id
         ).get_order(context.membership.tenant_id, order_id)
@@ -823,6 +834,18 @@ class PortalService:
         return PortalOrderPage(items=items, page=page, page_size=page_size, total=total)
 
     async def get_order(self, context: PortalContext, order_id: UUID):
+        return await self._order_read(context, order_id)
+
+    async def cancel_order(self, context: PortalContext, order_id: UUID):
+        order_service = OrderService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        )
+        record = await order_service.get_order(context.membership.tenant_id, order_id)
+        if record.pharmacy.id != context.membership.pharmacy_id:
+            raise PortalNotFound
+        if record.order.status not in {OrderStatus.DRAFT.value, OrderStatus.SUBMITTED.value}:
+            raise PortalConflict("Only unconfirmed orders can be cancelled from the portal.")
+        await order_service.cancel_order(context.membership.tenant_id, order_id)
         return await self._order_read(context, order_id)
 
     async def deliveries(
@@ -1245,6 +1268,7 @@ class PortalService:
             "lines": [
                 {
                     "product_id": line.product.id,
+                    "order_line_id": line.line.id,
                     "product_code": line.product.product_code,
                     "product_name": line.product.commercial_name,
                     "quantity": line.line.requested_quantity,
