@@ -178,7 +178,7 @@ Domain modules may later own their own models, schemas, and services if that str
 ## Fulfillment and Logistics
 
 - `domains/fulfillment/` owns the physical transition from an allocated order to a prepared shipment. The operation locks the order, active reservations, and exact inventory balance rows in one transaction.
-- Fulfillment consumes active reservations, decrements `inventory_balances`, and appends an immutable `order_fulfillment` movement for every consumed stock line. A unique tenant/order fulfillment prevents duplicate physical consumption.
+- Fulfillment consumes active reservations, decrements `inventory_balances`, and appends an immutable `order_fulfillment` movement for every consumed stock line. Pharmacy fulfillment preserves its one-fulfillment guard in the service; institutional fulfillment supports multiple partial fulfillments with remaining quantities calculated server-side.
 - `domains/logistics/` owns delivery planning, vehicle availability, and explicit delivery transitions (`planned`, `ready`, `dispatched`, `delivered`, or `cancelled`). A delivery is created only for prepared fulfillment and a vehicle is assigned explicitly.
 - Vehicle mission state is controlled by dispatch and delivery transitions. Active vehicle assignment is unique within a tenant; route optimization, GPS, proof of delivery, and driver workflows are intentionally deferred.
 - Fulfillment and delivery permissions are tenant-scoped and audit actions record lifecycle changes without copying operational payloads.
@@ -278,3 +278,12 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Individual institutional roles map to explicit capabilities. `facility_admin` is operational and does not automatically receive patient history, clinical notes, or prescribing. Clinical reads require an active care assignment, an active department membership for an open episode, or medical-director oversight.
 - Institution inventory has independent items, locations, batches, balances, reorder policies, and append-only movements. It never mutates distributor inventory or pharmacy-private inventory. Procurement requests remain internal until a future, reviewed external-order adapter exists.
 - `institution.*` organization entitlements and member capabilities are separate controls. Country, currency, language, tax, address, and regulatory variations remain configurable/reference data. Notifications and audit reads must preserve workspace and permission scope and must not copy clinical payloads.
+
+## Institutional Commercial Workflows
+
+- Institutional commercial ordering is an additive customer-workspace extension of shared sales orders, fulfillment, deliveries, invoices, and payments. Pharmacy rows retain pharmacy ownership; every shared commercial record has exactly one customer owner.
+- The customer flow is approved procurement request -> server-priced order -> confirmation -> one or more partial fulfillments -> delivery -> institutional receipt -> institution inventory -> invoice -> payment. Equipment remains a separate quote and asset domain.
+- The institutional catalog exposes only eligible active products, released non-expired distributor availability, and customer-safe pricing. Price precedence is customer contract price, assigned effective-dated price list, then standard tenant price. Client-supplied prices are not accepted.
+- Credit limits use outstanding issued invoice balances plus confirmed or fulfilled uninvoiced order value. Account status, payment terms, credit limits, and holds are controlled by explicit commercial capabilities; clinical roles do not receive finance access.
+- Procurement conversion and receipt creation are idempotent through unique source/fulfillment keys. Partial receipt quantity is recorded once, damaged or non-released stock is quarantined, and receipt never decrements distributor stock a second time.
+- Institutional notifications are workspace-scoped, permission-filtered, and re-authorize their destination resource. Messages contain customer-safe lifecycle text only; costs, margins, supplier data, credit-sensitive detail, and clinical data stay out of notifications and logs.

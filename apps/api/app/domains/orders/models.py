@@ -28,6 +28,11 @@ class OrderStatus(StrEnum):
     DRAFT = "draft"
     SUBMITTED = "submitted"
     CONFIRMED = "confirmed"
+    PREPARING = "preparing"
+    PARTIALLY_FULFILLED = "partially_fulfilled"
+    READY = "ready"
+    DISPATCHED = "dispatched"
+    DELIVERED = "delivered"
     CANCELLED = "cancelled"
 
 
@@ -106,7 +111,8 @@ class SalesOrder(IDMixin, TimestampMixin, Base):
             name="ck_sales_orders_order_number_format",
         ),
         CheckConstraint(
-            "status in ('draft', 'submitted', 'confirmed', 'cancelled')",
+            "status in ('draft', 'submitted', 'confirmed', 'preparing', 'partially_fulfilled', "
+            "'ready', 'dispatched', 'delivered', 'cancelled')",
             name="ck_sales_orders_status",
         ),
         CheckConstraint(
@@ -126,6 +132,17 @@ class SalesOrder(IDMixin, TimestampMixin, Base):
             name="fk_sales_orders_tenant_pharmacy",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_workspace_id"],
+            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
+            name="fk_sales_orders_tenant_workspace",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(pharmacy_id is not null and customer_workspace_id is null) or "
+            "(pharmacy_id is null and customer_workspace_id is not null)",
+            name="ck_sales_orders_single_customer_owner",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_sales_orders_tenant_id_id"),
         UniqueConstraint("tenant_id", "order_number", name="uq_sales_orders_tenant_order_number"),
         Index("ix_sales_orders_tenant_pharmacy", "tenant_id", "pharmacy_id"),
@@ -136,7 +153,10 @@ class SalesOrder(IDMixin, TimestampMixin, Base):
     tenant_id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
     )
-    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    customer_workspace_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
     order_number: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=OrderStatus.DRAFT.value, server_default="draft"

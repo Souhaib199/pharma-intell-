@@ -17,6 +17,7 @@ from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.equipment.service import EquipmentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.institutional.authorization import InstitutionalContext
+from app.domains.institutional.commercial_service import InstitutionalCommercialService
 from app.domains.institutional.service import InstitutionalAuthService, InstitutionalService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
@@ -313,6 +314,13 @@ def get_institutional_service(
     context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
 ) -> InstitutionalService:
     return InstitutionalService(session, context)
+
+
+def get_institutional_commercial_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+) -> InstitutionalCommercialService:
+    return InstitutionalCommercialService(session, context)
 
 
 async def get_current_professional_context(

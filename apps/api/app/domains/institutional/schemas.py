@@ -96,6 +96,7 @@ class InventoryItemCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     category: str = Field(min_length=1, max_length=64)
     reorder_level: Decimal = Field(default=Decimal("0"), ge=0)
+    product_id: UUID | None = None
 
 
 class InventoryItemRead(InventoryItemCreate):

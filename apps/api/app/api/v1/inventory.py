@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import date
 from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
@@ -81,7 +81,7 @@ def _warehouse_read(record: WarehouseRecord) -> WarehouseRead:
 
 
 def _expiry_details(expiry_date: date) -> tuple[int, ExpiryBucket]:
-    days = (expiry_date - datetime.now(UTC).date()).days
+    days = (expiry_date - date.today()).days
     if days < 0:
         bucket = ExpiryBucket.EXPIRED
     elif days <= 30:

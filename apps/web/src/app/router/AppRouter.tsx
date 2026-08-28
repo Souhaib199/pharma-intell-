@@ -15,7 +15,7 @@ import { ProfessionalAccountPage, ProfessionalActivationPage, ProfessionalDashbo
 import { ProfessionalLayout } from "../../features/professional/ProfessionalLayout";
 import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
-import { InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalPatientsPage, InstitutionalProcurementPage } from "../../features/institutional/InstitutionalPages";
+import { InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage } from "../../features/institutional/InstitutionalPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -152,7 +152,11 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="departments" element={<InstitutionalDepartmentsPage />} />
       <Route path="patients" element={<InstitutionalPatientsPage />} />
       <Route path="inventory" element={<InstitutionalInventoryPage />} />
+      <Route path="catalog" element={<InstitutionalCatalogPage />} />
       <Route path="procurement" element={<InstitutionalProcurementPage />} />
+      <Route path="orders" element={<InstitutionalOrdersPage />} />
+      <Route path="orders/:orderId" element={<InstitutionalOrderDetailPage />} />
+      <Route path="finance" element={<InstitutionalFinancePage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />

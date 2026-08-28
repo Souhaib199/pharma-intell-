@@ -47,7 +47,6 @@ class Fulfillment(IDMixin, TimestampMixin, Base):
             ondelete="RESTRICT",
         ),
         UniqueConstraint("tenant_id", "id", name="uq_fulfillments_tenant_id_id"),
-        UniqueConstraint("tenant_id", "order_id", name="uq_fulfillments_tenant_order"),
         Index("ix_fulfillments_tenant_status", "tenant_id", "status"),
         Index("ix_fulfillments_tenant_created", "tenant_id", "created_at"),
     )

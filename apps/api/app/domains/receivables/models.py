@@ -82,6 +82,17 @@ class Invoice(IDMixin, TimestampMixin, Base):
             name="fk_invoices_tenant_pharmacy",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_workspace_id"],
+            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
+            name="fk_invoices_tenant_workspace",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(pharmacy_id is not null and customer_workspace_id is null) or "
+            "(pharmacy_id is null and customer_workspace_id is not null)",
+            name="ck_invoices_single_customer_owner",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_invoices_tenant_id_id"),
         UniqueConstraint("tenant_id", "invoice_number", name="uq_invoices_tenant_number"),
         UniqueConstraint("tenant_id", "order_id", name="uq_invoices_tenant_order"),
@@ -95,7 +106,10 @@ class Invoice(IDMixin, TimestampMixin, Base):
     )
     invoice_number: Mapped[str] = mapped_column(String(32), nullable=False)
     order_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
-    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    customer_workspace_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
     pharmacy_code_snapshot: Mapped[str] = mapped_column(String(32), nullable=False)
     pharmacy_name_snapshot: Mapped[str] = mapped_column(String(255), nullable=False)
     pharmacy_address_snapshot: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -163,6 +177,17 @@ class Payment(IDMixin, TimestampMixin, Base):
             name="fk_payments_tenant_pharmacy",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_workspace_id"],
+            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
+            name="fk_payments_tenant_workspace",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(pharmacy_id is not null and customer_workspace_id is null) or "
+            "(pharmacy_id is null and customer_workspace_id is not null)",
+            name="ck_payments_single_customer_owner",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_payments_tenant_id_id"),
         UniqueConstraint("tenant_id", "payment_number", name="uq_payments_tenant_number"),
         Index("ix_payments_tenant_pharmacy", "tenant_id", "pharmacy_id"),
@@ -173,7 +198,10 @@ class Payment(IDMixin, TimestampMixin, Base):
         PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
     )
     payment_number: Mapped[str] = mapped_column(String(32), nullable=False)
-    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    customer_workspace_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(20), nullable=False)

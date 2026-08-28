@@ -23,6 +23,13 @@ INSTITUTIONAL_CAPABILITIES = {
             "institution.inventory.read",
             "institution.inventory.manage",
             "institution.procurement.read",
+            "institution.commercial.catalog.read",
+            "institution.commercial.orders.read",
+            "institution.commercial.orders.submit",
+            "institution.commercial.orders.confirm",
+            "institution.commercial.orders.fulfill",
+            "institution.commercial.account.manage",
+            "institution.commercial.pricing.manage",
             "institution.assets.read",
             "institution.assets.manage",
         }
@@ -37,6 +44,12 @@ INSTITUTIONAL_CAPABILITIES = {
             "institution.members.manage",
             "institution.procurement.read",
             "institution.procurement.approve",
+            "institution.commercial.catalog.read",
+            "institution.commercial.orders.read",
+            "institution.commercial.orders.submit",
+            "institution.commercial.orders.confirm",
+            "institution.commercial.orders.fulfill",
+            "institution.commercial.finance.read",
             "institution.inventory.read",
             "institution.assets.read",
             "institution.assets.manage",
@@ -68,6 +81,8 @@ INSTITUTIONAL_CAPABILITIES = {
             "institution.inventory.manage",
             "institution.inventory.transfer",
             "institution.procurement.read",
+            "institution.commercial.catalog.read",
+            "institution.commercial.orders.read",
         }
     ),
     "procurement_officer": frozenset(
@@ -75,6 +90,12 @@ INSTITUTIONAL_CAPABILITIES = {
             "institution.procurement.read",
             "institution.procurement.manage",
             "institution.procurement.approve",
+            "institution.commercial.catalog.read",
+            "institution.commercial.orders.read",
+            "institution.commercial.orders.submit",
+            "institution.commercial.orders.confirm",
+            "institution.commercial.orders.fulfill",
+            "institution.commercial.pricing.manage",
             "institution.inventory.read",
         }
     ),
@@ -84,6 +105,18 @@ INSTITUTIONAL_CAPABILITIES = {
             "institution.inventory.manage",
             "institution.inventory.transfer",
             "institution.procurement.read",
+            "institution.commercial.catalog.read",
+            "institution.commercial.orders.read",
+        }
+    ),
+    "finance_viewer": frozenset(
+        {"institution.commercial.orders.read", "institution.commercial.finance.read"}
+    ),
+    "finance_manager": frozenset(
+        {
+            "institution.commercial.orders.read",
+            "institution.commercial.finance.read",
+            "institution.commercial.finance.manage",
         }
     ),
     "biomedical_engineer": frozenset(

@@ -39,7 +39,7 @@ export function getApiBaseUrl(): string {
 
 export function getCsrfToken(path = ""): string | null {
   if (typeof document === "undefined") return null;
-  const cookieName = path.startsWith("/api/v1/portal") || path.startsWith("/api/v1/professional") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
+  const cookieName = path.startsWith("/api/v1/portal") || path.startsWith("/api/v1/professional") || path.startsWith("/api/v1/institution") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
   const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`));
   return cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : null;
 }

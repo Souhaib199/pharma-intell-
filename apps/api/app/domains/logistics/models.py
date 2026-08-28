@@ -119,9 +119,29 @@ class Delivery(IDMixin, TimestampMixin, Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["tenant_id", "customer_workspace_id"],
+            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
+            name="fk_deliveries_tenant_workspace",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(pharmacy_id is not null and customer_workspace_id is null) or "
+            "(pharmacy_id is null and customer_workspace_id is not null)",
+            name="ck_deliveries_single_customer_owner",
+        ),
+        ForeignKeyConstraint(
             ["tenant_id", "vehicle_id"],
             ["vehicles.tenant_id", "vehicles.id"],
             name="fk_deliveries_tenant_vehicle",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "delivery_destination_id"],
+            [
+                "institutional_delivery_destinations.tenant_id",
+                "institutional_delivery_destinations.id",
+            ],
+            name="fk_deliveries_tenant_institution_destination",
             ondelete="RESTRICT",
         ),
         UniqueConstraint("tenant_id", "id", name="uq_deliveries_tenant_id_id"),
@@ -145,7 +165,13 @@ class Delivery(IDMixin, TimestampMixin, Base):
     delivery_number: Mapped[str] = mapped_column(String(32), nullable=False)
     fulfillment_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     order_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
-    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    customer_workspace_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    delivery_destination_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
     vehicle_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=DeliveryStatus.PLANNED.value, server_default="planned"
