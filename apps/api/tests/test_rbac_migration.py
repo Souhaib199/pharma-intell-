@@ -7,7 +7,7 @@ def test_alembic_head_is_rbac_migration() -> None:
     script = ScriptDirectory("alembic")
     heads = script.get_heads()
 
-    assert heads == ["0020_segments_entitlements_returns"]
+    assert heads == ["0021_pharmacy_inventory_management"]
 
 
 def test_rbac_migration_matches_model_tables() -> None:

@@ -251,3 +251,13 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Order cancellation is idempotent for reserved-only orders and releases reservations without increasing physical stock. Orders with fulfillment or non-draft invoice history require a controlled reversal or credit workflow.
 - Customer medicine returns follow requested, authorized, received, quarantined, restock-approved, or rejected states. Receipt stock enters a dedicated returns/quarantine location with zero sellable quantity; only an explicit quality-approved release of an active, released, non-expired batch can restock it. Return movements are append-only stock-ledger entries and never rewrite finance history.
 - Portal return messages are customer-safe and portal-scoped. Internal return APIs require tenant permissions, and each state transition is auditable. Return handling is operational quality control, not a clinical record or diagnosis workflow.
+
+## Pharmacy Management Suite
+
+- `domains/pharmacy_inventory/` owns pharmacy-private products, batches, balances, receipts, reorder policies, expiry settings, conditions, and the immutable pharmacy stock movement ledger.
+- Pharmacy stock is deliberately separate from distributor `domains/inventory/` tables. Every private record carries both tenant and pharmacy ownership; no warehouse/location fields or distributor cost data are exposed through the portal management API.
+- Stock inputs and outputs are transactional service operations. FEFO output locks eligible pharmacy batch balances in expiry order, rejects negative stock, and appends a movement record in the same PostgreSQL transaction. Opening stock is a typed receipt, not a balance edit.
+- Delivered-order import uses the delivered fulfillment ID as a deterministic idempotency key. Repeating an import returns the existing receipt and cannot duplicate stock.
+- Expiry is derived from batch dates and configurable pharmacy warning days. Expired quantity is excluded from usable stock until an explicit `expired` disposal movement. Low-stock and out-of-stock conditions are stored as state, so one active condition produces one portal notification and a later alert requires recovery first.
+- `pharmacy.management`, `pharmacy.inventory`, and `pharmacy.reorder` are server-side entitlements. Portal roles receive read, reorder, or management capabilities independently; a locked feature is never self-unlocked by the frontend.
+- Management reads are bounded, search is server-side, and logs/notifications must not copy product, batch, health, customer, or financial payloads. CSV export and automatic purchase submission remain deferred until their privacy and operational controls are reviewed.

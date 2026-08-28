@@ -33,7 +33,7 @@ Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
 
 ## Development Status
 
-Early product foundation. The authenticated Administration Console, pharmacy/customer network, product catalog, warehouse inventory, ordering, fulfillment, delivery planning, vehicle foundation, core finance workflows, and a separate pharmacy customer portal foundation are available. Supplier purchasing and AI remain future phases.
+Early product foundation. The authenticated Administration Console, pharmacy/customer network, product catalog, warehouse inventory, ordering, fulfillment, delivery planning, vehicle foundation, core finance workflows, and a separate pharmacy customer portal with private inventory management are available. Supplier purchasing and AI remain future phases.
 
 ## Local Development
 
@@ -110,6 +110,7 @@ Configuration:
 - Quality control is available at `/app/quality`; newly received lots remain quarantined until an authorized release decision.
 - Management intelligence is available at `/app/intelligence` and is the authenticated workspace home; notifications are available at `/app/notifications`.
 - Customer segment feature access and controlled medicine returns are now foundational; see `docs/architecture/backend-architecture.md` and ADR 0005 for the boundaries.
+- Pharmacy management is available under `/portal/manage`; it uses separate pharmacy-owned stock records and server-side entitlements. See the backend architecture document for ownership and privacy rules.
 - Intelligence metrics are read-only, tenant-scoped, date-bounded, and use explicit operational semantics rather than inferred revenue or forecasts.
 - Production browser API calls use the deployed frontend's same-origin `/api` path; local development keeps `VITE_API_BASE_URL` configurable.
 - Never commit real `.env` files or production secrets.

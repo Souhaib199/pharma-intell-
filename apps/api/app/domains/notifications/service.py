@@ -104,6 +104,7 @@ class NotificationService:
         severity: NotificationSeverity,
         entity_type: str,
         entity_id: UUID,
+        event_key_suffix: str | None = None,
     ) -> ApplicationEvent:
         """Create one safe, deduplicated notification per active pharmacy member."""
         from app.domains.portal.models import (
@@ -114,6 +115,8 @@ class NotificationService:
         )
 
         event_key = f"portal:{event_type}:{aggregate_type}:{aggregate_id}"
+        if event_key_suffix:
+            event_key = f"{event_key}:{event_key_suffix}"
         event = await self.session.scalar(
             select(ApplicationEvent).where(
                 ApplicationEvent.tenant_id == tenant_id,

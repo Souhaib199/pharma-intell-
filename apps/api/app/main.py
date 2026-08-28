@@ -15,6 +15,7 @@ from app.api.v1.logistics import router as logistics_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.orders import orders_router, pricing_router
 from app.api.v1.pharmacies import router as pharmacies_router
+from app.api.v1.pharmacy_management import router as pharmacy_management_router
 from app.api.v1.portal import router as portal_router
 from app.api.v1.portal_access import router as portal_access_router
 from app.api.v1.purchasing import router as purchasing_router
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(intelligence_router, prefix=API_V1_PREFIX)
     app.include_router(notifications_router, prefix=API_V1_PREFIX)
     app.include_router(portal_router, prefix=API_V1_PREFIX)
+    app.include_router(pharmacy_management_router, prefix=API_V1_PREFIX)
     app.include_router(portal_access_router, prefix=API_V1_PREFIX)
 
     return app

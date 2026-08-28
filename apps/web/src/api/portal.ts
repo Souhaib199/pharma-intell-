@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { FeatureEntitlementPage, PortalCatalogPage, PortalDelivery, PortalFinanceSummary, PortalInvoice, PortalInvitationPreview, PortalMe, PortalNotificationPage, PortalOrder, PortalOrderPage, PortalReorderPage, PortalReturn, PortalReturnPage, PortalRole } from "../types/api";
+import type { FeatureEntitlementPage, PharmacyMovement, PharmacyProduct, PharmacyProductDetail, PharmacyReorderPolicy, PharmacySummary, PortalCatalogPage, PortalDelivery, PortalFinanceSummary, PortalInvoice, PortalInvitationPreview, PortalMe, PortalNotificationPage, PortalOrder, PortalOrderPage, PortalReorderPage, PortalReturn, PortalReturnPage, PortalRole } from "../types/api";
 
 const query = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 
@@ -31,6 +31,17 @@ export type PortalInvitation = { id: string; email: string; role: PortalRole; ex
 export type PortalMember = { portal_user_id: string; email: string; role: PortalRole; status: "active" | "disabled"; activated_at: string | null; disabled_at: string | null };
 export type PortalAccess = { invitations: PortalInvitation[]; members: PortalMember[] };
 export const getPortalAccess = (pharmacyId: string) => apiRequest<PortalAccess>(`/api/v1/pharmacies/${pharmacyId}/portal-access`);
+export const getPharmacyManagementAccess = () => apiRequest<FeatureEntitlementPage>("/api/v1/portal/manage/access");
+export const getPharmacySummary = () => apiRequest<PharmacySummary>("/api/v1/portal/manage/summary");
+export const getPharmacyProducts = (search = "") => apiRequest<PharmacyProduct[]>(`/api/v1/portal/manage/products${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`);
+export const getPharmacyProduct = (id: string) => apiRequest<PharmacyProductDetail>(`/api/v1/portal/manage/products/${id}`);
+export const addPharmacyProduct = (data: { name: string; catalog_product_id?: string; barcode_gtin?: string; stock_unit?: string }) => apiRequest<PharmacyProduct>("/api/v1/portal/manage/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+export const addPharmacyStock = (data: { product_id: string; lot_number: string; expiry_date: string; quantity: number; source_type: string; idempotency_key?: string }) => apiRequest<{ receipt_id: string; duplicate: boolean }>("/api/v1/portal/manage/stock-input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+export const removePharmacyStock = (data: { product_id: string; batch_id?: string; quantity: number; output_type: string; reason: string }) => apiRequest<{ movement_ids: string[] }>("/api/v1/portal/manage/stock-output", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+export const getPharmacyExpiry = () => apiRequest<import("../types/api").PharmacyBatch[]>("/api/v1/portal/manage/expiry");
+export const getPharmacyMovements = (productId?: string) => apiRequest<{ items: PharmacyMovement[]; page: number; page_size: number; total: number }>(`/api/v1/portal/manage/movements${productId ? `?product_id=${productId}` : ""}`);
+export const getPharmacyReorder = () => apiRequest<PharmacyReorderPolicy[]>("/api/v1/portal/manage/reorder");
+export const savePharmacyReorder = (data: { product_id: string; reorder_point: number; target_stock: number; enabled: boolean }) => apiRequest<PharmacyReorderPolicy>("/api/v1/portal/manage/reorder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 export const createPortalInvitation = (pharmacyId: string, email: string, role: PortalRole) => apiRequest<PortalInvitation>(`/api/v1/pharmacies/${pharmacyId}/portal-access/invitations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, role }) });
 export const revokePortalInvitation = (pharmacyId: string, invitationId: string) => apiRequest<void>(`/api/v1/pharmacies/${pharmacyId}/portal-access/invitations/${invitationId}/revoke`, { method: "POST" });
 export const setPortalMemberStatus = (pharmacyId: string, userId: string, status: "activate" | "disable") => apiRequest<void>(`/api/v1/pharmacies/${pharmacyId}/portal-access/members/${userId}/${status}`, { method: "POST" });

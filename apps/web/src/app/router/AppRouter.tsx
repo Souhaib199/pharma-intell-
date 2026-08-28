@@ -8,6 +8,7 @@ import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
 import { PortalCartProvider, PortalLayout } from "../../features/portal/PortalLayout";
 import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalDeliveryDetailPage, PortalHomePage, PortalInvoiceDetailPage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderLifecyclePage, PortalOrdersPage, PortalPasswordPage, PortalResetPasswordPage } from "../../features/portal/PortalPages";
+import { PharmacyExpiryPage, PharmacyInventoryPage, PharmacyManagementHomePage, PharmacyMovementsPage, PharmacyProductPage, PharmacyReorderPage } from "../../features/portal/PharmacyManagementPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -95,6 +96,12 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="notifications" element={<PortalNotificationsPage />} />
       <Route path="account" element={<PortalAccountPage />} />
       <Route path="account/password" element={<PortalPasswordPage />} />
+      <Route path="manage" element={<PharmacyManagementHomePage />} />
+      <Route path="manage/inventory" element={<PharmacyInventoryPage />} />
+      <Route path="manage/inventory/:productId" element={<PharmacyProductPage />} />
+      <Route path="manage/expiry" element={<PharmacyExpiryPage />} />
+      <Route path="manage/reorder" element={<PharmacyReorderPage />} />
+      <Route path="manage/movements" element={<PharmacyMovementsPage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />

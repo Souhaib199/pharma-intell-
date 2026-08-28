@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Bell, ClipboardList, FileText, KeyRound, LogOut, Menu, PackageSearch, ShoppingCart, UserRound, X } from "lucide-react";
+import { Bell, ClipboardList, FileText, KeyRound, LogOut, Menu, PackageSearch, Settings2, ShoppingCart, UserRound, X } from "lucide-react";
 import { usePortalAuth } from "../../auth/PortalAuthContext";
 import { getPortalCatalog } from "../../api/portal";
 import type { PortalCatalogItem, PortalReorderItem } from "../../types/api";
@@ -69,7 +69,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function usePortalCart() { const value = useContext(CartContext); if (!value) throw new Error("usePortalCart must be used inside PortalCartProvider"); return value; }
 
 const navigation = [
-  ["Home", "/portal", PackageSearch], ["Catalog", "/portal/catalog", PackageSearch], ["Orders", "/portal/orders", ClipboardList], ["Deliveries", "/portal/deliveries", ShoppingCart], ["Invoices", "/portal/invoices", FileText], ["Notifications", "/portal/notifications", Bell], ["Account", "/portal/account", UserRound], ["Security", "/portal/account/password", KeyRound],
+  ["Home", "/portal", PackageSearch], ["Catalog", "/portal/catalog", PackageSearch], ["Orders", "/portal/orders", ClipboardList], ["Deliveries", "/portal/deliveries", ShoppingCart], ["Invoices", "/portal/invoices", FileText], ["Pharmacy management", "/portal/manage", Settings2], ["Notifications", "/portal/notifications", Bell], ["Account", "/portal/account", UserRound], ["Security", "/portal/account/password", KeyRound],
 ] as const;
 export function PortalLayout() {
   const { user, logout } = usePortalAuth(); const [open, setOpen] = useState(false); const location = useLocation();

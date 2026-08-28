@@ -77,6 +77,12 @@ PORTAL_CAPABILITIES = {
             "delivery.read",
             "notification.read",
             "account.read",
+            "inventory.read",
+            "inventory.manage",
+            "inventory.adjust",
+            "reorder.read",
+            "reorder.manage",
+            "settings.manage",
         }
     ),
     PortalMembershipRole.BUYER.value: frozenset(
@@ -89,6 +95,9 @@ PORTAL_CAPABILITIES = {
             "delivery.read",
             "notification.read",
             "account.read",
+            "inventory.read",
+            "reorder.read",
+            "reorder.manage",
         }
     ),
     PortalMembershipRole.VIEWER.value: frozenset(
@@ -99,6 +108,7 @@ PORTAL_CAPABILITIES = {
             "delivery.read",
             "notification.read",
             "account.read",
+            "inventory.read",
         }
     ),
 }

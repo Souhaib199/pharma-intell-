@@ -290,6 +290,18 @@ async def get_current_portal_context(
     return context
 
 
+def get_pharmacy_inventory_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+):
+    from app.domains.pharmacy_inventory.service import PharmacyInventoryService
+
+    return PharmacyInventoryService(
+        session, actor_user_id=context.user.id, request_id=request.state.request_id
+    )
+
+
 def require_portal_capability(capability: str) -> Callable[..., Awaitable[PortalContext]]:
     async def capability_dependency(
         context: Annotated[PortalContext, Depends(get_current_portal_context)],
