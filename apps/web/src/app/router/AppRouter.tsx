@@ -3,12 +3,16 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthContext";
 import { usePortalAuth } from "../../auth/PortalAuthContext";
+import { useProfessionalAuth } from "../../auth/ProfessionalAuthContext";
 import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
 import { PortalCartProvider, PortalLayout } from "../../features/portal/PortalLayout";
 import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalDeliveryDetailPage, PortalHomePage, PortalInvoiceDetailPage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderLifecyclePage, PortalOrdersPage, PortalPasswordPage, PortalResetPasswordPage } from "../../features/portal/PortalPages";
 import { PharmacyExpiryPage, PharmacyInventoryPage, PharmacyManagementHomePage, PharmacyMovementsPage, PharmacyProductPage, PharmacyReorderPage } from "../../features/portal/PharmacyManagementPages";
+import { ProfessionalAccountPage, ProfessionalActivationPage, ProfessionalDashboardPage, ProfessionalEquipmentPage, ProfessionalLoginPage, ProfessionalMedicinesPage, ProfessionalPatientPage, ProfessionalPatientsPage, ProfessionalSelectWorkspacePage, ProfessionalSupportPage } from "../../features/professional/ProfessionalPages";
+import { ProfessionalLayout } from "../../features/professional/ProfessionalLayout";
+import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -77,12 +81,32 @@ function PortalPublicRoute() {
   return <PortalLoginPage />;
 }
 
+function ProfessionalProtectedRoute() {
+  const { status, error, refresh } = useProfessionalAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The professional workspace could not be loaded."} onRetry={() => void refresh()} /></main>;
+  if (status === "unauthenticated") return <Navigate to="/professional/login" replace />;
+  return <ProfessionalLayout />;
+}
+
+function ProfessionalPublicRoute() {
+  const { status } = useProfessionalAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "authenticated") return <Navigate to="/professional/dashboard" replace />;
+  return <ProfessionalLoginPage />;
+}
+
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
   return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Suspense fallback={<PageLoader />}><Routes>
     <Route path="/login" element={<PublicRoute />} />
     <Route path="/portal/login" element={<PortalPublicRoute />} />
     <Route path="/portal/activate" element={<PortalActivationPage />} />
     <Route path="/portal/reset-password" element={<PortalResetPasswordPage />} />
+    <Route path="/professional/login" element={<ProfessionalPublicRoute />} />
+    <Route path="/professional/activate" element={<ProfessionalActivationPage />} />
+    <Route path="/professional/select-workspace" element={<ProfessionalProtectedRoute />}>
+      <Route index element={<ProfessionalSelectWorkspacePage />} />
+    </Route>
     <Route path="/portal" element={<PortalProtectedRoute />}>
       <Route index element={<PortalHomePage />} />
       <Route path="catalog" element={<PortalCatalogPage />} />
@@ -103,6 +127,18 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="manage/reorder" element={<PharmacyReorderPage />} />
       <Route path="manage/movements" element={<PharmacyMovementsPage />} />
     </Route>
+    <Route path="/professional" element={<ProfessionalProtectedRoute />}>
+      <Route index element={<Navigate to="dashboard" replace />} />
+      <Route path="dashboard" element={<ProfessionalDashboardPage />} />
+      <Route path="patients" element={<ProfessionalPatientsPage />} />
+      <Route path="patients/:patientId" element={<ProfessionalPatientPage />} />
+      <Route path="patients/:patientId/encounters" element={<ProfessionalPatientPage />} />
+      <Route path="patients/:patientId/prescriptions" element={<ProfessionalPatientPage />} />
+      <Route path="medicines" element={<ProfessionalMedicinesPage />} />
+      <Route path="equipment" element={<ProfessionalEquipmentPage />} />
+      <Route path="support" element={<ProfessionalSupportPage />} />
+      <Route path="account" element={<ProfessionalAccountPage />} />
+    </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />
       <Route path="admin" element={<IntelligencePage />} />
@@ -110,6 +146,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="admin/users" element={<UsersPage />} />
       <Route path="admin/roles" element={<RolesPage />} />
       <Route path="admin/audit" element={<AuditPage />} />
+      <Route path="admin/professional" element={<ProfessionalWorkspacesPage />} />
       <Route path="pharmacies" element={<PharmaciesPage />} />
       <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
       <Route path="products" element={<ProductsPage />} />

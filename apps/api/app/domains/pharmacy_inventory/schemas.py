@@ -100,10 +100,14 @@ class PharmacyReorderPolicyRead(PharmacyReorderPolicyUpsert):
 
 class PharmacyInventorySettingsRead(BaseModel):
     expiry_warning_days: int
+    market_visibility: str
 
 
 class PharmacyInventorySettingsUpdate(BaseModel):
     expiry_warning_days: int = Field(ge=1, le=365)
+    market_visibility: str = Field(
+        default="private", pattern="^(private|market_availability_only)$"
+    )
 
 
 class PharmacyMovementRead(BaseModel):

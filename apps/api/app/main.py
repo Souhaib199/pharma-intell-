@@ -7,6 +7,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.catalog import router as catalog_router
 from app.api.v1.customer_segments import router as customer_segments_router
+from app.api.v1.equipment import router as equipment_router
 from app.api.v1.fulfillment import router as fulfillment_router
 from app.api.v1.health import router as health_router
 from app.api.v1.intelligence import router as intelligence_router
@@ -18,6 +19,7 @@ from app.api.v1.pharmacies import router as pharmacies_router
 from app.api.v1.pharmacy_management import router as pharmacy_management_router
 from app.api.v1.portal import router as portal_router
 from app.api.v1.portal_access import router as portal_access_router
+from app.api.v1.professional import router as professional_router
 from app.api.v1.purchasing import router as purchasing_router
 from app.api.v1.quality import router as quality_router
 from app.api.v1.receivables import router as receivables_router
@@ -66,6 +68,7 @@ def create_app() -> FastAPI:
             "Content-Type",
             REQUEST_ID_HEADER,
             settings.csrf_header_name,
+            "X-Professional-Workspace-ID",
         ],
         expose_headers=[REQUEST_ID_HEADER],
     )
@@ -98,6 +101,8 @@ def create_app() -> FastAPI:
     app.include_router(portal_router, prefix=API_V1_PREFIX)
     app.include_router(pharmacy_management_router, prefix=API_V1_PREFIX)
     app.include_router(portal_access_router, prefix=API_V1_PREFIX)
+    app.include_router(professional_router, prefix=API_V1_PREFIX)
+    app.include_router(equipment_router, prefix=API_V1_PREFIX)
 
     return app
 

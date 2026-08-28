@@ -538,6 +538,7 @@ class PharmacyInventoryService:
     ) -> PharmacyInventorySettings:
         settings = await self._settings(tenant_id, pharmacy_id)
         settings.expiry_warning_days = data.expiry_warning_days
+        settings.market_visibility = data.market_visibility
         await self.session.flush()
         return settings
 

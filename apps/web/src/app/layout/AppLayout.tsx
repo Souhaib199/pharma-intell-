@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Banknote, Bell, Boxes, Building2, CalendarClock, ChartNoAxesCombined, ChevronDown, ClipboardList, ClipboardPlus, DollarSign, FilePlus2, FlaskConical, LayoutDashboard, Link2, LogOut, Menu, PackageCheck, Pill, Route, ShieldCheck, Truck, Users, Warehouse as WarehouseIcon, X } from "lucide-react";
+import { Banknote, Bell, Boxes, Building2, CalendarClock, ChartNoAxesCombined, ChevronDown, ClipboardList, ClipboardPlus, DollarSign, FilePlus2, FlaskConical, LayoutDashboard, Link2, LogOut, Menu, PackageCheck, Pill, Route, ShieldCheck, Stethoscope, Truck, Users, Warehouse as WarehouseIcon, X } from "lucide-react";
 
 import { getNotificationUnreadCount, getTenant } from "../../api/admin";
 import { useAuth } from "../../auth/AuthContext";
@@ -29,6 +29,7 @@ const navigation = [
   { label: "Purchase Orders", section: "Purchasing", to: "/app/purchase-orders", icon: FilePlus2 },
   { label: "Receiving", section: "Purchasing", to: "/app/receiving", icon: PackageCheck },
   { label: "Organization", section: "Administration", to: "/app/admin/organization", icon: Building2 },
+  { label: "Professional workspaces", section: "Administration", to: "/app/admin/professional", icon: Stethoscope },
   { label: "Users", section: "Administration", to: "/app/admin/users", icon: Users },
   { label: "Roles & permissions", section: "Administration", to: "/app/admin/roles", icon: ShieldCheck },
   { label: "Audit trail", section: "Administration", to: "/app/admin/audit", icon: ClipboardList },

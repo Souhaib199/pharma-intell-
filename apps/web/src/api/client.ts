@@ -39,7 +39,7 @@ export function getApiBaseUrl(): string {
 
 export function getCsrfToken(path = ""): string | null {
   if (typeof document === "undefined") return null;
-  const cookieName = path.startsWith("/api/v1/portal") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
+  const cookieName = path.startsWith("/api/v1/portal") || path.startsWith("/api/v1/professional") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
   const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`));
   return cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : null;
 }
@@ -70,7 +70,12 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     try { payload = (await response.json()) as ErrorPayload; } catch { /* Use the safe fallback. */ }
     const code = payload.error?.code;
     if (response.status === 401 && typeof window !== "undefined") {
-      window.dispatchEvent(new Event(path.startsWith("/api/v1/portal") ? "pharma:portal-unauthorized" : "pharma:unauthorized"));
+      const event = path.startsWith("/api/v1/professional")
+        ? "pharma:professional-unauthorized"
+        : path.startsWith("/api/v1/portal")
+          ? "pharma:portal-unauthorized"
+          : "pharma:unauthorized";
+      window.dispatchEvent(new Event(event));
     }
     throw new ApiClientError(publicErrorMessage(code, response.status), response.status, code);
   }

@@ -57,6 +57,8 @@ class PermissionCode(StrEnum):
     ENTITLEMENTS_MANAGE = "entitlements.manage"
     RETURNS_READ = "returns.read"
     RETURNS_MANAGE = "returns.manage"
+    PROFESSIONAL_WORKSPACES_MANAGE = "professional.workspaces.manage"
+    EQUIPMENT_MANAGE = "equipment.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -139,6 +141,12 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",
     PermissionCode.PORTAL_ACCESS_MANAGE.value: "Manage pharmacy customer portal access.",
+    PermissionCode.PROFESSIONAL_WORKSPACES_MANAGE.value: (
+        "Create and manage professional workspaces and invitations."
+    ),
+    PermissionCode.EQUIPMENT_MANAGE.value: (
+        "Manage the customer-safe medical equipment catalog and service workflow."
+    ),
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

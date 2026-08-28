@@ -437,6 +437,10 @@ class PharmacyInventorySettings(IDMixin, TimestampMixin, Base):
             ondelete="CASCADE",
         ),
         UniqueConstraint("tenant_id", "pharmacy_id", name="uq_pharmacy_inventory_settings_scope"),
+        CheckConstraint(
+            "market_visibility in ('private', 'market_availability_only')",
+            name="ck_pharmacy_settings_market_visibility",
+        ),
     )
     tenant_id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
@@ -444,4 +448,7 @@ class PharmacyInventorySettings(IDMixin, TimestampMixin, Base):
     pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     expiry_warning_days: Mapped[int] = mapped_column(
         Integer, nullable=False, default=30, server_default="30"
+    )
+    market_visibility: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="private", server_default="private"
     )

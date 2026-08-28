@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -14,6 +14,7 @@ from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.catalog.service import CatalogService
 from app.domains.customer_segments.service import CustomerSegmentService
+from app.domains.equipment.service import EquipmentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
@@ -22,6 +23,12 @@ from app.domains.notifications.service import NotificationService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
 from app.domains.portal.service import PortalAuthService, PortalContext, PortalService
+from app.domains.professional.service import (
+    ProfessionalAdminService,
+    ProfessionalAuthService,
+    ProfessionalContext,
+    ProfessionalService,
+)
 from app.domains.purchasing.service import PurchasingService
 from app.domains.quality.service import QualityService
 from app.domains.rbac.schemas import validate_permission_code
@@ -250,6 +257,67 @@ def get_portal_service(
     request: Request,
 ) -> PortalService:
     return PortalService(session, settings, request.state.request_id)
+
+
+def get_professional_auth_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ProfessionalAuthService:
+    return ProfessionalAuthService(session, settings)
+
+
+async def get_current_professional_context(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[ProfessionalAuthService, Depends(get_professional_auth_service)],
+    workspace_header: Annotated[str | None, Header(alias="X-Professional-Workspace-ID")] = None,
+) -> ProfessionalContext:
+    workspace_id = None
+    if workspace_header:
+        try:
+            from uuid import UUID
+
+            workspace_id = UUID(workspace_header)
+        except ValueError as exc:
+            raise ApplicationError(
+                code="not_found", message="Resource not found", status_code=404
+            ) from exc
+    context = await service.resolve_session(
+        request.cookies.get(settings.portal_session_cookie_name), workspace_id
+    )
+    if context is None:
+        raise ApplicationError(
+            code="unauthenticated", message="Authentication required", status_code=401
+        )
+    request.state.professional_user_id = context.user.id
+    request.state.professional_tenant_id = context.user.tenant_id
+    request.state.professional_workspace_id = context.workspace.id
+    return context
+
+
+def get_professional_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    context: Annotated[ProfessionalContext, Depends(get_current_professional_context)],
+    request: Request,
+) -> ProfessionalService:
+    return ProfessionalService(session, context, request.state.request_id)
+
+
+def get_equipment_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    context: Annotated[ProfessionalContext, Depends(get_current_professional_context)],
+    request: Request,
+) -> EquipmentService:
+    return EquipmentService(session, context, request.state.request_id)
+
+
+def get_professional_admin_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> ProfessionalAdminService:
+    return ProfessionalAdminService(session, settings, actor.user_id, request.state.request_id)
 
 
 def get_customer_segment_service(

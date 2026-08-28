@@ -346,4 +346,6 @@ def test_foundational_permissions_are_bounded() -> None:
         "entitlements.manage",
         "returns.read",
         "returns.manage",
+        "professional.workspaces.manage",
+        "equipment.manage",
     }

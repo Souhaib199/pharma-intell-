@@ -2,10 +2,12 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.admin import audit, roles, tenant, users
+from app.api.v1.admin import audit, equipment, professional, roles, tenant, users
 
 router = APIRouter(prefix="/admin")
 router.include_router(tenant.router)
 router.include_router(users.router)
 router.include_router(roles.router)
 router.include_router(audit.router)
+router.include_router(professional.router)
+router.include_router(equipment.router)
