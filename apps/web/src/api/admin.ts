@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Availability, Batch, BatchQualityStatus, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InspectionStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, PurchaseOrder, PurchaseOrderStatus, PurchaseReceipt, QualityBatch, QualityBatchDetail, QualityInspection, QualitySummary, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchQualityStatus, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, FinanceIntelligence, Fulfillment, FulfillmentStatus, InspectionStatus, IntelligenceInventory, IntelligenceOverview, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, NotificationPage, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyPerformance, PharmacyStatus, Price, Product, ProductCategory, ProductPerformance, ProductStatus, ProductSupplier, Permission, PurchaseOrder, PurchaseOrderStatus, PurchaseReceipt, QualityBatch, QualityBatchDetail, QualityInspection, QualityIntelligence, QualitySummary, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -142,6 +142,23 @@ export const createQualityInspection = (batchId: string, data: { test_type: stri
 export const completeQualityInspection = (inspectionId: string, data: { status: InspectionStatus; result_summary?: string }) => apiRequest<QualityInspection>(`/api/v1/quality/inspections/${inspectionId}/complete`, json("POST", data));
 export const releaseQualityBatch = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}/release`, { method: "POST" });
 export const rejectQualityBatch = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}/reject`, { method: "POST" });
+
+const intelligenceQuery = (range = "last_30_days", dateFrom = "", dateTo = "") => {
+  const params = new URLSearchParams({ range });
+  if (dateFrom) params.set("date_from", dateFrom);
+  if (dateTo) params.set("date_to", dateTo);
+  return params;
+};
+export const getIntelligenceOverview = (range?: string, dateFrom?: string, dateTo?: string) => apiRequest<IntelligenceOverview>(`/api/v1/intelligence/overview?${intelligenceQuery(range, dateFrom, dateTo)}`);
+export const getIntelligenceInventory = (range?: string, dateFrom?: string, dateTo?: string) => apiRequest<IntelligenceInventory>(`/api/v1/intelligence/inventory?${intelligenceQuery(range, dateFrom, dateTo)}`);
+export const getIntelligenceProducts = (range?: string, dateFrom?: string, dateTo?: string, sort = "value") => apiRequest<ProductPerformance[]>(`/api/v1/intelligence/products?${intelligenceQuery(range, dateFrom, dateTo)}&sort=${sort}`);
+export const getIntelligencePharmacies = (range?: string, dateFrom?: string, dateTo?: string) => apiRequest<PharmacyPerformance[]>(`/api/v1/intelligence/pharmacies?${intelligenceQuery(range, dateFrom, dateTo)}`);
+export const getIntelligenceFinance = (range?: string, dateFrom?: string, dateTo?: string) => apiRequest<FinanceIntelligence>(`/api/v1/intelligence/finance?${intelligenceQuery(range, dateFrom, dateTo)}`);
+export const getIntelligenceQuality = (range?: string, dateFrom?: string, dateTo?: string) => apiRequest<QualityIntelligence>(`/api/v1/intelligence/quality?${intelligenceQuery(range, dateFrom, dateTo)}`);
+export const getNotifications = (page = 1, pageSize = 25, unreadOnly = false) => apiRequest<NotificationPage>(`/api/v1/notifications?${pageQuery(page, pageSize)}&unread_only=${unreadOnly}`);
+export const getNotificationUnreadCount = () => apiRequest<{ unread_count: number }>("/api/v1/notifications/unread-count");
+export const markNotificationRead = (notificationId: string) => apiRequest<{ unread_count: number }>(`/api/v1/notifications/${notificationId}/read`, { method: "POST" });
+export const markAllNotificationsRead = () => apiRequest<{ unread_count: number }>("/api/v1/notifications/read-all", { method: "POST" });
 
 export const getPrices = (page = 1, pageSize = 25, filters: { product_id?: string; active?: boolean } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));

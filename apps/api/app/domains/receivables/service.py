@@ -15,6 +15,8 @@ from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product
 from app.domains.fulfillment.models import Fulfillment, FulfillmentStatus
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import SalesOrder, SalesOrderLine
 from app.domains.pharmacies.models import Pharmacy
 from app.domains.receivables.models import (
@@ -137,6 +139,7 @@ class ReceivablesService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
 
     async def create_invoice(
         self, tenant_id: UUID, order_id: UUID, data: InvoiceCreate
@@ -245,6 +248,15 @@ class ReceivablesService:
         invoice.issued_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.INVOICE_ISSUED, invoice.id)
+        await self._notify(
+            tenant_id,
+            "finance.invoice_issued",
+            invoice.id,
+            "Invoice issued",
+            "An invoice is now issued and included in receivables.",
+            NotificationSeverity.INFO,
+            "invoices.read",
+        )
         return await self.get_invoice(tenant_id, invoice.id)
 
     async def void_invoice(self, tenant_id: UUID, invoice_id: UUID) -> InvoiceRecord:
@@ -297,7 +309,43 @@ class ReceivablesService:
             await self.session.rollback()
             raise ReceivablesConflict("The payment could not be recorded.") from exc
         await self._record(tenant_id, AuditActionCode.PAYMENT_RECORDED, payment.id)
+        await self._notify(
+            tenant_id,
+            "finance.payment_received",
+            payment.id,
+            "Payment received",
+            "A customer payment was recorded.",
+            NotificationSeverity.SUCCESS,
+            "payments.read",
+        )
         return await self.get_payment(tenant_id, payment.id)
+
+    async def _notify(
+        self,
+        tenant_id: UUID,
+        event_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+        permission: str,
+    ) -> None:
+        if self.notifications is None:
+            return
+        await self.notifications.emit(
+            tenant_id=tenant_id,
+            event_type=event_type,
+            aggregate_type="finance",
+            aggregate_id=entity_id,
+            deduplication_key=f"{event_type}:{entity_id}",
+            notification_type=event_type,
+            title=title,
+            message=message,
+            severity=severity,
+            required_permission=permission,
+            entity_type="finance",
+            entity_id=entity_id,
+        )
 
     async def allocate_payment(
         self, tenant_id: UUID, payment_id: UUID, data: PaymentAllocationCreate

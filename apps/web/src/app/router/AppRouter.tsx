@@ -10,7 +10,6 @@ const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
 const UsersPage = lazy(() => import("../../features/admin/users/UsersPage").then(({ UsersPage }) => ({ default: UsersPage })));
 const RolesPage = lazy(() => import("../../features/admin/roles/RolesPage").then(({ RolesPage }) => ({ default: RolesPage })));
-const OverviewPage = lazy(() => import("../../features/admin/OverviewPage").then(({ OverviewPage }) => ({ default: OverviewPage })));
 const LoginPage = lazy(() => import("../../features/auth/LoginPage").then(({ LoginPage }) => ({ default: LoginPage })));
 const PharmaciesPage = lazy(() => import("../../features/pharmacies/PharmaciesPage").then(({ PharmaciesPage }) => ({ default: PharmaciesPage })));
 const PharmacyDetailPage = lazy(() => import("../../features/pharmacies/PharmacyDetailPage").then(({ PharmacyDetailPage }) => ({ default: PharmacyDetailPage })));
@@ -41,6 +40,8 @@ const PurchaseOrdersPage = lazy(() => import("../../features/purchasing/Purchase
 const PurchaseOrderDetailPage = lazy(() => import("../../features/purchasing/PurchaseOrdersPage").then(({ PurchaseOrderDetailPage }) => ({ default: PurchaseOrderDetailPage })));
 const ReceivingPage = lazy(() => import("../../features/purchasing/ReceivingPage").then(({ ReceivingPage }) => ({ default: ReceivingPage })));
 const QualityPage = lazy(() => import("../../features/quality/QualityPage").then(({ QualityPage }) => ({ default: QualityPage })));
+const IntelligencePage = lazy(() => import("../../features/intelligence/IntelligencePage").then(({ IntelligencePage }) => ({ default: IntelligencePage })));
+const NotificationsPage = lazy(() => import("../../features/notifications/NotificationsPage").then(({ NotificationsPage }) => ({ default: NotificationsPage })));
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -62,7 +63,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
     <Route path="/login" element={<PublicRoute />} />
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />
-      <Route path="admin" element={<OverviewPage />} />
+      <Route path="admin" element={<IntelligencePage />} />
       <Route path="admin/organization" element={<OrganizationPage />} />
       <Route path="admin/users" element={<UsersPage />} />
       <Route path="admin/roles" element={<RolesPage />} />
@@ -78,6 +79,8 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="inventory/batches" element={<BatchesPage />} />
       <Route path="inventory/batches/:batchId" element={<BatchDetailPage />} />
       <Route path="quality" element={<QualityPage />} />
+      <Route path="intelligence" element={<IntelligencePage />} />
+      <Route path="notifications" element={<NotificationsPage />} />
       <Route path="warehouses" element={<WarehousePage />} />
       <Route path="warehouses/:warehouseId" element={<WarehouseDetailPage />} />
       <Route path="orders" element={<OrdersPage />} />

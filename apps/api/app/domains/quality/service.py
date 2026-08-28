@@ -13,6 +13,8 @@ from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, Supplier
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.domains.quality.models import InspectionStatus, QualityCertificate, QualityInspection
 from app.domains.quality.schemas import InspectionComplete, InspectionCreate
 from app.services.audit import AuditService
@@ -75,6 +77,7 @@ class QualityService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
         self.storage: DocumentStorage = get_document_storage(settings)
 
     async def list_batches(
@@ -184,6 +187,16 @@ class QualityService:
         batch.quality_status = BatchQualityStatus.UNDER_REVIEW.value
         await self.session.flush()
         await self._audit(tenant_id, AuditActionCode.BATCH_QUALITY_REVIEW_STARTED, batch.id)
+        await self._notify(
+            tenant_id,
+            "quality.batch_ready_for_review",
+            batch.id,
+            "Batch ready for quality review",
+            f"Lot {batch.batch_number} is awaiting quality review.",
+            NotificationSeverity.WARNING,
+            "quality.read",
+            "batch:review:" + str(batch.id),
+        )
         return await self.get_batch(tenant_id, batch.id)
 
     async def create_inspection(
@@ -243,6 +256,16 @@ class QualityService:
         batch.quality_status = BatchQualityStatus.RELEASED.value
         await self.session.flush()
         await self._audit(tenant_id, AuditActionCode.BATCH_RELEASED, batch.id)
+        await self._notify(
+            tenant_id,
+            "quality.batch_released",
+            batch.id,
+            "Batch released for sale",
+            f"Lot {batch.batch_number} passed review and is now sellable.",
+            NotificationSeverity.SUCCESS,
+            "inventory.read",
+            "batch:released:" + str(batch.id),
+        )
         return await self.get_batch(tenant_id, batch.id)
 
     async def reject_batch(self, tenant_id: UUID, batch_id: UUID) -> QualityBatchDetailRecord:
@@ -255,7 +278,45 @@ class QualityService:
         batch.quality_status = BatchQualityStatus.REJECTED.value
         await self.session.flush()
         await self._audit(tenant_id, AuditActionCode.BATCH_REJECTED, batch.id)
+        await self._notify(
+            tenant_id,
+            "quality.batch_rejected",
+            batch.id,
+            "Batch rejected",
+            f"Lot {batch.batch_number} was rejected and remains unavailable for sale.",
+            NotificationSeverity.WARNING,
+            "inventory.read",
+            "batch:rejected:" + str(batch.id),
+        )
         return await self.get_batch(tenant_id, batch.id)
+
+    async def _notify(
+        self,
+        tenant_id: UUID,
+        event_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+        permission: str,
+        deduplication_key: str,
+    ) -> None:
+        if self.notifications is None:
+            return
+        await self.notifications.emit(
+            tenant_id=tenant_id,
+            event_type=event_type,
+            aggregate_type="batch",
+            aggregate_id=entity_id,
+            deduplication_key=deduplication_key,
+            notification_type=event_type,
+            title=title,
+            message=message,
+            severity=severity,
+            required_permission=permission,
+            entity_type="batch",
+            entity_id=entity_id,
+        )
 
     async def create_certificate(
         self,

@@ -21,6 +21,8 @@ from app.domains.inventory.models import (
     LocationStatus,
     StockLocation,
 )
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import (
     AllocationStatus,
     InventoryReservation,
@@ -125,6 +127,7 @@ class OrderService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
 
     async def create_price(self, tenant_id: UUID, data: PriceCreate) -> ProductPrice:
         await self._active_product(tenant_id, data.product_id)
@@ -421,6 +424,15 @@ class OrderService:
         record.order.submitted_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.ORDER_SUBMITTED, order_id)
+        await self._notify(
+            tenant_id,
+            "order.submitted",
+            order_id,
+            "New order submitted",
+            "A pharmacy submitted a new order for review.",
+            NotificationSeverity.INFO,
+            "orders.read",
+        )
         return await self.get_order(tenant_id, order_id)
 
     async def confirm_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
@@ -431,6 +443,15 @@ class OrderService:
         record.order.confirmed_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.ORDER_CONFIRMED, order_id)
+        await self._notify(
+            tenant_id,
+            "order.confirmed",
+            order_id,
+            "Order confirmed",
+            "A submitted pharmacy order was confirmed.",
+            NotificationSeverity.SUCCESS,
+            "orders.read",
+        )
         return await self.get_order(tenant_id, order_id)
 
     async def allocate_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
@@ -500,7 +521,43 @@ class OrderService:
         record.order.cancelled_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.ORDER_CANCELLED, order_id)
+        await self._notify(
+            tenant_id,
+            "order.cancelled",
+            order_id,
+            "Order cancelled",
+            "A pharmacy order was cancelled.",
+            NotificationSeverity.WARNING,
+            "orders.read",
+        )
         return await self.get_order(tenant_id, order_id)
+
+    async def _notify(
+        self,
+        tenant_id: UUID,
+        event_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+        permission: str,
+    ) -> None:
+        if self.notifications is None:
+            return
+        await self.notifications.emit(
+            tenant_id=tenant_id,
+            event_type=event_type,
+            aggregate_type="sales_order",
+            aggregate_id=entity_id,
+            deduplication_key=f"{event_type}:{entity_id}",
+            notification_type=event_type,
+            title=title,
+            message=message,
+            severity=severity,
+            required_permission=permission,
+            entity_type="order",
+            entity_id=entity_id,
+        )
 
     async def get_product_availability(
         self, tenant_id: UUID, product_id: UUID

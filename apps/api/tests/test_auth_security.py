@@ -338,4 +338,7 @@ def test_foundational_permissions_are_bounded() -> None:
         "quality.read",
         "quality.manage",
         "quality.release",
+        "intelligence.read",
+        "notifications.read",
+        "notifications.manage",
     }

@@ -5,6 +5,7 @@ from app.domains.catalog import models as catalog_models  # noqa: F401
 from app.domains.fulfillment import models as fulfillment_models  # noqa: F401
 from app.domains.inventory import models as inventory_models  # noqa: F401
 from app.domains.logistics import models as logistics_models  # noqa: F401
+from app.domains.notifications import models as notification_models  # noqa: F401
 from app.domains.orders import models as order_models  # noqa: F401
 from app.domains.pharmacies import models as pharmacy_models  # noqa: F401
 from app.domains.purchasing import models as purchasing_models  # noqa: F401

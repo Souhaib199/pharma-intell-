@@ -14,8 +14,10 @@ from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.catalog.service import CatalogService
 from app.domains.fulfillment.service import FulfillmentService
+from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
 from app.domains.logistics.service import LogisticsService
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
 from app.domains.purchasing.service import PurchasingService
@@ -217,6 +219,19 @@ def get_quality_service(
         request_id=request.state.request_id,
         settings=settings,
     )
+
+
+def get_intelligence_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> IntelligenceService:
+    return IntelligenceService(session)
+
+
+def get_notification_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> NotificationService:
+    return NotificationService(session, actor.user_id)
 
 
 def require_csrf_token(

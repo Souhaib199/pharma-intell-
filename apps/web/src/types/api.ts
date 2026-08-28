@@ -218,6 +218,34 @@ export type Order = {
 export type Availability = { product_id: string; on_hand: number; reserved: number; quarantined: number; released_usable: number; available: number };
 
 export type InspectionStatus = "pending" | "passed" | "failed";
+
+export type IntelligenceRange = { key: string; start: string; end: string };
+export type IntelligenceOverview = {
+  date_range: IntelligenceRange;
+  currency_code: string;
+  orders: Record<string, number>;
+  commercial: Record<string, string>;
+  customers: Record<string, number>;
+  inventory: Record<string, number>;
+  quality: Record<string, number>;
+  finance: FinanceSummary;
+  purchasing: Record<string, number | string>;
+  logistics: Record<string, number>;
+};
+export type IntelligenceInventory = {
+  date_range: IntelligenceRange;
+  totals: Record<string, number>;
+  expiry: Record<string, number>;
+  by_warehouse: Array<Record<string, string | number>>;
+  out_of_stock_products: Array<Record<string, string | number>>;
+};
+export type ProductPerformance = { product_id: string; product_code: string; product_name: string; quantity_ordered: number; quantity_fulfilled: number; confirmed_order_value: string; ordering_pharmacies: number };
+export type PharmacyPerformance = { pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; confirmed_order_value: string; confirmed_orders: number; last_order_at: string | null };
+export type FinanceSummary = { issued_invoice_value: string; payments_received: string; outstanding_receivables: string; overdue_receivables: string; aging: Record<string, string> };
+export type FinanceIntelligence = FinanceSummary & { date_range: IntelligenceRange };
+export type QualityIntelligence = { date_range: IntelligenceRange; current_states: Record<string, number>; completed_in_range: Record<string, number>; missing_completion: number };
+export type Notification = { id: string; notification_type: string; title: string; message: string; severity: "info" | "success" | "warning" | "critical"; entity_type: string | null; entity_id: string | null; read_at: string | null; created_at: string };
+export type NotificationPage = ApiPage<Notification> & { unread_count: number };
 export type QualitySummary = { quarantined: number; under_review: number; released: number; rejected: number; storage_configured: boolean };
 export type QualityBatch = {
   id: string; tenant_id: string; product_id: string; product_code: string; product_name: string;

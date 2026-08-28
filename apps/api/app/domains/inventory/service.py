@@ -41,6 +41,8 @@ from app.domains.inventory.schemas import (
 from app.domains.inventory.schemas import (
     BatchStatus as BatchStatusSchema,
 )
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.services.audit import AuditService
 
 PAGE_SIZE_MAX = 100
@@ -136,6 +138,7 @@ class InventoryService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
 
     async def create_warehouse(self, tenant_id: UUID, data: WarehouseCreate) -> Warehouse:
         warehouse = Warehouse(tenant_id=tenant_id, **data.model_dump())
@@ -661,6 +664,21 @@ class InventoryService:
         self.session.add(movement)
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.INVENTORY_RECEIVED, movement.id)
+        if self.notifications is not None:
+            await self.notifications.emit(
+                tenant_id=tenant_id,
+                event_type="quality.batch_received_quarantine",
+                aggregate_type="batch",
+                aggregate_id=batch.id,
+                deduplication_key=f"batch:received:{movement.id}",
+                notification_type="quality.batch_received_quarantine",
+                title="Batch received into quarantine",
+                message=f"Lot {batch.batch_number} was received and awaits quality review.",
+                severity=NotificationSeverity.WARNING,
+                required_permission="quality.read",
+                entity_type="batch",
+                entity_id=batch.id,
+            )
         return InventoryOperationResult(
             [await self.get_inventory_item(tenant_id, location.id, product.id, batch.id)],
             [movement],

@@ -49,6 +49,9 @@ class PermissionCode(StrEnum):
     QUALITY_READ = "quality.read"
     QUALITY_MANAGE = "quality.manage"
     QUALITY_RELEASE = "quality.release"
+    INTELLIGENCE_READ = "intelligence.read"
+    NOTIFICATIONS_READ = "notifications.read"
+    NOTIFICATIONS_MANAGE = "notifications.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -123,6 +126,9 @@ PERMISSION_DESCRIPTIONS = {
         "Create and complete quality inspections and manage certificate metadata."
     ),
     PermissionCode.QUALITY_RELEASE.value: "Release or reject batches after quality review.",
+    PermissionCode.INTELLIGENCE_READ.value: "Read tenant-scoped management intelligence.",
+    PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
+    PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(
