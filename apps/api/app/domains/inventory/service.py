@@ -15,6 +15,7 @@ from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus, Supplier
 from app.domains.inventory.models import (
     Batch,
+    BatchQualityStatus,
     BatchStatus,
     InventoryBalance,
     LocationStatus,
@@ -643,6 +644,8 @@ class InventoryService:
             )
         if batch.status != BatchStatus.ACTIVE.value:
             raise InventoryConflict("Stock cannot be received for a blocked batch.")
+        if batch.quality_status == BatchQualityStatus.REJECTED.value:
+            raise InventoryConflict("Stock cannot be received for a rejected batch.")
         if batch.expiry_date < _today():
             raise InventoryConflict("Expired batches cannot receive available stock.")
         await self._increment_balance(tenant_id, location.id, product.id, batch.id, data.quantity)
@@ -991,5 +994,8 @@ def _inventory_status_filter(status: InventoryStatus, today: date):
             Batch.expiry_date <= today + timedelta(days=EXPIRY_NEAR_DAYS),
         )
     return and_(
-        InventoryBalance.quantity > 0, Batch.expiry_date > today + timedelta(days=EXPIRY_NEAR_DAYS)
+        InventoryBalance.quantity > 0,
+        Batch.status == BatchStatus.ACTIVE.value,
+        Batch.quality_status == BatchQualityStatus.RELEASED.value,
+        Batch.expiry_date > today + timedelta(days=EXPIRY_NEAR_DAYS),
     )

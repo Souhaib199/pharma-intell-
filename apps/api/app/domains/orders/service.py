@@ -15,6 +15,7 @@ from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus
 from app.domains.inventory.models import (
     Batch,
+    BatchQualityStatus,
     BatchStatus,
     InventoryBalance,
     LocationStatus,
@@ -107,6 +108,8 @@ class AvailabilityResult:
     product_id: UUID
     on_hand: int
     reserved: int
+    quarantined: int
+    released_usable: int
     available: int
 
 
@@ -503,6 +506,12 @@ class OrderService:
         self, tenant_id: UUID, product_id: UUID
     ) -> AvailabilityResult:
         await self._active_product(tenant_id, product_id)
+        physical_filters = (
+            InventoryBalance.tenant_id == tenant_id,
+            InventoryBalance.product_id == product_id,
+            InventoryBalance.quantity > 0,
+            StockLocation.status == LocationStatus.ACTIVE.value,
+        )
         on_hand = int(
             await self.session.scalar(
                 select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
@@ -522,12 +531,64 @@ class OrderService:
                     ),
                 )
                 .where(
-                    InventoryBalance.tenant_id == tenant_id,
-                    InventoryBalance.product_id == product_id,
-                    InventoryBalance.quantity > 0,
+                    *physical_filters,
+                )
+            )
+            or 0
+        )
+        quarantined = int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+                .join(
+                    Batch,
+                    and_(
+                        Batch.tenant_id == InventoryBalance.tenant_id,
+                        Batch.product_id == InventoryBalance.product_id,
+                        Batch.id == InventoryBalance.batch_id,
+                    ),
+                )
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .where(
+                    *physical_filters,
+                    Batch.quality_status.in_(
+                        [
+                            BatchQualityStatus.QUARANTINED.value,
+                            BatchQualityStatus.UNDER_REVIEW.value,
+                        ]
+                    ),
+                )
+            )
+            or 0
+        )
+        released_usable = int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+                .join(
+                    Batch,
+                    and_(
+                        Batch.tenant_id == InventoryBalance.tenant_id,
+                        Batch.product_id == InventoryBalance.product_id,
+                        Batch.id == InventoryBalance.batch_id,
+                    ),
+                )
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .where(
+                    *physical_filters,
                     Batch.status == BatchStatus.ACTIVE.value,
+                    Batch.quality_status == BatchQualityStatus.RELEASED.value,
                     Batch.expiry_date >= date.today(),
-                    StockLocation.status == LocationStatus.ACTIVE.value,
                 )
             )
             or 0
@@ -542,7 +603,14 @@ class OrderService:
             )
             or 0
         )
-        return AvailabilityResult(product_id, on_hand, reserved, max(on_hand - reserved, 0))
+        return AvailabilityResult(
+            product_id,
+            on_hand,
+            reserved,
+            quarantined,
+            released_usable,
+            max(released_usable - reserved, 0),
+        )
 
     async def _get_price(self, tenant_id: UUID, price_id: UUID) -> ProductPrice:
         price = await self.session.scalar(
@@ -691,6 +759,7 @@ class OrderService:
                 InventoryBalance.product_id == product_id,
                 InventoryBalance.quantity > 0,
                 Batch.status == BatchStatus.ACTIVE.value,
+                Batch.quality_status == BatchQualityStatus.RELEASED.value,
                 Batch.expiry_date >= today,
                 StockLocation.status == LocationStatus.ACTIVE.value,
             )

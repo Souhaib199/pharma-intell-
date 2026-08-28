@@ -44,6 +44,13 @@ class BatchStatus(StrEnum):
     BLOCKED = "blocked"
 
 
+class BatchQualityStatus(StrEnum):
+    QUARANTINED = "quarantined"
+    UNDER_REVIEW = "under_review"
+    RELEASED = "released"
+    REJECTED = "rejected"
+
+
 class MovementType(StrEnum):
     RECEIPT = "receipt"
     ADJUSTMENT_IN = "adjustment_in"
@@ -131,6 +138,10 @@ class Batch(IDMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("status in ('active', 'blocked')", name="ck_batches_status"),
         CheckConstraint(
+            "quality_status in ('quarantined', 'under_review', 'released', 'rejected')",
+            name="ck_batches_quality_status",
+        ),
+        CheckConstraint(
             "manufacture_date is null or manufacture_date <= expiry_date",
             name="ck_batches_manufacture_before_expiry",
         ),
@@ -167,6 +178,12 @@ class Batch(IDMixin, TimestampMixin, Base):
     received_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=BatchStatus.ACTIVE.value, server_default="active"
+    )
+    quality_status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=BatchQualityStatus.QUARANTINED.value,
+        server_default=BatchQualityStatus.QUARANTINED.value,
     )
 
 

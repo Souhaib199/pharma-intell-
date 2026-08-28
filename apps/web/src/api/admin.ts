@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { ApiPage, AuditEvent, Availability, Batch, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, PurchaseOrder, PurchaseOrderStatus, PurchaseReceipt, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
+import type { ApiPage, AuditEvent, Availability, Batch, BatchQualityStatus, BatchStatus, CustomerBalance, Delivery, DeliveryStatus, DosageForm, ExpiryBucket, Fulfillment, FulfillmentStatus, InspectionStatus, InventoryItem, InventoryOperation, InventoryStatus, InventorySummary, Invoice, InvoiceStatus, LocationType, Manufacturer, ManufacturerStatus, MaintenanceState, MovementType, Order, OrderStatus, Payment, PaymentMethod, Pharmacy, PharmacyStatus, Price, Product, ProductCategory, ProductStatus, ProductSupplier, Permission, PurchaseOrder, PurchaseOrderStatus, PurchaseReceipt, QualityBatch, QualityBatchDetail, QualityInspection, QualitySummary, ReceivablesSummary, Role, StockLocation, StockMovement, StorageClass, Supplier, SupplierStatus, Tenant, User, Vehicle, VehicleStatus, Warehouse, WarehouseStatus } from "../types/api";
 
 const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${pageSize}`;
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -129,6 +129,19 @@ export const getInventoryMovements = (page = 1, pageSize = 25, filters: { produc
 export const receiveStock = (data: { warehouse_id: string; location_id: string; product_id: string; batch_id?: string; batch_number?: string; manufacture_date?: string; expiry_date?: string; supplier_id?: string; received_date?: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/receipts", json("POST", data));
 export const adjustStock = (data: { location_id: string; product_id: string; batch_id: string; direction: "in" | "out"; quantity: number; reason: string; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/adjustments", json("POST", data));
 export const transferStock = (data: { source_location_id: string; destination_location_id: string; product_id: string; batch_id: string; quantity: number; reference?: string }) => apiRequest<InventoryOperation>("/api/v1/inventory/transfers", json("POST", data));
+
+export const getQualitySummary = () => apiRequest<QualitySummary>("/api/v1/quality/summary");
+export const getQualityBatches = (page = 1, pageSize = 100, filters: { quality_status?: BatchQualityStatus | ""; search?: string } = {}) => {
+  const params = new URLSearchParams(pageQuery(page, pageSize));
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  return apiRequest<ApiPage<QualityBatch>>(`/api/v1/quality/batches?${params}`);
+};
+export const getQualityBatch = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}`);
+export const startQualityReview = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}/review`, { method: "POST" });
+export const createQualityInspection = (batchId: string, data: { test_type: string; laboratory_reference?: string; test_date: string; result_summary?: string }) => apiRequest<QualityInspection>(`/api/v1/quality/batches/${batchId}/inspections`, json("POST", data));
+export const completeQualityInspection = (inspectionId: string, data: { status: InspectionStatus; result_summary?: string }) => apiRequest<QualityInspection>(`/api/v1/quality/inspections/${inspectionId}/complete`, json("POST", data));
+export const releaseQualityBatch = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}/release`, { method: "POST" });
+export const rejectQualityBatch = (batchId: string) => apiRequest<QualityBatchDetail>(`/api/v1/quality/batches/${batchId}/reject`, { method: "POST" });
 
 export const getPrices = (page = 1, pageSize = 25, filters: { product_id?: string; active?: boolean } = {}) => {
   const params = new URLSearchParams(pageQuery(page, pageSize));

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domains.inventory.models import (
+    BatchQualityStatus,
     BatchStatus,
     LocationStatus,
     LocationType,
@@ -241,6 +242,7 @@ class BatchRead(BaseModel):
     supplier_name: str | None
     received_date: date | None
     status: BatchStatus
+    quality_status: BatchQualityStatus = BatchQualityStatus.RELEASED
     quantity: int = 0
     expiry_days: int
     expiry_bucket: ExpiryBucket
@@ -273,6 +275,7 @@ class InventoryRead(BaseModel):
     expiry_date: date
     quantity: int
     status: InventoryStatus
+    quality_status: BatchQualityStatus = BatchQualityStatus.RELEASED
     expiry_days: int
     expiry_bucket: ExpiryBucket
 

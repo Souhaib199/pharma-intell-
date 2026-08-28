@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     auth_throttle_source_window_seconds: int = 60
     auth_throttle_combined_limit: int = 5
     auth_throttle_combined_window_seconds: int = 300
+    document_storage_backend: Literal["local", "s3"] = "local"
+    document_storage_path: str = "/tmp/pharma-intelligence-documents"
+    document_storage_max_bytes: int = 10_000_000
+    document_storage_s3_bucket: str | None = None
+    document_storage_s3_endpoint: str | None = None
+    document_storage_s3_access_key: str | None = None
+    document_storage_s3_secret_key: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

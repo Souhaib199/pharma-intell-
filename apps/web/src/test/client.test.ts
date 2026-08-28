@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createOrder, getInventory, getPharmacies, getProducts, getSuppliers } from "../api/admin";
+import { createOrder, getInventory, getPharmacies, getProducts, getQualityBatches, getSuppliers } from "../api/admin";
 import { ApiClientError, apiRequest, getCsrfToken } from "../api/client";
 
 describe("API client", () => {
@@ -82,6 +82,17 @@ describe("API client", () => {
     expect(url).toContain("search=Amox+500");
     expect(url).toContain("warehouse_id=warehouse-1");
     expect(url).toContain("status=near_expiry");
+  });
+
+  it("encodes quality queue filters through the typed quality client", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], page: 1, page_size: 100, total: 0 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getQualityBatches(1, 100, { quality_status: "quarantined", search: "Amox 500" });
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain("quality_status=quarantined");
+    expect(url).toContain("search=Amox+500");
   });
 
   it("sends order quantities only and leaves price authority on the server", async () => {

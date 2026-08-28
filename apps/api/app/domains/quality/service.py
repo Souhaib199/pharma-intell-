@@ -1,0 +1,431 @@
+"""Quality review, inspection, and lot release use cases."""
+
+from dataclasses import dataclass
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.mixins import utc_now
+from app.domains.audit.actions import AuditActionCode
+from app.domains.audit.models import AuditEvent
+from app.domains.catalog.models import Product, Supplier
+from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance
+from app.domains.quality.models import InspectionStatus, QualityCertificate, QualityInspection
+from app.domains.quality.schemas import InspectionComplete, InspectionCreate
+from app.services.audit import AuditService
+from app.services.document_storage import (
+    DocumentStorage,
+    DocumentStorageUnavailable,
+    StoredDocument,
+    get_document_storage,
+)
+
+
+class QualityNotFound(Exception):
+    """A quality resource is absent or outside the current tenant."""
+
+
+class QualityConflict(Exception):
+    """A quality operation conflicts with the current lifecycle state."""
+
+
+class QualityStorageUnavailable(Exception):
+    """Certificate storage is not configured for this environment."""
+
+
+@dataclass(frozen=True, slots=True)
+class QualityBatchRecord:
+    batch: Batch
+    product: Product
+    supplier_name: str | None
+    quantity: int
+    inspection_status: str
+    inspection_count: int
+    certificate_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class QualityBatchDetailRecord:
+    summary: QualityBatchRecord
+    inspections: list[QualityInspection]
+    certificates: list[QualityCertificate]
+
+
+@dataclass(frozen=True, slots=True)
+class QualityBatchPageResult:
+    items: list[QualityBatchRecord]
+    page: int
+    page_size: int
+    total: int
+
+
+class QualityService:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        actor_user_id: UUID | None = None,
+        request_id: str | None = None,
+        settings: Settings,
+    ) -> None:
+        self.session = session
+        self.actor_user_id = actor_user_id
+        self.request_id = request_id
+        self.audit = AuditService(session)
+        self.storage: DocumentStorage = get_document_storage(settings)
+
+    async def list_batches(
+        self,
+        tenant_id: UUID,
+        *,
+        page: int,
+        page_size: int,
+        quality_status: BatchQualityStatus | None = None,
+        search: str | None = None,
+    ) -> QualityBatchPageResult:
+        self._validate_pagination(page, page_size)
+        statement = self._batch_statement(tenant_id)
+        count_statement = (
+            select(Batch.id)
+            .join(
+                Product, and_(Product.tenant_id == Batch.tenant_id, Product.id == Batch.product_id)
+            )
+            .where(Batch.tenant_id == tenant_id)
+        )
+        if quality_status is not None:
+            statement = statement.where(Batch.quality_status == quality_status.value)
+            count_statement = count_statement.where(Batch.quality_status == quality_status.value)
+        if search and (term := search.strip()):
+            pattern = f"%{term}%"
+            search_filter = and_(
+                Product.product_code.ilike(pattern.upper())
+                | Product.commercial_name.ilike(pattern)
+                | Batch.batch_number.ilike(pattern)
+            )
+            statement = statement.where(search_filter)
+            count_statement = count_statement.where(search_filter)
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(count_statement.subquery()))
+            or 0
+        )
+        result = await self.session.execute(
+            statement.order_by(
+                case(
+                    (Batch.quality_status == BatchQualityStatus.QUARANTINED.value, 0),
+                    (Batch.quality_status == BatchQualityStatus.UNDER_REVIEW.value, 1),
+                    (Batch.quality_status == BatchQualityStatus.RELEASED.value, 2),
+                    else_=3,
+                ),
+                Batch.expiry_date,
+                Batch.batch_number,
+                Batch.id,
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return QualityBatchPageResult(
+            [self._batch_record(row) for row in result.all()], page, page_size, total
+        )
+
+    async def get_batch(self, tenant_id: UUID, batch_id: UUID) -> QualityBatchDetailRecord:
+        result = await self.session.execute(
+            self._batch_statement(tenant_id).where(Batch.id == batch_id)
+        )
+        row = result.first()
+        if row is None:
+            raise QualityNotFound
+        inspections = list(
+            (
+                await self.session.scalars(
+                    select(QualityInspection)
+                    .where(
+                        QualityInspection.tenant_id == tenant_id,
+                        QualityInspection.batch_id == batch_id,
+                    )
+                    .order_by(QualityInspection.created_at.desc(), QualityInspection.id.desc())
+                )
+            ).all()
+        )
+        certificates = list(
+            (
+                await self.session.scalars(
+                    select(QualityCertificate)
+                    .where(
+                        QualityCertificate.tenant_id == tenant_id,
+                        QualityCertificate.batch_id == batch_id,
+                    )
+                    .order_by(QualityCertificate.created_at.desc(), QualityCertificate.id.desc())
+                )
+            ).all()
+        )
+        return QualityBatchDetailRecord(self._batch_record(row), inspections, certificates)
+
+    async def summary(self, tenant_id: UUID) -> tuple[int, int, int, int, bool]:
+        rows = await self.session.execute(
+            select(Batch.quality_status, func.count(Batch.id))
+            .where(Batch.tenant_id == tenant_id)
+            .group_by(Batch.quality_status)
+        )
+        counts = {str(status): int(count) for status, count in rows.all()}
+        return (
+            counts.get(BatchQualityStatus.QUARANTINED.value, 0),
+            counts.get(BatchQualityStatus.UNDER_REVIEW.value, 0),
+            counts.get(BatchQualityStatus.RELEASED.value, 0),
+            counts.get(BatchQualityStatus.REJECTED.value, 0),
+            self.storage.configured,
+        )
+
+    async def start_review(self, tenant_id: UUID, batch_id: UUID) -> QualityBatchDetailRecord:
+        batch = await self._lock_batch(tenant_id, batch_id)
+        self._require_state(batch, BatchQualityStatus.QUARANTINED, "start quality review")
+        batch.quality_status = BatchQualityStatus.UNDER_REVIEW.value
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.BATCH_QUALITY_REVIEW_STARTED, batch.id)
+        return await self.get_batch(tenant_id, batch.id)
+
+    async def create_inspection(
+        self, tenant_id: UUID, batch_id: UUID, data: InspectionCreate
+    ) -> QualityInspection:
+        batch = await self._lock_batch(tenant_id, batch_id)
+        self._require_state(batch, BatchQualityStatus.UNDER_REVIEW, "create an inspection")
+        inspection = QualityInspection(
+            tenant_id=tenant_id,
+            batch_id=batch.id,
+            product_id=batch.product_id,
+            created_by=self._require_actor(),
+            **data.model_dump(),
+        )
+        self.session.add(inspection)
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.QUALITY_INSPECTION_CREATED, inspection.id)
+        return inspection
+
+    async def complete_inspection(
+        self, tenant_id: UUID, inspection_id: UUID, data: InspectionComplete
+    ) -> QualityInspection:
+        inspection = await self.session.scalar(
+            select(QualityInspection)
+            .where(
+                QualityInspection.tenant_id == tenant_id,
+                QualityInspection.id == inspection_id,
+            )
+            .with_for_update()
+        )
+        if inspection is None:
+            raise QualityNotFound
+        if inspection.status != InspectionStatus.PENDING.value:
+            raise QualityConflict("Only pending inspections can be completed.")
+        inspection.status = data.status.value
+        inspection.result_summary = data.result_summary
+        inspection.reviewed_by = self._require_actor()
+        inspection.reviewed_at = utc_now()
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.QUALITY_INSPECTION_COMPLETED, inspection.id)
+        return inspection
+
+    async def release_batch(self, tenant_id: UUID, batch_id: UUID) -> QualityBatchDetailRecord:
+        batch = await self._lock_batch(tenant_id, batch_id)
+        self._require_state(batch, BatchQualityStatus.UNDER_REVIEW, "release this batch")
+        passed = await self.session.scalar(
+            select(func.count(QualityInspection.id)).where(
+                QualityInspection.tenant_id == tenant_id,
+                QualityInspection.batch_id == batch.id,
+                QualityInspection.status == InspectionStatus.PASSED.value,
+            )
+        )
+        if not passed:
+            raise QualityConflict(
+                "A passed inspection is required before this batch can be released."
+            )
+        batch.quality_status = BatchQualityStatus.RELEASED.value
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.BATCH_RELEASED, batch.id)
+        return await self.get_batch(tenant_id, batch.id)
+
+    async def reject_batch(self, tenant_id: UUID, batch_id: UUID) -> QualityBatchDetailRecord:
+        batch = await self._lock_batch(tenant_id, batch_id)
+        if batch.quality_status not in {
+            BatchQualityStatus.QUARANTINED.value,
+            BatchQualityStatus.UNDER_REVIEW.value,
+        }:
+            raise QualityConflict("Only quarantined or under-review batches can be rejected.")
+        batch.quality_status = BatchQualityStatus.REJECTED.value
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.BATCH_REJECTED, batch.id)
+        return await self.get_batch(tenant_id, batch.id)
+
+    async def create_certificate(
+        self,
+        tenant_id: UUID,
+        batch_id: UUID,
+        *,
+        certificate_type: str,
+        certificate_number: str | None,
+        issuing_entity: str,
+        issue_date: date,
+        expiry_date: date | None,
+        document: StoredDocument,
+    ) -> QualityCertificate:
+        batch = await self._lock_batch(tenant_id, batch_id)
+        certificate = QualityCertificate(
+            tenant_id=tenant_id,
+            batch_id=batch.id,
+            product_id=batch.product_id,
+            certificate_type=certificate_type,
+            certificate_number=certificate_number,
+            issuing_entity=issuing_entity,
+            issue_date=issue_date,
+            expiry_date=expiry_date,
+            original_filename=document.original_filename,
+            storage_id=document.storage_id,
+            content_type=document.content_type,
+            size_bytes=document.size_bytes,
+            uploaded_by=self._require_actor(),
+        )
+        self.session.add(certificate)
+        await self.session.flush()
+        await self._audit(tenant_id, AuditActionCode.QUALITY_CERTIFICATE_UPLOADED, certificate.id)
+        return certificate
+
+    async def store_document(
+        self, tenant_id: UUID, filename: str | None, content_type: str | None, data: bytes
+    ) -> StoredDocument:
+        try:
+            return await self.storage.store(tenant_id, filename, content_type, data)
+        except DocumentStorageUnavailable as exc:
+            raise QualityStorageUnavailable(str(exc)) from exc
+
+    async def document_path(self, tenant_id: UUID, certificate: QualityCertificate):
+        if not certificate.storage_id or not certificate.content_type:
+            raise QualityStorageUnavailable("This certificate has no stored document.")
+        try:
+            return await self.storage.path_for(
+                tenant_id, certificate.storage_id, certificate.content_type
+            )
+        except DocumentStorageUnavailable as exc:
+            raise QualityStorageUnavailable(str(exc)) from exc
+
+    async def get_certificate(self, tenant_id: UUID, certificate_id: UUID) -> QualityCertificate:
+        certificate = await self.session.scalar(
+            select(QualityCertificate).where(
+                QualityCertificate.tenant_id == tenant_id,
+                QualityCertificate.id == certificate_id,
+            )
+        )
+        if certificate is None:
+            raise QualityNotFound
+        return certificate
+
+    def _batch_statement(self, tenant_id: UUID):
+        quantity = (
+            select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+            .where(
+                InventoryBalance.tenant_id == Batch.tenant_id,
+                InventoryBalance.batch_id == Batch.id,
+                InventoryBalance.product_id == Batch.product_id,
+            )
+            .correlate(Batch)
+            .scalar_subquery()
+        )
+        inspection_count = (
+            select(func.count(QualityInspection.id))
+            .where(
+                QualityInspection.tenant_id == Batch.tenant_id,
+                QualityInspection.batch_id == Batch.id,
+            )
+            .correlate(Batch)
+            .scalar_subquery()
+        )
+        latest_inspection = (
+            select(QualityInspection.status)
+            .where(
+                QualityInspection.tenant_id == Batch.tenant_id,
+                QualityInspection.batch_id == Batch.id,
+            )
+            .order_by(QualityInspection.created_at.desc(), QualityInspection.id.desc())
+            .limit(1)
+            .correlate(Batch)
+            .scalar_subquery()
+        )
+        certificate_count = (
+            select(func.count(QualityCertificate.id))
+            .where(
+                QualityCertificate.tenant_id == Batch.tenant_id,
+                QualityCertificate.batch_id == Batch.id,
+            )
+            .correlate(Batch)
+            .scalar_subquery()
+        )
+        return (
+            select(
+                Batch,
+                Product,
+                Supplier,
+                quantity,
+                func.coalesce(latest_inspection, "not_started"),
+                inspection_count,
+                certificate_count,
+            )
+            .join(
+                Product, and_(Product.tenant_id == Batch.tenant_id, Product.id == Batch.product_id)
+            )
+            .outerjoin(
+                Supplier,
+                and_(Supplier.tenant_id == Batch.tenant_id, Supplier.id == Batch.supplier_id),
+            )
+            .where(Batch.tenant_id == tenant_id)
+        )
+
+    async def _lock_batch(self, tenant_id: UUID, batch_id: UUID) -> Batch:
+        batch = await self.session.scalar(
+            select(Batch)
+            .where(Batch.tenant_id == tenant_id, Batch.id == batch_id)
+            .with_for_update()
+        )
+        if batch is None:
+            raise QualityNotFound
+        return batch
+
+    @staticmethod
+    def _require_state(batch: Batch, expected: BatchQualityStatus, action: str) -> None:
+        if batch.quality_status != expected.value:
+            raise QualityConflict(f"Only {expected.value.replace('_', ' ')} batches can {action}.")
+
+    def _require_actor(self) -> UUID:
+        if self.actor_user_id is None:
+            raise QualityConflict("An authenticated actor is required for quality operations.")
+        return self.actor_user_id
+
+    async def _audit(
+        self, tenant_id: UUID, action_code: AuditActionCode, target_id: UUID
+    ) -> AuditEvent | None:
+        if self.actor_user_id is None or not self.request_id:
+            return None
+        return await self.audit.record_event(
+            tenant_id=tenant_id,
+            actor_user_id=self.actor_user_id,
+            action_code=action_code,
+            target_type=action_code.value.split(".")[0],
+            target_id=target_id,
+            request_id=self.request_id,
+        )
+
+    @staticmethod
+    def _batch_record(row) -> QualityBatchRecord:
+        return QualityBatchRecord(
+            batch=row[0],
+            product=row[1],
+            supplier_name=row[2].display_name or row[2].legal_name if row[2] else None,
+            quantity=int(row[3] or 0),
+            inspection_status=str(row[4]),
+            inspection_count=int(row[5] or 0),
+            certificate_count=int(row[6] or 0),
+        )
+
+    @staticmethod
+    def _validate_pagination(page: int, page_size: int) -> None:
+        if page < 1 or page_size < 1 or page_size > 100:
+            raise QualityConflict("Invalid pagination parameters.")

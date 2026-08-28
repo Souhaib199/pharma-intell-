@@ -199,4 +199,6 @@ class AvailabilityRead(BaseModel):
     product_id: UUID
     on_hand: int
     reserved: int
+    quarantined: int
+    released_usable: int
     available: int

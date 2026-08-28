@@ -46,6 +46,9 @@ class PermissionCode(StrEnum):
     PURCHASING_MANAGE = "purchasing.manage"
     PURCHASING_APPROVE = "purchasing.approve"
     PURCHASING_DELETE = "purchasing.delete"
+    QUALITY_READ = "quality.read"
+    QUALITY_MANAGE = "quality.manage"
+    QUALITY_RELEASE = "quality.release"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -115,6 +118,11 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PURCHASING_DELETE.value: (
         "Permanently delete draft purchase orders without receiving history."
     ),
+    PermissionCode.QUALITY_READ.value: "Read batch quality states, inspections, and certificates.",
+    PermissionCode.QUALITY_MANAGE.value: (
+        "Create and complete quality inspections and manage certificate metadata."
+    ),
+    PermissionCode.QUALITY_RELEASE.value: "Release or reject batches after quality review.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

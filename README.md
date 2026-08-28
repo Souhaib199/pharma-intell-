@@ -105,4 +105,6 @@ Configuration:
 - Login abuse protection uses Redis-backed, privacy-safe throttling. Production must configure `AUTH_THROTTLE_KEY_SECRET`; Redis outages are fail-open but emit a security warning for operational detection.
 - Administrative bootstrap is operator-only: from the repository root, use `PYTHONPATH=apps/api python -m app.cli create-tenant-admin` with an interactive password prompt. There is no public registration or default administrator credential.
 - Docker Compose uses the `pharma-intelligence` project namespace for isolated local containers, networks, and volumes.
+- Quality control is available at `/app/quality`; newly received lots remain quarantined until an authorized release decision.
+- Production browser API calls use the deployed frontend's same-origin `/api` path; local development keeps `VITE_API_BASE_URL` configurable.
 - Never commit real `.env` files or production secrets.

@@ -252,6 +252,8 @@ async def get_availability(
         product_id=result.product_id,
         on_hand=result.on_hand,
         reserved=result.reserved,
+        quarantined=result.quarantined,
+        released_usable=result.released_usable,
         available=result.available,
     )
 

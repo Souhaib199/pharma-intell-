@@ -154,6 +154,7 @@ export type WarehouseStatus = "active" | "inactive";
 export type LocationStatus = "active" | "inactive";
 export type LocationType = "storage" | "cold_room" | "quarantine" | "returns" | "staging";
 export type BatchStatus = "active" | "blocked";
+export type BatchQualityStatus = "quarantined" | "under_review" | "released" | "rejected";
 export type MovementType = "receipt" | "adjustment_in" | "adjustment_out" | "transfer_in" | "transfer_out" | "order_fulfillment";
 export type InventoryStatus = "available" | "near_expiry" | "expired" | "out_of_stock";
 export type ExpiryBucket = "expired" | "within_30_days" | "within_60_days" | "within_90_days" | "over_90_days";
@@ -170,14 +171,14 @@ export type StockLocation = {
 export type Batch = {
   id: string; tenant_id: string; product_id: string; product_code: string; product_name: string;
   batch_number: string; manufacture_date: string | null; expiry_date: string; supplier_id: string | null;
-  supplier_name: string | null; received_date: string | null; status: BatchStatus; quantity: number;
+  supplier_name: string | null; received_date: string | null; status: BatchStatus; quality_status: BatchQualityStatus; quantity: number;
   expiry_days: number; expiry_bucket: ExpiryBucket; created_at: string; updated_at: string;
 };
 export type InventoryItem = {
   tenant_id: string; location_id: string; warehouse_id: string; product_id: string; batch_id: string;
   warehouse_code: string; warehouse_name: string; location_code: string; location_name: string;
   product_code: string; product_name: string; batch_number: string; expiry_date: string;
-  quantity: number; status: InventoryStatus; expiry_days: number; expiry_bucket: ExpiryBucket;
+  quantity: number; status: InventoryStatus; quality_status: BatchQualityStatus; expiry_days: number; expiry_bucket: ExpiryBucket;
 };
 export type InventorySummary = {
   stocked_products: number; total_units: number; near_expiry_batches: number;
@@ -214,7 +215,29 @@ export type Order = {
   created_by: string; created_at: string; updated_at: string; submitted_at: string | null;
   confirmed_at: string | null; cancelled_at: string | null; lines: OrderLine[]; reservations: Reservation[];
 };
-export type Availability = { product_id: string; on_hand: number; reserved: number; available: number };
+export type Availability = { product_id: string; on_hand: number; reserved: number; quarantined: number; released_usable: number; available: number };
+
+export type InspectionStatus = "pending" | "passed" | "failed";
+export type QualitySummary = { quarantined: number; under_review: number; released: number; rejected: number; storage_configured: boolean };
+export type QualityBatch = {
+  id: string; tenant_id: string; product_id: string; product_code: string; product_name: string;
+  batch_number: string; expiry_date: string; quantity: number; quality_status: BatchQualityStatus;
+  inspection_status: string; inspection_count: number; certificate_count: number; supplier_name: string | null;
+  created_at: string; updated_at: string;
+};
+export type QualityInspection = {
+  id: string; tenant_id: string; batch_id: string; product_id: string; test_type: string;
+  status: InspectionStatus; laboratory_reference: string | null; test_date: string;
+  result_summary: string | null; created_by: string; reviewed_by: string | null;
+  created_at: string; reviewed_at: string | null; updated_at: string;
+};
+export type QualityCertificate = {
+  id: string; tenant_id: string; batch_id: string; product_id: string; inspection_id: string | null;
+  certificate_type: string; certificate_number: string | null; issuing_entity: string;
+  issue_date: string; expiry_date: string | null; original_filename: string; content_type: string | null;
+  size_bytes: number | null; has_document: boolean; created_at: string;
+};
+export type QualityBatchDetail = QualityBatch & { inspections: QualityInspection[]; certificates: QualityCertificate[] };
 
 export type FulfillmentStatus = "pending" | "prepared" | "dispatched" | "delivered" | "cancelled";
 export type FulfillmentLine = { id: string; reservation_id: string; order_line_id: string; product_id: string; product_code: string; product_name: string; batch_id: string; batch_number: string; location_id: string; location_code: string; quantity: number; created_at: string };

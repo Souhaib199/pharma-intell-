@@ -203,8 +203,16 @@ Domain modules may later own their own models, schemas, and services if that str
 - Existing or newly created batches are accepted through the inventory boundary. Over-receipts, cross-tenant references, inactive suppliers/products, and invalid lifecycle transitions are rejected by the service layer.
 - Purchasing permissions are separated into `purchasing.read`, `purchasing.manage`, and `purchasing.approve`. Owner-level access remains an RBAC assignment; there is no hidden owner flag or frontend-only authorization.
 
+## Quality Control and Lot Release
+
+- `domains/quality/` owns inspection records, certificate metadata, and deliberate release or rejection of inventory batches. Physical stock is retained independently from sellable stock.
+- New receipts enter `quarantined`; only a controlled `under_review` workflow with at least one passed inspection can release a batch. Rejected, under-review, and expired batches are excluded from FEFO allocation while remaining traceable in inventory.
+- Quality routes require tenant-scoped `quality.read`, `quality.manage`, or `quality.release` permissions. Lifecycle mutations record minimal audit events, and the backend remains the authorization source.
+- Certificate uploads accept only PDF, PNG, and JPEG content after filename, size, and signature validation. Local filesystem storage is development-only; production requires durable S3-compatible storage and remains upload-disabled until configured.
+- Quality APIs expose physical on-hand, quarantined, released usable, and reservation-adjusted available quantities separately. Successful responses remain resource-oriented rather than wrapped in a universal envelope.
+
 ## Current Scope
 
 The backend currently contains application startup, health routing, configuration, database session foundation, SQLAlchemy metadata, Alembic migration wiring, tenant/user/RBAC domain foundations, password/session authentication, Redis-backed login throttling, operator provisioning foundations, and tenant-scoped pharmacy/customer, product catalog, warehouse inventory, ordering, fulfillment, logistics, invoicing, payments, and receivables APIs.
 
-The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, supplier purchasing, inbound receiving, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery, quality certificates, and AI workflows remain future scope.
+The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, supplier purchasing, inbound receiving, quality review and lot release, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery files, and AI workflows remain future scope.

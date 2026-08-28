@@ -19,6 +19,7 @@ from app.domains.logistics.service import LogisticsService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
 from app.domains.purchasing.service import PurchasingService
+from app.domains.quality.service import QualityService
 from app.domains.rbac.schemas import validate_permission_code
 from app.domains.receivables.service import ReceivablesService
 from app.services.administration import AdministrationService
@@ -201,6 +202,20 @@ def get_deletion_service(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,
+    )
+
+
+def get_quality_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> QualityService:
+    return QualityService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+        settings=settings,
     )
 
 

@@ -335,4 +335,7 @@ def test_foundational_permissions_are_bounded() -> None:
         "purchasing.manage",
         "purchasing.approve",
         "purchasing.delete",
+        "quality.read",
+        "quality.manage",
+        "quality.release",
     }

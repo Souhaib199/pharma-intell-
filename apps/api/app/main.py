@@ -13,6 +13,7 @@ from app.api.v1.logistics import router as logistics_router
 from app.api.v1.orders import orders_router, pricing_router
 from app.api.v1.pharmacies import router as pharmacies_router
 from app.api.v1.purchasing import router as purchasing_router
+from app.api.v1.quality import router as quality_router
 from app.api.v1.receivables import router as receivables_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     app.include_router(logistics_router, prefix=API_V1_PREFIX)
     app.include_router(receivables_router, prefix=API_V1_PREFIX)
     app.include_router(purchasing_router, prefix=API_V1_PREFIX)
+    app.include_router(quality_router, prefix=API_V1_PREFIX)
 
     return app
 

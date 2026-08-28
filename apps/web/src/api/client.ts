@@ -1,4 +1,5 @@
 const DEFAULT_API_BASE_URL = "";
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CSRF_COOKIE_NAME = "pharma_csrf";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -25,6 +26,13 @@ export class ApiClientError extends Error {
 }
 
 export function getApiBaseUrl(): string {
+  if (
+    import.meta.env.PROD &&
+    typeof window !== "undefined" &&
+    !LOCAL_HOSTS.has(window.location.hostname)
+  ) {
+    return DEFAULT_API_BASE_URL;
+  }
   return (import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, "");
 }
 

@@ -110,6 +110,7 @@ def _batch_read(record: BatchRecord) -> BatchRead:
         supplier_name=record.supplier_name,
         received_date=record.batch.received_date,
         status=record.batch.status,
+        quality_status=record.batch.quality_status or "released",
         quantity=record.quantity,
         expiry_days=expiry_days,
         expiry_bucket=expiry_bucket,
@@ -144,6 +145,7 @@ def _inventory_read(record: InventoryRecord) -> InventoryRead:
         expiry_date=record.batch.expiry_date,
         quantity=record.balance.quantity,
         status=status,
+        quality_status=record.batch.quality_status or "released",
         expiry_days=expiry_days,
         expiry_bucket=expiry_bucket,
     )
