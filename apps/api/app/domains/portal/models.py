@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.mixins import IDMixin, TimestampMixin
+from app.db.mixins import CreatedAtMixin, IDMixin, TimestampMixin
 
 
 class PortalUserStatus(StrEnum):
@@ -197,3 +197,41 @@ class PortalOrderIdempotency(IDMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
     order_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PortalPasswordResetToken(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "portal_password_reset_tokens"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "portal_user_id"],
+            ["portal_users.tenant_id", "portal_users.id"],
+            name="fk_portal_password_reset_tenant_user",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id"],
+            ["pharmacies.tenant_id", "pharmacies.id"],
+            name="fk_portal_password_reset_tenant_pharmacy",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_portal_password_reset_tenant_creator",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("token_hash", name="uq_portal_password_reset_token_hash"),
+        Index("ix_portal_password_reset_user_expiry", "tenant_id", "portal_user_id", "expires_at"),
+        Index(
+            "ix_portal_password_reset_pharmacy_created", "tenant_id", "pharmacy_id", "created_at"
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    portal_user_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

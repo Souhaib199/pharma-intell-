@@ -13,11 +13,10 @@ from app.core.config import Settings
 from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
+from app.domains.fulfillment.models import Fulfillment
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance, StockLocation
-from app.domains.logistics.models import Delivery
+from app.domains.logistics.models import Delivery, DeliveryStatus
 from app.domains.notifications.models import (
-    ApplicationEvent,
-    EventStatus,
     Notification,
     NotificationAudience,
     NotificationSeverity,
@@ -37,6 +36,7 @@ from app.domains.portal.models import (
     PortalMembershipRole,
     PortalMembershipStatus,
     PortalOrderIdempotency,
+    PortalPasswordResetToken,
     PortalSession,
     PortalUser,
     PortalUserStatus,
@@ -45,6 +45,7 @@ from app.domains.portal.schemas import (
     PortalAccessRead,
     PortalCatalogPage,
     PortalDeliveryPage,
+    PortalFinanceSummary,
     PortalInvitationCreate,
     PortalInvitationRead,
     PortalInvoicePage,
@@ -52,8 +53,11 @@ from app.domains.portal.schemas import (
     PortalNotificationPage,
     PortalOrderCreate,
     PortalOrderPage,
+    PortalReorderItem,
+    PortalReorderPage,
+    PortalTimelineEvent,
 )
-from app.domains.receivables.models import Invoice, InvoiceStatus
+from app.domains.receivables.models import Invoice, InvoiceStatus, PaymentAllocation
 from app.domains.receivables.service import ReceivablesService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
@@ -306,6 +310,169 @@ class PortalAuthService:
         )
         return int(result.rowcount or 0)
 
+    async def revoke_other_sessions(self, portal_user_id: UUID, current_session_id: UUID) -> int:
+        result = await self.session.execute(
+            update(PortalSession)
+            .where(
+                PortalSession.portal_user_id == portal_user_id,
+                PortalSession.id != current_session_id,
+                PortalSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=utc_now(), updated_at=utc_now())
+        )
+        return int(result.rowcount or 0)
+
+    async def request_password_reset(self, email: str) -> None:
+        """Create a reset record without revealing whether the email is registered."""
+        user = await self.session.scalar(
+            select(PortalUser).where(PortalUser.normalized_email == normalize_email(email))
+        )
+        if user is None or user.status != PortalUserStatus.ACTIVE.value:
+            return
+        membership = await self.session.scalar(
+            select(PharmacyMembership).where(
+                PharmacyMembership.tenant_id == user.tenant_id,
+                PharmacyMembership.portal_user_id == user.id,
+                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+            )
+        )
+        if membership is None:
+            return
+        await self._create_password_reset(user, membership.pharmacy_id, None)
+
+    async def create_password_reset_for_member(
+        self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID
+    ) -> tuple[PortalPasswordResetToken, str]:
+        user = await self.session.scalar(
+            select(PortalUser).where(
+                PortalUser.tenant_id == tenant_id,
+                PortalUser.id == portal_user_id,
+                PortalUser.status == PortalUserStatus.ACTIVE.value,
+            )
+        )
+        membership = await self.session.scalar(
+            select(PharmacyMembership).where(
+                PharmacyMembership.tenant_id == tenant_id,
+                PharmacyMembership.pharmacy_id == pharmacy_id,
+                PharmacyMembership.portal_user_id == portal_user_id,
+                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+            )
+        )
+        if user is None or membership is None:
+            raise PortalNotFound
+        return await self._create_password_reset(user, pharmacy_id, actor_user_id)
+
+    async def complete_password_reset(
+        self, token: str, new_password: str, confirm_password: str
+    ) -> None:
+        if new_password != confirm_password:
+            raise PortalValidation("Passwords do not match.")
+        validate_new_password(new_password, self.settings)
+        reset = await self.session.scalar(
+            select(PortalPasswordResetToken)
+            .where(PortalPasswordResetToken.token_hash == _hash(token))
+            .with_for_update()
+        )
+        now = utc_now()
+        if (
+            reset is None
+            or reset.used_at is not None
+            or reset.revoked_at is not None
+            or reset.expires_at <= now
+        ):
+            raise PortalNotFound
+        user = await self.session.scalar(
+            select(PortalUser)
+            .where(
+                PortalUser.tenant_id == reset.tenant_id,
+                PortalUser.id == reset.portal_user_id,
+                PortalUser.status == PortalUserStatus.ACTIVE.value,
+            )
+            .with_for_update()
+        )
+        if user is None:
+            raise PortalNotFound
+        user.password_hash = self.passwords.hash_password(new_password)
+        reset.used_at = now
+        await self.revoke_all_for_user(user.id)
+        await AuditService(self.session).record_event(
+            tenant_id=user.tenant_id,
+            actor_user_id=user.id,
+            action_code=AuditActionCode.PORTAL_PASSWORD_RESET_COMPLETED,
+            target_type="portal_user",
+            target_id=user.id,
+            request_id="portal-password-reset",
+        )
+        await self.session.flush()
+
+    async def _create_password_reset(
+        self, user: PortalUser, pharmacy_id: UUID, actor_user_id: UUID | None
+    ) -> tuple[PortalPasswordResetToken, str]:
+        now = utc_now()
+        await self.session.execute(
+            update(PortalPasswordResetToken)
+            .where(
+                PortalPasswordResetToken.tenant_id == user.tenant_id,
+                PortalPasswordResetToken.portal_user_id == user.id,
+                PortalPasswordResetToken.used_at.is_(None),
+                PortalPasswordResetToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        raw_token = secrets.token_urlsafe(32)
+        reset = PortalPasswordResetToken(
+            tenant_id=user.tenant_id,
+            pharmacy_id=pharmacy_id,
+            portal_user_id=user.id,
+            token_hash=_hash(raw_token),
+            expires_at=now + timedelta(seconds=self.settings.portal_password_reset_ttl_seconds),
+            created_by=actor_user_id,
+        )
+        self.session.add(reset)
+        await self.session.flush()
+        if actor_user_id is not None:
+            await AuditService(self.session).record_event(
+                tenant_id=user.tenant_id,
+                actor_user_id=actor_user_id,
+                action_code=AuditActionCode.PORTAL_PASSWORD_RESET_CREATED,
+                target_type="portal_user",
+                target_id=user.id,
+                request_id=self.request_id,
+            )
+        return reset, raw_token
+
+    async def change_password(
+        self,
+        context: PortalContext,
+        current_password: str,
+        new_password: str,
+        confirm_password: str,
+    ) -> None:
+        if new_password != confirm_password:
+            raise PortalValidation("Passwords do not match.")
+        validate_new_password(new_password, self.settings)
+        user = await self.session.scalar(
+            select(PortalUser)
+            .where(
+                PortalUser.tenant_id == context.membership.tenant_id,
+                PortalUser.id == context.user.id,
+            )
+            .with_for_update()
+        )
+        if user is None or not self.passwords.verify_password(current_password, user.password_hash):
+            raise PortalConflict("The current password is incorrect.")
+        user.password_hash = self.passwords.hash_password(new_password)
+        await self.revoke_other_sessions(user.id, context.session.id)
+        await AuditService(self.session).record_event(
+            tenant_id=user.tenant_id,
+            actor_user_id=user.id,
+            action_code=AuditActionCode.PORTAL_PASSWORD_CHANGED,
+            target_type="portal_user",
+            target_id=user.id,
+            request_id="portal-password-change",
+        )
+        await self.session.flush()
+
     async def _create_context(
         self, user: PortalUser, membership: PharmacyMembership, pharmacy: Pharmacy
     ) -> tuple[PortalContext, str]:
@@ -320,6 +487,13 @@ class PortalService:
         self.session = session
         self.settings = settings
         self.request_id = request_id
+
+    async def create_password_reset_for_member(
+        self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID
+    ) -> tuple[PortalPasswordResetToken, str]:
+        return await PortalAuthService(
+            self.session, self.settings
+        ).create_password_reset_for_member(tenant_id, pharmacy_id, portal_user_id, actor_user_id)
 
     async def catalog(
         self, context: PortalContext, *, page: int, page_size: int, search: str | None
@@ -523,6 +697,112 @@ class PortalService:
         await self.session.flush()
         return order
 
+    async def invitation_preview(self, token: str) -> dict:
+        invitation = await self.session.scalar(
+            select(PortalInvitation).where(PortalInvitation.token_hash == _hash(token))
+        )
+        if invitation is None:
+            return {"status": "invalid"}
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == invitation.tenant_id, Pharmacy.id == invitation.pharmacy_id
+            )
+        )
+        if invitation.accepted_at is not None:
+            status = "accepted"
+        elif invitation.revoked_at is not None:
+            status = "revoked"
+        elif invitation.expires_at <= utc_now():
+            status = "expired"
+        elif pharmacy is None or pharmacy.status == PharmacyStatus.INACTIVE.value:
+            status = "pharmacy_inactive"
+        elif pharmacy.status == PharmacyStatus.SUSPENDED.value:
+            status = "pharmacy_suspended"
+        else:
+            status = "valid"
+        return {
+            "status": status,
+            "email": invitation.email if status in {"valid", "expired"} else None,
+            "pharmacy_name": (
+                (pharmacy.trade_name or pharmacy.legal_name)
+                if pharmacy is not None and status in {"valid", "expired"}
+                else None
+            ),
+            "expires_at": invitation.expires_at,
+        }
+
+    async def reorder(self, context: PortalContext, order_id: UUID) -> PortalReorderPage:
+        record = await OrderService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        ).get_order(context.membership.tenant_id, order_id)
+        if record.pharmacy.id != context.membership.pharmacy_id:
+            raise PortalNotFound
+        from app.domains.tenants.models import Tenant
+
+        tenant = await self.session.get(Tenant, context.membership.tenant_id)
+        currency = getattr(tenant, "default_currency_code", "DZD")
+        items: list[PortalReorderItem] = []
+        for line in record.lines:
+            product = await self.session.scalar(
+                select(Product).where(
+                    Product.tenant_id == context.membership.tenant_id,
+                    Product.id == line.product.id,
+                )
+            )
+            if product is None or product.status != ProductStatus.ACTIVE.value:
+                items.append(
+                    PortalReorderItem(
+                        product_id=line.product.id,
+                        product_code=line.product.product_code,
+                        product_name=line.product.commercial_name,
+                        quantity=line.line.requested_quantity,
+                        unit_price=None,
+                        currency_code=currency,
+                        availability=0,
+                        eligible=False,
+                        reason="Product is no longer available.",
+                    )
+                )
+                continue
+            today = utc_now().date()
+            price = await self.session.scalar(
+                select(ProductPrice.unit_price)
+                .where(
+                    ProductPrice.tenant_id == context.membership.tenant_id,
+                    ProductPrice.product_id == product.id,
+                    ProductPrice.currency_code == currency,
+                    ProductPrice.active.is_(True),
+                    ProductPrice.effective_from <= today,
+                    or_(ProductPrice.effective_to.is_(None), ProductPrice.effective_to >= today),
+                )
+                .order_by(ProductPrice.effective_from.desc(), ProductPrice.id.desc())
+                .limit(1)
+            )
+            availability = await OrderService(
+                self.session, actor_user_id=context.user.id, request_id=self.request_id
+            ).get_product_availability(context.membership.tenant_id, product.id)
+            eligible = price is not None and availability.available >= line.line.requested_quantity
+            items.append(
+                PortalReorderItem(
+                    product_id=product.id,
+                    product_code=product.product_code,
+                    product_name=product.commercial_name,
+                    quantity=line.line.requested_quantity,
+                    unit_price=price,
+                    currency_code=currency,
+                    availability=availability.available,
+                    eligible=eligible,
+                    reason=(
+                        None
+                        if eligible
+                        else "Only the currently available quantity can be reordered."
+                        if availability.available < line.line.requested_quantity
+                        else "Current price is unavailable."
+                    ),
+                )
+            )
+        return PortalReorderPage(order_id=order_id, items=items)
+
     async def list_orders(
         self, context: PortalContext, *, page: int, page_size: int
     ) -> PortalOrderPage:
@@ -584,6 +864,36 @@ class PortalService:
         ]
         return PortalDeliveryPage(items=items, page=page, page_size=page_size, total=total)
 
+    async def get_delivery(self, context: PortalContext, delivery_id: UUID) -> dict:
+        result = await self.session.execute(
+            select(Delivery, SalesOrder.order_number)
+            .join(
+                SalesOrder,
+                and_(
+                    SalesOrder.tenant_id == Delivery.tenant_id,
+                    SalesOrder.id == Delivery.order_id,
+                ),
+            )
+            .where(
+                Delivery.tenant_id == context.membership.tenant_id,
+                Delivery.pharmacy_id == context.membership.pharmacy_id,
+                Delivery.id == delivery_id,
+            )
+        )
+        row = result.first()
+        if row is None:
+            raise PortalNotFound
+        delivery = row[0]
+        return {
+            "id": delivery.id,
+            "delivery_number": delivery.delivery_number,
+            "order_number": row[1],
+            "status": delivery.status,
+            "planned_date": delivery.planned_date,
+            "dispatched_at": delivery.dispatched_at,
+            "delivered_at": delivery.delivered_at,
+        }
+
     async def invoices(
         self, context: PortalContext, *, page: int, page_size: int
     ) -> PortalInvoicePage:
@@ -609,6 +919,46 @@ class PortalService:
             record = await receivables.get_invoice(context.membership.tenant_id, invoice.id)
             records.append(self._invoice_read(record))
         return PortalInvoicePage(items=records, page=page, page_size=page_size, total=total)
+
+    async def get_invoice(self, context: PortalContext, invoice_id: UUID) -> dict:
+        invoice = await self.session.scalar(
+            select(Invoice).where(
+                Invoice.tenant_id == context.membership.tenant_id,
+                Invoice.pharmacy_id == context.membership.pharmacy_id,
+                Invoice.id == invoice_id,
+                Invoice.status != InvoiceStatus.DRAFT.value,
+            )
+        )
+        if invoice is None:
+            raise PortalNotFound
+        record = await ReceivablesService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        ).get_invoice(context.membership.tenant_id, invoice.id)
+        return self._invoice_read(record)
+
+    async def finance_summary(self, context: PortalContext) -> PortalFinanceSummary:
+        result = await ReceivablesService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        ).customer_balance(context.membership.tenant_id, context.membership.pharmacy_id)
+        unpaid_invoice_count = int(
+            await self.session.scalar(
+                select(func.count(Invoice.id)).where(
+                    Invoice.tenant_id == context.membership.tenant_id,
+                    Invoice.pharmacy_id == context.membership.pharmacy_id,
+                    Invoice.status.in_(
+                        (InvoiceStatus.ISSUED.value, InvoiceStatus.PARTIALLY_PAID.value)
+                    ),
+                )
+            )
+            or 0
+        )
+        return PortalFinanceSummary(
+            currency_code=result.currency_code,
+            outstanding=result.outstanding,
+            overdue=result.overdue,
+            unpaid_invoice_count=unpaid_invoice_count,
+            overdue_invoice_count=result.overdue_invoice_count,
+        )
 
     async def notifications(
         self, context: PortalContext, *, page: int, page_size: int, unread_only: bool = False
@@ -780,6 +1130,62 @@ class PortalService:
             request_id=self.request_id,
         )
 
+    async def regenerate_invitation(
+        self, tenant_id: UUID, pharmacy_id: UUID, invitation_id: UUID, actor_user_id: UUID
+    ) -> tuple[PortalInvitation, str]:
+        invitation = await self.session.scalar(
+            select(PortalInvitation)
+            .where(
+                PortalInvitation.tenant_id == tenant_id,
+                PortalInvitation.pharmacy_id == pharmacy_id,
+                PortalInvitation.id == invitation_id,
+                PortalInvitation.accepted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if invitation is None:
+            raise PortalNotFound
+        data = PortalInvitationCreate(
+            email=invitation.email, role=PortalMembershipRole(invitation.role)
+        )
+        invitation.revoked_at = utc_now()
+        await self.session.flush()
+        replacement, url = await self.create_invitation(tenant_id, pharmacy_id, actor_user_id, data)
+        await AuditService(self.session).record_event(
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action_code=AuditActionCode.PORTAL_INVITATION_REGENERATED,
+            target_type="portal_invitation",
+            target_id=replacement.id,
+            request_id=self.request_id,
+        )
+        return replacement, url
+
+    async def revoke_member_sessions(
+        self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID
+    ) -> int:
+        member = await self.session.scalar(
+            select(PharmacyMembership).where(
+                PharmacyMembership.tenant_id == tenant_id,
+                PharmacyMembership.pharmacy_id == pharmacy_id,
+                PharmacyMembership.portal_user_id == portal_user_id,
+            )
+        )
+        if member is None:
+            raise PortalNotFound
+        count = await PortalAuthService(self.session, self.settings).revoke_all_for_user(
+            portal_user_id
+        )
+        await AuditService(self.session).record_event(
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action_code=AuditActionCode.PORTAL_SESSIONS_REVOKED,
+            target_type="portal_user",
+            target_id=portal_user_id,
+            request_id=self.request_id,
+        )
+        return count
+
     async def set_member_status(
         self,
         tenant_id: UUID,
@@ -822,10 +1228,12 @@ class PortalService:
         ).get_order(context.membership.tenant_id, order_id)
         if record.pharmacy.id != context.membership.pharmacy_id:
             raise PortalNotFound
+        timeline = await self._timeline(context.membership.tenant_id, record)
+        status = await self._customer_order_status(context.membership.tenant_id, record)
         return {
             "id": record.order.id,
             "order_number": record.order.order_number,
-            "status": record.order.status,
+            "status": status,
             "currency_code": record.order.currency_code,
             "subtotal": record.order.subtotal,
             "grand_total": record.order.grand_total,
@@ -845,7 +1253,107 @@ class PortalService:
                 }
                 for line in record.lines
             ],
+            "timeline": timeline,
         }
+
+    async def _customer_order_status(self, tenant_id: UUID, record) -> str:
+        if record.order.status == "cancelled":
+            return "cancelled"
+        if record.order.status == "submitted":
+            return "submitted"
+        delivery = await self.session.scalar(
+            select(Delivery).where(
+                Delivery.tenant_id == tenant_id, Delivery.order_id == record.order.id
+            )
+        )
+        if delivery is not None:
+            if delivery.status == DeliveryStatus.DELIVERED.value:
+                return "delivered"
+            if delivery.status == DeliveryStatus.DISPATCHED.value:
+                return "dispatched"
+            if delivery.status == DeliveryStatus.READY.value:
+                return "ready_for_delivery"
+        fulfillment = await self.session.scalar(
+            select(Fulfillment).where(
+                Fulfillment.tenant_id == tenant_id, Fulfillment.order_id == record.order.id
+            )
+        )
+        return "preparing" if fulfillment is not None else "confirmed"
+
+    async def _timeline(self, tenant_id: UUID, record) -> list[dict[str, object]]:
+        events: list[PortalTimelineEvent] = []
+        if record.order.submitted_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="submitted", label="Order submitted", occurred_at=record.order.submitted_at
+                )
+            )
+        if record.order.confirmed_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="confirmed", label="Order confirmed", occurred_at=record.order.confirmed_at
+                )
+            )
+        fulfillment = await self.session.scalar(
+            select(Fulfillment).where(
+                Fulfillment.tenant_id == tenant_id, Fulfillment.order_id == record.order.id
+            )
+        )
+        if fulfillment is not None and fulfillment.prepared_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="preparing", label="Preparing", occurred_at=fulfillment.prepared_at
+                )
+            )
+        delivery = await self.session.scalar(
+            select(Delivery).where(
+                Delivery.tenant_id == tenant_id, Delivery.order_id == record.order.id
+            )
+        )
+        if delivery is not None and delivery.dispatched_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="dispatched", label="Dispatched", occurred_at=delivery.dispatched_at
+                )
+            )
+        if delivery is not None and delivery.delivered_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="delivered", label="Delivered", occurred_at=delivery.delivered_at
+                )
+            )
+        invoice = await self.session.scalar(
+            select(Invoice).where(
+                Invoice.tenant_id == tenant_id, Invoice.order_id == record.order.id
+            )
+        )
+        if invoice is not None and invoice.issued_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="invoice_issued", label="Invoice issued", occurred_at=invoice.issued_at
+                )
+            )
+            payment_rows = await self.session.execute(
+                select(PaymentAllocation.created_at)
+                .where(
+                    PaymentAllocation.tenant_id == tenant_id,
+                    PaymentAllocation.invoice_id == invoice.id,
+                )
+                .order_by(PaymentAllocation.created_at, PaymentAllocation.id)
+            )
+            events.extend(
+                PortalTimelineEvent(
+                    key="payment_recorded", label="Payment recorded", occurred_at=occurred_at
+                )
+                for (occurred_at,) in payment_rows.all()
+            )
+        if record.order.cancelled_at is not None:
+            events.append(
+                PortalTimelineEvent(
+                    key="cancelled", label="Order cancelled", occurred_at=record.order.cancelled_at
+                )
+            )
+        return [event.model_dump() for event in sorted(events, key=lambda item: item.occurred_at)]
 
     def _invoice_read(self, record):
         return {
@@ -888,56 +1396,21 @@ class PortalService:
         message: str,
         severity: NotificationSeverity,
     ) -> None:
-        key = f"{event_type}:{entity_id}:{context.user.id}"
-        if (
-            await self.session.scalar(
-                select(Notification).where(
-                    Notification.tenant_id == context.membership.tenant_id,
-                    Notification.deduplication_key == key,
-                )
-            )
-            is not None
-        ):
-            return
-        self.session.add(
-            Notification(
-                tenant_id=context.membership.tenant_id,
-                notification_type=event_type,
-                title=title,
-                message=message,
-                severity=severity.value,
-                audience=NotificationAudience.PORTAL.value,
-                required_permission="notification.read",
-                portal_user_id=context.user.id,
-                pharmacy_id=context.membership.pharmacy_id,
-                entity_type="order",
-                entity_id=entity_id,
-                deduplication_key=key,
-            )
+        from app.domains.notifications.service import NotificationService
+
+        await NotificationService(self.session, context.user.id).emit_portal_for_pharmacy(
+            tenant_id=context.membership.tenant_id,
+            pharmacy_id=context.membership.pharmacy_id,
+            event_type=event_type,
+            aggregate_type="order",
+            aggregate_id=entity_id,
+            notification_type=event_type,
+            title=title,
+            message=message,
+            severity=severity,
+            entity_type="order",
+            entity_id=entity_id,
         )
-        event_key = f"{event_type}:{entity_id}"
-        if (
-            await self.session.scalar(
-                select(ApplicationEvent).where(
-                    ApplicationEvent.tenant_id == context.membership.tenant_id,
-                    ApplicationEvent.deduplication_key == event_key,
-                )
-            )
-            is None
-        ):
-            self.session.add(
-                ApplicationEvent(
-                    tenant_id=context.membership.tenant_id,
-                    event_type=event_type,
-                    aggregate_type="order",
-                    aggregate_id=entity_id,
-                    deduplication_key=event_key,
-                    event_metadata={},
-                    status=EventStatus.PROCESSED.value,
-                    processed_at=utc_now(),
-                    attempts=1,
-                )
-            )
 
     @staticmethod
     def _page(page: int, page_size: int) -> None:

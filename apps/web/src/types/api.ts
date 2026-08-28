@@ -33,12 +33,17 @@ export type PortalCatalogItem = {
 };
 export type PortalCatalogPage = ApiPage<PortalCatalogItem>;
 export type PortalOrderLine = { product_id: string; product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number };
-export type PortalOrder = { id: string; order_number: string; status: string; currency_code: string; subtotal: string | number; grand_total: string | number; customer_reference: string | null; created_at: string; submitted_at: string | null; confirmed_at: string | null; cancelled_at: string | null; lines: PortalOrderLine[] };
+export type PortalTimelineEvent = { key: string; label: string; occurred_at: string };
+export type PortalOrder = { id: string; order_number: string; status: string; currency_code: string; subtotal: string | number; grand_total: string | number; customer_reference: string | null; created_at: string; submitted_at: string | null; confirmed_at: string | null; cancelled_at: string | null; lines: PortalOrderLine[]; timeline: PortalTimelineEvent[] };
 export type PortalOrderPage = ApiPage<PortalOrder>;
+export type PortalReorderItem = { product_id: string; product_code: string; product_name: string; quantity: number; unit_price: string | number | null; currency_code: string; availability: number; eligible: boolean; reason: string | null };
+export type PortalReorderPage = { order_id: string; items: PortalReorderItem[] };
 export type PortalDelivery = { id: string; delivery_number: string; order_number: string; status: string; planned_date: string | null; dispatched_at: string | null; delivered_at: string | null };
 export type PortalInvoice = { id: string; invoice_number: string; order_number: string; status: string; currency_code: string; grand_total: string | number; amount_paid: string | number; outstanding: string | number; issue_date: string | null; due_date: string; lines: { product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number }[]; payments: { payment_number: string; amount: string | number; created_at: string }[] };
+export type PortalFinanceSummary = { currency_code: string; outstanding: string | number; overdue: string | number; unpaid_invoice_count: number; overdue_invoice_count: number };
 export type PortalNotification = { id: string; notification_type: string; title: string; message: string; severity: string; entity_type: string | null; entity_id: string | null; read_at: string | null; created_at: string };
 export type PortalNotificationPage = ApiPage<PortalNotification> & { unread_count: number };
+export type PortalInvitationPreview = { status: "valid" | "expired" | "revoked" | "accepted" | "pharmacy_inactive" | "pharmacy_suspended" | "invalid"; email: string | null; pharmacy_name: string | null; expires_at: string | null };
 
 export type SessionUser = {
   id: string;

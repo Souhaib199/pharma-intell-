@@ -7,7 +7,7 @@ import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
 import { PortalCartProvider, PortalLayout } from "../../features/portal/PortalLayout";
-import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalHomePage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderDetailPage, PortalOrdersPage } from "../../features/portal/PortalPages";
+import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalDeliveryDetailPage, PortalHomePage, PortalInvoiceDetailPage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderLifecyclePage, PortalOrdersPage, PortalPasswordPage, PortalResetPasswordPage } from "../../features/portal/PortalPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -81,16 +81,20 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
     <Route path="/login" element={<PublicRoute />} />
     <Route path="/portal/login" element={<PortalPublicRoute />} />
     <Route path="/portal/activate" element={<PortalActivationPage />} />
+    <Route path="/portal/reset-password" element={<PortalResetPasswordPage />} />
     <Route path="/portal" element={<PortalProtectedRoute />}>
       <Route index element={<PortalHomePage />} />
       <Route path="catalog" element={<PortalCatalogPage />} />
       <Route path="cart" element={<PortalCartPage />} />
       <Route path="orders" element={<PortalOrdersPage />} />
-      <Route path="orders/:orderId" element={<PortalOrderDetailPage />} />
+      <Route path="orders/:orderId" element={<PortalOrderLifecyclePage />} />
       <Route path="deliveries" element={<PortalDeliveriesPage />} />
+      <Route path="deliveries/:deliveryId" element={<PortalDeliveryDetailPage />} />
       <Route path="invoices" element={<PortalInvoicesPage />} />
+      <Route path="invoices/:invoiceId" element={<PortalInvoiceDetailPage />} />
       <Route path="notifications" element={<PortalNotificationsPage />} />
       <Route path="account" element={<PortalAccountPage />} />
+      <Route path="account/password" element={<PortalPasswordPage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />

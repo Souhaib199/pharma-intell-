@@ -257,6 +257,15 @@ class ReceivablesService:
             NotificationSeverity.INFO,
             "invoices.read",
         )
+        await self._notify_portal(
+            tenant_id,
+            invoice.pharmacy_id,
+            "invoice_issued",
+            invoice.id,
+            "Invoice issued",
+            "A new invoice is available in your pharmacy account.",
+            NotificationSeverity.INFO,
+        )
         return await self.get_invoice(tenant_id, invoice.id)
 
     async def void_invoice(self, tenant_id: UUID, invoice_id: UUID) -> InvoiceRecord:
@@ -347,6 +356,32 @@ class ReceivablesService:
             entity_id=entity_id,
         )
 
+    async def _notify_portal(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        notification_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+    ) -> None:
+        if self.notifications is None or not self.request_id:
+            return
+        await self.notifications.emit_portal_for_pharmacy(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            event_type=notification_type,
+            aggregate_type="finance",
+            aggregate_id=entity_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            severity=severity,
+            entity_type="invoice",
+            entity_id=entity_id,
+        )
+
     async def allocate_payment(
         self, tenant_id: UUID, payment_id: UUID, data: PaymentAllocationCreate
     ) -> PaymentRecord:
@@ -393,6 +428,15 @@ class ReceivablesService:
         )
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.PAYMENT_ALLOCATED, allocation.id)
+        await self._notify_portal(
+            tenant_id,
+            invoice.pharmacy_id,
+            "payment_recorded",
+            invoice.id,
+            "Payment recorded",
+            "A payment was recorded against your invoice.",
+            NotificationSeverity.SUCCESS,
+        )
         return await self.get_payment(tenant_id, payment.id)
 
     async def get_invoice(self, tenant_id: UUID, invoice_id: UUID) -> InvoiceRecord:

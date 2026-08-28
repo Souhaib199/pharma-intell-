@@ -2,7 +2,7 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from app.api.dependencies import (
     get_current_portal_context,
@@ -19,12 +19,20 @@ from app.domains.portal.schemas import (
     PortalActivationRequest,
     PortalCatalogPage,
     PortalDeliveryPage,
+    PortalDeliveryRead,
+    PortalFinanceSummary,
+    PortalInvitationPreview,
     PortalInvoicePage,
+    PortalInvoiceRead,
     PortalLoginRequest,
     PortalMeRead,
     PortalNotificationPage,
     PortalOrderCreate,
     PortalOrderPage,
+    PortalPasswordChangeRequest,
+    PortalPasswordResetConfirm,
+    PortalPasswordResetRequest,
+    PortalReorderPage,
 )
 from app.domains.portal.service import (
     PortalAuthService,
@@ -143,6 +151,71 @@ async def activate(
     return _me(context)
 
 
+@router.get("/invitations/{token}", response_model=PortalInvitationPreview)
+async def invitation_preview(
+    token: str,
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> PortalInvitationPreview:
+    if len(token) > 512:
+        return PortalInvitationPreview(status="invalid")
+    return PortalInvitationPreview.model_validate(await service.invitation_preview(token))
+
+
+@router.post("/password/change", response_model=PortalMeRead)
+async def change_password(
+    data: PortalPasswordChangeRequest,
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+    service: Annotated[PortalAuthService, Depends(get_portal_auth_service)],
+    _: Annotated[None, Depends(require_portal_csrf_token)],
+) -> PortalMeRead:
+    try:
+        await service.change_password(
+            context, data.current_password, data.new_password, data.confirm_password
+        )
+        await commit_or_raise(service.session)
+        return _me(context)
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
+@router.post("/password/reset/request", status_code=status.HTTP_202_ACCEPTED)
+async def request_password_reset(
+    data: PortalPasswordResetRequest,
+    request: Request,
+    throttle: Annotated[LoginThrottleService, Depends(get_login_throttle)],
+    service: Annotated[PortalAuthService, Depends(get_portal_auth_service)],
+) -> dict[str, str]:
+    source = request.client.host if request.client else "unknown"
+    decision = await throttle.record_attempt(data.email, source)
+    if decision.allowed:
+        await service.request_password_reset(data.email)
+        await service.session.commit()
+    return {"status": "If the account is eligible, recovery instructions will be sent."}
+
+
+@router.post("/password/reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_password_reset(
+    data: PortalPasswordResetConfirm,
+    request: Request,
+    service: Annotated[PortalAuthService, Depends(get_portal_auth_service)],
+    throttle: Annotated[LoginThrottleService, Depends(get_login_throttle)],
+) -> Response:
+    source = request.client.host if request.client else "unknown"
+    decision = await throttle.record_attempt(hash_session_token(data.token), source)
+    if not decision.allowed:
+        raise ApplicationError(
+            code="too_many_attempts",
+            message="Too many reset attempts. Try again later.",
+            status_code=HTTPStatus.TOO_MANY_REQUESTS,
+        )
+    try:
+        await service.complete_password_reset(data.token, data.new_password, data.confirm_password)
+        await service.session.commit()
+    except Exception as exc:
+        _raise_portal_error(exc)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/logout")
 async def logout(
     request: Request,
@@ -223,6 +296,18 @@ async def order(
         _raise_portal_error(exc)
 
 
+@router.get("/orders/{order_id}/reorder", response_model=PortalReorderPage)
+async def reorder(
+    order_id: UUID,
+    context: Annotated[PortalContext, Depends(require_portal_capability("order.create"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> PortalReorderPage:
+    try:
+        return await service.reorder(context, order_id)
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
 @router.get("/deliveries", response_model=PortalDeliveryPage)
 async def deliveries(
     context: Annotated[PortalContext, Depends(require_portal_capability("delivery.read"))],
@@ -236,6 +321,18 @@ async def deliveries(
         _raise_portal_error(exc)
 
 
+@router.get("/deliveries/{delivery_id}", response_model=PortalDeliveryRead)
+async def delivery(
+    delivery_id: UUID,
+    context: Annotated[PortalContext, Depends(require_portal_capability("delivery.read"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> PortalDeliveryRead:
+    try:
+        return PortalDeliveryRead.model_validate(await service.get_delivery(context, delivery_id))
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
 @router.get("/invoices", response_model=PortalInvoicePage)
 async def invoices(
     context: Annotated[PortalContext, Depends(require_portal_capability("invoice.read"))],
@@ -245,6 +342,18 @@ async def invoices(
 ) -> PortalInvoicePage:
     try:
         return await service.invoices(context, page=page, page_size=page_size)
+    except Exception as exc:
+        _raise_portal_error(exc)
+
+
+@router.get("/invoices/{invoice_id}", response_model=PortalInvoiceRead)
+async def invoice(
+    invoice_id: UUID,
+    context: Annotated[PortalContext, Depends(require_portal_capability("invoice.read"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> PortalInvoiceRead:
+    try:
+        return PortalInvoiceRead.model_validate(await service.get_invoice(context, invoice_id))
     except Exception as exc:
         _raise_portal_error(exc)
 
@@ -286,3 +395,14 @@ async def account(
     context: Annotated[PortalContext, Depends(get_current_portal_context)],
 ) -> PortalMeRead:
     return _me(context)
+
+
+@router.get("/account/finance", response_model=PortalFinanceSummary)
+async def account_finance(
+    context: Annotated[PortalContext, Depends(require_portal_capability("invoice.read"))],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+) -> PortalFinanceSummary:
+    try:
+        return await service.finance_summary(context)
+    except Exception as exc:
+        _raise_portal_error(exc)

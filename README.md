@@ -88,6 +88,8 @@ Use `make format` to apply backend Ruff formatting explicitly; `make check` does
 
 Continuous integration runs backend tests, Python compile checks, frontend production build, Docker Compose configuration validation, and basic repository hygiene checks on pushes and pull requests to `main`. Secret scanning should still be enforced through GitHub security features; CI only blocks obvious tracked env/key files.
 
+Portal onboarding supports one-time manual invitation links by default. In production, keep `VITE_API_BASE_URL` empty and configure the Render web service rewrite `/api/*` to the API service so browser authentication remains same-origin. Email delivery is an optional provider-neutral extension.
+
 Local URLs:
 
 - API: `http://localhost:18001`

@@ -11,6 +11,7 @@ from app.domains.portal.schemas import (
     PortalAccessRead,
     PortalInvitationCreate,
     PortalInvitationRead,
+    PortalPasswordResetRead,
 )
 from app.domains.portal.service import (
     PortalConflict,
@@ -93,6 +94,32 @@ async def revoke_invitation(
         _raise(exc)
 
 
+@router.post(
+    "/{pharmacy_id}/portal-access/invitations/{invitation_id}/regenerate",
+    response_model=PortalInvitationRead,
+    status_code=201,
+)
+async def regenerate_invitation(
+    pharmacy_id: UUID,
+    invitation_id: UUID,
+    actor: Annotated[
+        CurrentActor, Depends(require_permission(PermissionCode.PORTAL_ACCESS_MANAGE))
+    ],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> PortalInvitationRead:
+    try:
+        invitation, url = await service.regenerate_invitation(
+            current_tenant_id(actor), pharmacy_id, invitation_id, actor.user_id
+        )
+        await commit_or_raise(service.session)
+        result = PortalInvitationRead.model_validate(invitation)
+        result.invitation_url = url
+        return result
+    except Exception as exc:
+        _raise(exc)
+
+
 @router.post("/{pharmacy_id}/portal-access/members/{portal_user_id}/disable", status_code=204)
 async def disable_member(
     pharmacy_id: UUID,
@@ -135,5 +162,54 @@ async def activate_member(
             actor.user_id,
         )
         await commit_or_raise(service.session)
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.post(
+    "/{pharmacy_id}/portal-access/members/{portal_user_id}/revoke-sessions", status_code=204
+)
+async def revoke_member_sessions(
+    pharmacy_id: UUID,
+    portal_user_id: UUID,
+    actor: Annotated[
+        CurrentActor, Depends(require_permission(PermissionCode.PORTAL_ACCESS_MANAGE))
+    ],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> None:
+    try:
+        await service.revoke_member_sessions(
+            current_tenant_id(actor), pharmacy_id, portal_user_id, actor.user_id
+        )
+        await commit_or_raise(service.session)
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.post(
+    "/{pharmacy_id}/portal-access/members/{portal_user_id}/password-reset",
+    response_model=PortalPasswordResetRead,
+    status_code=201,
+)
+async def create_member_password_reset(
+    pharmacy_id: UUID,
+    portal_user_id: UUID,
+    actor: Annotated[
+        CurrentActor, Depends(require_permission(PermissionCode.PORTAL_ACCESS_MANAGE))
+    ],
+    service: Annotated[PortalService, Depends(get_portal_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> PortalPasswordResetRead:
+    try:
+        reset, raw_token = await service.create_password_reset_for_member(
+            current_tenant_id(actor), pharmacy_id, portal_user_id, actor.user_id
+        )
+        await commit_or_raise(service.session)
+        return PortalPasswordResetRead(
+            id=reset.id,
+            expires_at=reset.expires_at,
+            reset_url=f"{service.settings.frontend_public_base_url.rstrip('/')}/portal/reset-password?token={raw_token}",
+        )
     except Exception as exc:
         _raise(exc)

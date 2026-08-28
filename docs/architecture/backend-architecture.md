@@ -226,6 +226,11 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Portal catalog availability is released, active, non-expired, reservation-adjusted stock only. Server-side pricing and order validation remain authoritative; client cart totals are previews.
 - Internal notifications and portal notifications have explicit audiences and relational ownership. Internal queries exclude portal notifications, and portal queries require the exact authenticated user and pharmacy scope.
 - Active pharmacies may authenticate and order. Suspended pharmacies retain permitted history access but cannot place new orders. Inactive pharmacies cannot establish portal sessions; historical records remain retained.
+- Portal onboarding uses one-time hashed invitation tokens. Owners may regenerate or revoke invitations and revoke member sessions without CLI access; manual link sharing works when no email provider is configured. Email delivery is a provider-neutral boundary for a future SMTP or transactional adapter.
+- Portal password changes retain the current session and revoke other portal sessions. Password reset tokens are random, hashed, expiring, one-time records and are never returned by public reset requests or written to logs.
+- Customer order status is a translation layer over internal order, fulfillment, delivery, invoice, and payment state. Portal timelines contain only real persisted timestamps, and portal notifications use deterministic tenant-scoped event keys plus a customer-safe allowlist.
+- Reorder is a read/review operation: current product status, released availability, and effective price are revalidated server-side; historical order prices are never reused. Suspended pharmacies retain history, invoices, and deliveries but cannot order.
+- Portal finance and delivery views expose only issued invoice snapshots, derived outstanding balances, payment applications, and customer-safe delivery timestamps. Internal routes, staff metadata, warehouse details, and audit events remain outside the portal boundary.
 
 ## Management Intelligence and Notifications
 

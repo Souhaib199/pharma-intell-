@@ -433,6 +433,15 @@ class OrderService:
             NotificationSeverity.INFO,
             "orders.read",
         )
+        await self._notify_portal(
+            tenant_id,
+            record.pharmacy.id,
+            "order_submitted",
+            order_id,
+            "Order submitted",
+            "Your order was submitted for review.",
+            NotificationSeverity.INFO,
+        )
         return await self.get_order(tenant_id, order_id)
 
     async def confirm_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
@@ -451,6 +460,15 @@ class OrderService:
             "A submitted pharmacy order was confirmed.",
             NotificationSeverity.SUCCESS,
             "orders.read",
+        )
+        await self._notify_portal(
+            tenant_id,
+            record.pharmacy.id,
+            "order_confirmed",
+            order_id,
+            "Order confirmed",
+            "Your order was confirmed by the distributor.",
+            NotificationSeverity.SUCCESS,
         )
         return await self.get_order(tenant_id, order_id)
 
@@ -530,6 +548,15 @@ class OrderService:
             NotificationSeverity.WARNING,
             "orders.read",
         )
+        await self._notify_portal(
+            tenant_id,
+            record.pharmacy.id,
+            "order_cancelled",
+            order_id,
+            "Order cancelled",
+            "Your order was cancelled by the distributor.",
+            NotificationSeverity.WARNING,
+        )
         return await self.get_order(tenant_id, order_id)
 
     async def _notify(
@@ -555,6 +582,32 @@ class OrderService:
             message=message,
             severity=severity,
             required_permission=permission,
+            entity_type="order",
+            entity_id=entity_id,
+        )
+
+    async def _notify_portal(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        notification_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+    ) -> None:
+        if self.notifications is None or not self.request_id:
+            return
+        await self.notifications.emit_portal_for_pharmacy(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            event_type=notification_type,
+            aggregate_type="sales_order",
+            aggregate_id=entity_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            severity=severity,
             entity_type="order",
             entity_id=entity_id,
         )

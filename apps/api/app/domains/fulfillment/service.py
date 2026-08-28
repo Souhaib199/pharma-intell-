@@ -22,6 +22,8 @@ from app.domains.inventory.models import (
     Warehouse,
     WarehouseStatus,
 )
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import (
     AllocationStatus,
     InventoryReservation,
@@ -81,6 +83,7 @@ class FulfillmentService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
 
     async def fulfill_order(
         self, tenant_id: UUID, order_id: UUID, data: FulfillmentCreate
@@ -218,6 +221,15 @@ class FulfillmentService:
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.FULFILLMENT_CREATED, fulfillment.id)
         await self._record(tenant_id, AuditActionCode.FULFILLMENT_COMPLETED, fulfillment.id)
+        await self._notify_portal(
+            tenant_id,
+            order.pharmacy_id,
+            "order_preparing",
+            order.id,
+            "Order preparing",
+            "Your order is being prepared for delivery.",
+            NotificationSeverity.INFO,
+        )
         return await self.get_fulfillment(tenant_id, fulfillment.id)
 
     async def get_fulfillment(self, tenant_id: UUID, fulfillment_id: UUID) -> FulfillmentRecord:
@@ -327,6 +339,32 @@ class FulfillmentService:
             target_type=action_code.value.split(".")[0],
             target_id=target_id,
             request_id=self.request_id,
+        )
+
+    async def _notify_portal(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        notification_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+    ) -> None:
+        if self.notifications is None or not self.request_id:
+            return
+        await self.notifications.emit_portal_for_pharmacy(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            event_type=notification_type,
+            aggregate_type="fulfillment",
+            aggregate_id=entity_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            severity=severity,
+            entity_type="order",
+            entity_id=entity_id,
         )
 
     @staticmethod

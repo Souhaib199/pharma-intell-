@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     portal_session_cookie_name: str = "pharma_portal_session"
     portal_csrf_cookie_name: str = "pharma_portal_csrf"
     portal_invitation_ttl_seconds: int = 86400
+    portal_password_reset_ttl_seconds: int = 1800
+    portal_email_provider: str | None = None
     frontend_public_base_url: str = "http://localhost:5174"
     csrf_cookie_name: str = "pharma_csrf"
     csrf_header_name: str = "X-CSRF-Token"

@@ -17,6 +17,35 @@ class PortalActivationRequest(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class PortalInvitationPreview(BaseModel):
+    status: str
+    email: str | None = None
+    pharmacy_name: str | None = None
+    expires_at: datetime | None = None
+
+
+class PortalPasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+    confirm_password: str = Field(min_length=1, max_length=1024)
+
+
+class PortalPasswordResetRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class PortalPasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=512)
+    new_password: str = Field(min_length=1, max_length=1024)
+    confirm_password: str = Field(min_length=1, max_length=1024)
+
+
+class PortalPasswordResetRead(BaseModel):
+    id: UUID
+    expires_at: datetime
+    reset_url: str
+
+
 class PortalMeRead(BaseModel):
     portal_user_id: UUID
     tenant_id: UUID
@@ -88,6 +117,30 @@ class PortalOrderRead(BaseModel):
     confirmed_at: datetime | None
     cancelled_at: datetime | None
     lines: list[PortalOrderLineRead]
+    timeline: list["PortalTimelineEvent"] = []
+
+
+class PortalTimelineEvent(BaseModel):
+    key: str
+    label: str
+    occurred_at: datetime
+
+
+class PortalReorderItem(BaseModel):
+    product_id: UUID
+    product_code: str
+    product_name: str
+    quantity: int
+    unit_price: Decimal | None
+    currency_code: str
+    availability: int
+    eligible: bool
+    reason: str | None = None
+
+
+class PortalReorderPage(BaseModel):
+    order_id: UUID
+    items: list[PortalReorderItem]
 
 
 class PortalOrderPage(BaseModel):
@@ -148,6 +201,14 @@ class PortalInvoicePage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class PortalFinanceSummary(BaseModel):
+    currency_code: str
+    outstanding: Decimal
+    overdue: Decimal
+    unpaid_invoice_count: int
+    overdue_invoice_count: int
 
 
 class PortalNotificationRead(BaseModel):

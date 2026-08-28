@@ -40,6 +40,13 @@ describe("API client", () => {
     expect(fetchMock.mock.calls[0][1].headers.get("X-CSRF-Token")).toBeNull();
   });
 
+  it("accepts empty successful responses", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiRequest<void>("/api/v1/portal/password/reset/confirm", { method: "POST" })).resolves.toBeUndefined();
+  });
+
   it("encodes bounded pharmacy search and filters in one typed request", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], page: 2, page_size: 25, total: 0 }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

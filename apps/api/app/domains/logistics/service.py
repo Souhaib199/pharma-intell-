@@ -27,6 +27,8 @@ from app.domains.logistics.models import (
     Vehicle,
     VehicleStatus,
 )
+from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import SalesOrder
 from app.domains.pharmacies.models import Pharmacy
 from app.services.audit import AuditService
@@ -84,6 +86,7 @@ class LogisticsService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
 
     async def create_vehicle(self, tenant_id: UUID, data: VehicleCreate) -> Vehicle:
         vehicle = Vehicle(
@@ -351,6 +354,15 @@ class LogisticsService:
             raise LogisticsConflict("Only planned deliveries can be marked ready.")
         delivery.status = DeliveryStatus.READY.value
         await self.session.flush()
+        await self._notify_portal(
+            tenant_id,
+            delivery.pharmacy_id,
+            "delivery_ready",
+            delivery.id,
+            "Delivery ready",
+            "Your order is ready for delivery.",
+            NotificationSeverity.INFO,
+        )
         return await self.get_delivery(tenant_id, delivery_id)
 
     async def dispatch_delivery(self, tenant_id: UUID, delivery_id: UUID) -> DeliveryRecord:
@@ -385,6 +397,15 @@ class LogisticsService:
         fulfillment.dispatched_at = now
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.DELIVERY_DISPATCHED, delivery.id)
+        await self._notify_portal(
+            tenant_id,
+            delivery.pharmacy_id,
+            "delivery_dispatched",
+            delivery.id,
+            "Delivery dispatched",
+            "Your order has been dispatched.",
+            NotificationSeverity.INFO,
+        )
         return await self.get_delivery(tenant_id, delivery_id)
 
     async def deliver_delivery(self, tenant_id: UUID, delivery_id: UUID) -> DeliveryRecord:
@@ -419,6 +440,15 @@ class LogisticsService:
         fulfillment.delivered_at = now
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.DELIVERY_DELIVERED, delivery.id)
+        await self._notify_portal(
+            tenant_id,
+            delivery.pharmacy_id,
+            "delivery_delivered",
+            delivery.id,
+            "Delivery completed",
+            "Your order was marked as delivered.",
+            NotificationSeverity.SUCCESS,
+        )
         return await self.get_delivery(tenant_id, delivery_id)
 
     async def cancel_delivery(self, tenant_id: UUID, delivery_id: UUID) -> DeliveryRecord:
@@ -469,6 +499,32 @@ class LogisticsService:
             target_type=action_code.value.split(".")[0],
             target_id=target_id,
             request_id=self.request_id,
+        )
+
+    async def _notify_portal(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        notification_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+    ) -> None:
+        if self.notifications is None or not self.request_id:
+            return
+        await self.notifications.emit_portal_for_pharmacy(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            event_type=notification_type,
+            aggregate_type="delivery",
+            aggregate_id=entity_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            severity=severity,
+            entity_type="delivery",
+            entity_id=entity_id,
         )
 
     @staticmethod

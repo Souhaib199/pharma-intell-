@@ -90,6 +90,90 @@ class NotificationService:
         await self.session.flush()
         return event
 
+    async def emit_portal_for_pharmacy(
+        self,
+        *,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        event_type: str,
+        aggregate_type: str,
+        aggregate_id: UUID,
+        notification_type: str,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+        entity_type: str,
+        entity_id: UUID,
+    ) -> ApplicationEvent:
+        """Create one safe, deduplicated notification per active pharmacy member."""
+        from app.domains.portal.models import (
+            PharmacyMembership,
+            PortalMembershipStatus,
+            PortalUser,
+            PortalUserStatus,
+        )
+
+        event_key = f"portal:{event_type}:{aggregate_type}:{aggregate_id}"
+        event = await self.session.scalar(
+            select(ApplicationEvent).where(
+                ApplicationEvent.tenant_id == tenant_id,
+                ApplicationEvent.deduplication_key == event_key,
+            )
+        )
+        if event is None:
+            event = ApplicationEvent(
+                tenant_id=tenant_id,
+                event_type=event_type,
+                aggregate_type=aggregate_type,
+                aggregate_id=aggregate_id,
+                deduplication_key=event_key,
+                event_metadata={},
+                status=EventStatus.PROCESSED.value,
+                processed_at=utc_now(),
+                attempts=1,
+            )
+            self.session.add(event)
+            await self.session.flush()
+
+        members = await self.session.execute(
+            select(PharmacyMembership.portal_user_id)
+            .join(PortalUser, PortalUser.id == PharmacyMembership.portal_user_id)
+            .where(
+                PharmacyMembership.tenant_id == tenant_id,
+                PharmacyMembership.pharmacy_id == pharmacy_id,
+                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+                PortalUser.status == PortalUserStatus.ACTIVE.value,
+            )
+        )
+        for (portal_user_id,) in members.all():
+            notification_key = f"{event_key}:{portal_user_id}"
+            exists = await self.session.scalar(
+                select(Notification.id).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.deduplication_key == notification_key,
+                )
+            )
+            if exists is not None:
+                continue
+            self.session.add(
+                Notification(
+                    tenant_id=tenant_id,
+                    notification_type=notification_type,
+                    title=title,
+                    message=message,
+                    severity=severity.value,
+                    audience=NotificationAudience.PORTAL.value,
+                    required_permission="notification.read",
+                    portal_user_id=portal_user_id,
+                    pharmacy_id=pharmacy_id,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                    deduplication_key=notification_key,
+                )
+            )
+        await self.session.flush()
+        return event
+
     async def list_notifications(
         self,
         tenant_id: UUID,
