@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { usePortalAuth } from "../../auth/PortalAuthContext";
 import { useProfessionalAuth } from "../../auth/ProfessionalAuthContext";
+import { useInstitutionalAuth } from "../../auth/InstitutionalAuthContext";
 import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
@@ -13,6 +14,8 @@ import { PharmacyExpiryPage, PharmacyInventoryPage, PharmacyManagementHomePage, 
 import { ProfessionalAccountPage, ProfessionalActivationPage, ProfessionalDashboardPage, ProfessionalEquipmentPage, ProfessionalLoginPage, ProfessionalMedicinesPage, ProfessionalPatientPage, ProfessionalPatientsPage, ProfessionalSelectWorkspacePage, ProfessionalSupportPage } from "../../features/professional/ProfessionalPages";
 import { ProfessionalLayout } from "../../features/professional/ProfessionalLayout";
 import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
+import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
+import { InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalPatientsPage, InstitutionalProcurementPage } from "../../features/institutional/InstitutionalPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -96,6 +99,9 @@ function ProfessionalPublicRoute() {
   return <ProfessionalLoginPage />;
 }
 
+function InstitutionalProtectedRoute() { const { status, error, refresh } = useInstitutionalAuth(); if (status === "loading") return <PageLoader />; if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The institutional workspace could not be loaded."} onRetry={() => void refresh()} /></main>; if (status === "unauthenticated") return <Navigate to="/institution/login" replace />; return <InstitutionalLayout />; }
+function InstitutionalPublicRoute() { const { status } = useInstitutionalAuth(); if (status === "loading") return <PageLoader />; if (status === "authenticated") return <Navigate to="/institution/dashboard" replace />; return <InstitutionalLoginPage />; }
+
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
   return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Suspense fallback={<PageLoader />}><Routes>
     <Route path="/login" element={<PublicRoute />} />
@@ -103,6 +109,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
     <Route path="/portal/activate" element={<PortalActivationPage />} />
     <Route path="/portal/reset-password" element={<PortalResetPasswordPage />} />
     <Route path="/professional/login" element={<ProfessionalPublicRoute />} />
+    <Route path="/institution/login" element={<InstitutionalPublicRoute />} />
     <Route path="/professional/activate" element={<ProfessionalActivationPage />} />
     <Route path="/professional/select-workspace" element={<ProfessionalProtectedRoute />}>
       <Route index element={<ProfessionalSelectWorkspacePage />} />
@@ -138,6 +145,14 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="equipment" element={<ProfessionalEquipmentPage />} />
       <Route path="support" element={<ProfessionalSupportPage />} />
       <Route path="account" element={<ProfessionalAccountPage />} />
+    </Route>
+    <Route path="/institution" element={<InstitutionalProtectedRoute />}>
+      <Route index element={<Navigate to="dashboard" replace />} />
+      <Route path="dashboard" element={<InstitutionalDashboardPage />} />
+      <Route path="departments" element={<InstitutionalDepartmentsPage />} />
+      <Route path="patients" element={<InstitutionalPatientsPage />} />
+      <Route path="inventory" element={<InstitutionalInventoryPage />} />
+      <Route path="procurement" element={<InstitutionalProcurementPage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />

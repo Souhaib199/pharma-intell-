@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import (
     CheckConstraint,
     Date,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -236,6 +237,16 @@ class EquipmentAsset(IDMixin, TimestampMixin, Base):
             ondelete="RESTRICT",
         ),
         Index("ix_equipment_assets_workspace_status", "tenant_id", "workspace_id", "status"),
+        ForeignKeyConstraint(
+            ["tenant_id", "workspace_id", "department_id"],
+            [
+                "institution_departments.tenant_id",
+                "institution_departments.workspace_id",
+                "institution_departments.id",
+            ],
+            name="fk_equipment_assets_department",
+            ondelete="RESTRICT",
+        ),
     )
 
     tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
@@ -248,6 +259,15 @@ class EquipmentAsset(IDMixin, TimestampMixin, Base):
     warranty_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="installed", server_default="installed"
+    )
+    department_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    location_label: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    maintenance_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="current", server_default="current"
+    )
+    next_maintenance_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_maintenance_completed: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 

@@ -56,6 +56,15 @@ PHARMACY_FEATURE_CODES = (
     "pharmacy.reorder",
 )
 
+INSTITUTION_FEATURE_CODES = (
+    "institution.clinical",
+    "institution.departments",
+    "institution.inventory",
+    "institution.procurement",
+    "institution.assets",
+    "institution.referrals",
+)
+
 
 class CustomerWorkspace(IDMixin, TimestampMixin, Base):
     __tablename__ = "customer_workspaces"

@@ -16,6 +16,8 @@ from app.domains.catalog.service import CatalogService
 from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.equipment.service import EquipmentService
 from app.domains.fulfillment.service import FulfillmentService
+from app.domains.institutional.authorization import InstitutionalContext
+from app.domains.institutional.service import InstitutionalAuthService, InstitutionalService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
 from app.domains.logistics.service import LogisticsService
@@ -264,6 +266,53 @@ def get_professional_auth_service(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProfessionalAuthService:
     return ProfessionalAuthService(session, settings)
+
+
+def get_institutional_auth_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> InstitutionalAuthService:
+    return InstitutionalAuthService(session, settings)
+
+
+async def get_current_institutional_context(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[InstitutionalAuthService, Depends(get_institutional_auth_service)],
+    institution_workspace_header: Annotated[
+        str | None, Header(alias="X-Institution-Workspace-ID")
+    ] = None,
+    workspace_header: Annotated[str | None, Header(alias="X-Professional-Workspace-ID")] = None,
+) -> InstitutionalContext:
+    workspace_id = None
+    workspace_header = institution_workspace_header or workspace_header
+    if workspace_header:
+        from uuid import UUID
+
+        try:
+            workspace_id = UUID(workspace_header)
+        except ValueError as exc:
+            raise ApplicationError(
+                code="not_found", message="Resource not found", status_code=404
+            ) from exc
+    context = await service.resolve(
+        request.cookies.get(settings.portal_session_cookie_name), workspace_id
+    )
+    if context is None:
+        raise ApplicationError(
+            code="unauthenticated", message="Authentication required", status_code=401
+        )
+    request.state.institutional_user_id = context.user_id
+    request.state.institutional_tenant_id = context.tenant_id
+    request.state.institutional_workspace_id = context.workspace.id
+    return context
+
+
+def get_institutional_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+) -> InstitutionalService:
+    return InstitutionalService(session, context)
 
 
 async def get_current_professional_context(
