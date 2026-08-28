@@ -2,9 +2,12 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthContext";
+import { usePortalAuth } from "../../auth/PortalAuthContext";
 import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
+import { PortalCartProvider, PortalLayout } from "../../features/portal/PortalLayout";
+import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalHomePage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderDetailPage, PortalOrdersPage } from "../../features/portal/PortalPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -58,9 +61,37 @@ function PublicRoute() {
   return <LoginPage />;
 }
 
+function PortalProtectedRoute() {
+  const { status, error, refresh } = usePortalAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The portal session could not be restored."} onRetry={() => void refresh()} /></main>;
+  if (status === "unauthenticated") return <Navigate to="/portal/login" replace />;
+  return <PortalCartProvider><PortalLayout /></PortalCartProvider>;
+}
+
+function PortalPublicRoute() {
+  const { status } = usePortalAuth();
+  if (status === "loading") return <PageLoader />;
+  if (status === "authenticated") return <Navigate to="/portal" replace />;
+  return <PortalLoginPage />;
+}
+
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
   return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Suspense fallback={<PageLoader />}><Routes>
     <Route path="/login" element={<PublicRoute />} />
+    <Route path="/portal/login" element={<PortalPublicRoute />} />
+    <Route path="/portal/activate" element={<PortalActivationPage />} />
+    <Route path="/portal" element={<PortalProtectedRoute />}>
+      <Route index element={<PortalHomePage />} />
+      <Route path="catalog" element={<PortalCatalogPage />} />
+      <Route path="cart" element={<PortalCartPage />} />
+      <Route path="orders" element={<PortalOrdersPage />} />
+      <Route path="orders/:orderId" element={<PortalOrderDetailPage />} />
+      <Route path="deliveries" element={<PortalDeliveriesPage />} />
+      <Route path="invoices" element={<PortalInvoicesPage />} />
+      <Route path="notifications" element={<PortalNotificationsPage />} />
+      <Route path="account" element={<PortalAccountPage />} />
+    </Route>
     <Route path="/app" element={<ProtectedRoute />}>
       <Route index element={<Navigate to="admin" replace />} />
       <Route path="admin" element={<IntelligencePage />} />

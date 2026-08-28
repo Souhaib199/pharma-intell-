@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from app.domains.notifications.models import NotificationSeverity
+from app.domains.notifications.models import NotificationAudience, NotificationSeverity
 
 
 class NotificationRead(BaseModel):
@@ -14,6 +14,7 @@ class NotificationRead(BaseModel):
     title: str
     message: str
     severity: NotificationSeverity
+    audience: NotificationAudience
     entity_type: str | None
     entity_id: UUID | None
     read_at: datetime | None

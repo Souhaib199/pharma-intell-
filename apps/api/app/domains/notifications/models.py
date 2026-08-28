@@ -33,6 +33,11 @@ class NotificationSeverity(StrEnum):
     CRITICAL = "critical"
 
 
+class NotificationAudience(StrEnum):
+    INTERNAL = "internal"
+    PORTAL = "portal"
+
+
 class ApplicationEvent(IDMixin, CreatedAtMixin, Base):
     __tablename__ = "application_events"
     __table_args__ = (
@@ -86,14 +91,39 @@ class Notification(IDMixin, TimestampMixin, Base):
             "severity in ('info', 'success', 'warning', 'critical')",
             name="ck_notifications_severity",
         ),
+        CheckConstraint("audience in ('internal', 'portal')", name="ck_notifications_audience"),
+        CheckConstraint(
+            "audience = 'internal' or (audience = 'portal' and "
+            "portal_user_id is not null and pharmacy_id is not null)",
+            name="ck_notifications_audience_scope",
+        ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["tenant_id", "user_id"], ["users.tenant_id", "users.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "portal_user_id"],
+            ["portal_users.tenant_id", "portal_users.id"],
+            name="fk_notifications_tenant_portal_user",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id"],
+            ["pharmacies.tenant_id", "pharmacies.id"],
+            name="fk_notifications_tenant_pharmacy",
+            ondelete="RESTRICT",
         ),
         UniqueConstraint("tenant_id", "deduplication_key", name="uq_notifications_tenant_dedup"),
         Index("ix_notifications_tenant_created", "tenant_id", "created_at"),
         Index("ix_notifications_tenant_read", "tenant_id", "read_at"),
         Index("ix_notifications_tenant_user_created", "tenant_id", "user_id", "created_at"),
+        Index(
+            "ix_notifications_portal_scope",
+            "tenant_id",
+            "pharmacy_id",
+            "portal_user_id",
+            "created_at",
+        ),
     )
 
     tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
@@ -107,7 +137,15 @@ class Notification(IDMixin, TimestampMixin, Base):
         default=NotificationSeverity.INFO.value,
         server_default=NotificationSeverity.INFO.value,
     )
+    audience: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default=NotificationAudience.INTERNAL.value,
+        server_default="internal",
+    )
     required_permission: Mapped[str] = mapped_column(String(120), nullable=False)
+    portal_user_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     entity_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     entity_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     deduplication_key: Mapped[str] = mapped_column(String(180), nullable=False)

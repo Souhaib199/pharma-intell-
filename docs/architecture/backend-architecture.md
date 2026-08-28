@@ -217,6 +217,16 @@ The backend currently contains application startup, health routing, configuratio
 
 The first protected tenant administration APIs expose tenant settings, tenant-scoped users, roles, the registered permission catalog, role assignments, and read-only security audit events. The pharmaceutical workflow surface includes the tenant-scoped pharmacy/customer network, product catalog, warehouse inventory, supplier purchasing, inbound receiving, quality review and lot release, ordering, physical fulfillment, delivery planning, vehicle availability, and finance workflows. GPS, route optimization, proof of delivery files, and AI workflows remain future scope.
 
+## Pharmacy Customer Portal
+
+- The customer portal is a separate application surface under `/portal/*` and `/api/v1/portal/*`; it is not an alternate view of `/app/*`.
+- Portal users and sessions are separate from internal staff users and sessions. Portal authorization derives from a server-resolved `PortalContext` containing tenant, pharmacy membership, and a small role-to-capability map.
+- Portal routes never trust tenant, pharmacy, or customer identifiers supplied by the browser. Services scope every read and write from the authenticated membership and return customer-safe DTOs.
+- Portal invitations store only a hash of a one-time expiring token. Portal cookies and CSRF tokens are distinct from internal cookies, and portal mutations require the portal CSRF boundary.
+- Portal catalog availability is released, active, non-expired, reservation-adjusted stock only. Server-side pricing and order validation remain authoritative; client cart totals are previews.
+- Internal notifications and portal notifications have explicit audiences and relational ownership. Internal queries exclude portal notifications, and portal queries require the exact authenticated user and pharmacy scope.
+- Active pharmacies may authenticate and order. Suspended pharmacies retain permitted history access but cannot place new orders. Inactive pharmacies cannot establish portal sessions; historical records remain retained.
+
 ## Management Intelligence and Notifications
 
 - `domains/intelligence/` contains read-only query services over operational tables. It does not duplicate order, stock, quality, finance, or logistics state into unsafe denormalized writes.

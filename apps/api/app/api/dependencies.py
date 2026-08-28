@@ -20,6 +20,7 @@ from app.domains.logistics.service import LogisticsService
 from app.domains.notifications.service import NotificationService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
+from app.domains.portal.service import PortalAuthService, PortalContext, PortalService
 from app.domains.purchasing.service import PurchasingService
 from app.domains.quality.service import QualityService
 from app.domains.rbac.schemas import validate_permission_code
@@ -234,6 +235,56 @@ def get_notification_service(
     return NotificationService(session, actor.user_id)
 
 
+def get_portal_auth_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PortalAuthService:
+    return PortalAuthService(session, settings)
+
+
+def get_portal_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    request: Request,
+) -> PortalService:
+    return PortalService(session, settings, request.state.request_id)
+
+
+async def get_current_portal_context(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[PortalAuthService, Depends(get_portal_auth_service)],
+) -> PortalContext:
+    context = await service.resolve_session(
+        request.cookies.get(settings.portal_session_cookie_name)
+    )
+    if context is None:
+        raise ApplicationError(
+            code="unauthenticated",
+            message="Authentication required",
+            status_code=HTTPStatus.UNAUTHORIZED,
+        )
+    request.state.portal_user_id = context.user.id
+    request.state.portal_tenant_id = context.membership.tenant_id
+    request.state.portal_pharmacy_id = context.membership.pharmacy_id
+    return context
+
+
+def require_portal_capability(capability: str) -> Callable[..., Awaitable[PortalContext]]:
+    async def capability_dependency(
+        context: Annotated[PortalContext, Depends(get_current_portal_context)],
+    ) -> PortalContext:
+        if capability not in context.capabilities:
+            raise ApplicationError(
+                code="forbidden",
+                message="Access denied",
+                status_code=HTTPStatus.FORBIDDEN,
+            )
+        return context
+
+    return capability_dependency
+
+
 def require_csrf_token(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
@@ -244,6 +295,22 @@ def require_csrf_token(
         return
 
     cookie_token = request.cookies.get(settings.csrf_cookie_name)
+    header_token = request.headers.get(settings.csrf_header_name)
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        raise ApplicationError(
+            code="csrf_failed",
+            message="CSRF validation failed",
+            status_code=HTTPStatus.FORBIDDEN,
+        )
+
+
+async def require_portal_csrf_token(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    if request.cookies.get(settings.portal_session_cookie_name) is None:
+        return
+    cookie_token = request.cookies.get(settings.portal_csrf_cookie_name)
     header_token = request.headers.get(settings.csrf_header_name)
     if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
         raise ApplicationError(

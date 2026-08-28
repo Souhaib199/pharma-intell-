@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     session_cookie_name: str = "pharma_session"
     session_cookie_secure: bool = False
     session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    portal_session_ttl_seconds: int = 28800
+    portal_session_cookie_name: str = "pharma_portal_session"
+    portal_csrf_cookie_name: str = "pharma_portal_csrf"
+    portal_invitation_ttl_seconds: int = 86400
+    frontend_public_base_url: str = "http://localhost:5174"
     csrf_cookie_name: str = "pharma_csrf"
     csrf_header_name: str = "X-CSRF-Token"
     password_hash_time_cost: int = 3

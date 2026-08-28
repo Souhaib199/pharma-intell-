@@ -1,0 +1,203 @@
+from datetime import date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domains.portal.models import PortalMembershipRole, PortalMembershipStatus
+
+
+class PortalLoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class PortalActivationRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=512)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class PortalMeRead(BaseModel):
+    portal_user_id: UUID
+    tenant_id: UUID
+    pharmacy_id: UUID
+    pharmacy_name: str
+    customer_code: str
+    pharmacy_status: str
+    email: str
+    role: PortalMembershipRole
+    capabilities: list[str]
+
+
+class PortalCatalogItem(BaseModel):
+    id: UUID
+    product_code: str
+    commercial_name: str
+    generic_name: str | None
+    category: str
+    strength: str | None
+    dosage_form: str | None
+    presentation: str | None
+    manufacturer_name: str | None
+    currency_code: str
+    unit_price: Decimal | None
+    availability: int
+
+
+class PortalCatalogPage(BaseModel):
+    items: list[PortalCatalogItem]
+    page: int
+    page_size: int
+    total: int
+
+
+class PortalOrderLineCreate(BaseModel):
+    product_id: UUID
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
+class PortalOrderCreate(BaseModel):
+    items: list[PortalOrderLineCreate] = Field(min_length=1, max_length=100)
+    customer_reference: str | None = Field(default=None, max_length=120)
+
+    @field_validator("customer_reference")
+    @classmethod
+    def clean_reference(cls, value: str | None) -> str | None:
+        return value.strip() if value and value.strip() else None
+
+
+class PortalOrderLineRead(BaseModel):
+    product_id: UUID
+    product_code: str
+    product_name: str
+    quantity: int
+    unit_price: Decimal
+    line_total: Decimal
+
+
+class PortalOrderRead(BaseModel):
+    id: UUID
+    order_number: str
+    status: str
+    currency_code: str
+    subtotal: Decimal
+    grand_total: Decimal
+    customer_reference: str | None
+    created_at: datetime
+    submitted_at: datetime | None
+    confirmed_at: datetime | None
+    cancelled_at: datetime | None
+    lines: list[PortalOrderLineRead]
+
+
+class PortalOrderPage(BaseModel):
+    items: list[PortalOrderRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class PortalDeliveryRead(BaseModel):
+    id: UUID
+    delivery_number: str
+    order_number: str
+    status: str
+    planned_date: date | None
+    dispatched_at: datetime | None
+    delivered_at: datetime | None
+
+
+class PortalDeliveryPage(BaseModel):
+    items: list[PortalDeliveryRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class PortalInvoiceLineRead(BaseModel):
+    product_code: str
+    product_name: str
+    quantity: int
+    unit_price: Decimal
+    line_total: Decimal
+
+
+class PortalPaymentRead(BaseModel):
+    payment_number: str
+    amount: Decimal
+    created_at: datetime
+
+
+class PortalInvoiceRead(BaseModel):
+    id: UUID
+    invoice_number: str
+    order_number: str
+    status: str
+    currency_code: str
+    grand_total: Decimal
+    amount_paid: Decimal
+    outstanding: Decimal
+    issue_date: date | None
+    due_date: date
+    lines: list[PortalInvoiceLineRead]
+    payments: list[PortalPaymentRead]
+
+
+class PortalInvoicePage(BaseModel):
+    items: list[PortalInvoiceRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class PortalNotificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    notification_type: str
+    title: str
+    message: str
+    severity: str
+    entity_type: str | None
+    entity_id: UUID | None
+    read_at: datetime | None
+    created_at: datetime
+
+
+class PortalNotificationPage(BaseModel):
+    items: list[PortalNotificationRead]
+    page: int
+    page_size: int
+    total: int
+    unread_count: int
+
+
+class PortalInvitationCreate(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    role: PortalMembershipRole = PortalMembershipRole.BUYER
+
+
+class PortalInvitationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    email: str
+    role: PortalMembershipRole
+    expires_at: datetime
+    accepted_at: datetime | None
+    revoked_at: datetime | None
+    created_at: datetime
+    invitation_url: str | None = None
+
+
+class PortalMembershipRead(BaseModel):
+    portal_user_id: UUID
+    email: str
+    role: PortalMembershipRole
+    status: PortalMembershipStatus
+    activated_at: datetime | None
+    disabled_at: datetime | None
+
+
+class PortalAccessRead(BaseModel):
+    invitations: list[PortalInvitationRead]
+    members: list[PortalMembershipRead]

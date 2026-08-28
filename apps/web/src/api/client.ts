@@ -1,6 +1,7 @@
 const DEFAULT_API_BASE_URL = "";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CSRF_COOKIE_NAME = "pharma_csrf";
+const PORTAL_CSRF_COOKIE_NAME = "pharma_portal_csrf";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 type ErrorPayload = { error?: { code?: string; message?: string } };
@@ -36,10 +37,11 @@ export function getApiBaseUrl(): string {
   return (import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, "");
 }
 
-export function getCsrfToken(): string | null {
+export function getCsrfToken(path = ""): string | null {
   if (typeof document === "undefined") return null;
-  const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${CSRF_COOKIE_NAME}=`));
-  return cookie ? decodeURIComponent(cookie.slice(CSRF_COOKIE_NAME.length + 1)) : null;
+  const cookieName = path.startsWith("/api/v1/portal") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
+  const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`));
+  return cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : null;
 }
 
 function publicErrorMessage(code: string | undefined, status: number): string {
@@ -54,7 +56,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (MUTATING_METHODS.has(method)) {
-    const csrf = getCsrfToken();
+    const csrf = getCsrfToken(path);
     if (csrf) headers.set("X-CSRF-Token", csrf);
   }
   let response: Response;
@@ -68,7 +70,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     try { payload = (await response.json()) as ErrorPayload; } catch { /* Use the safe fallback. */ }
     const code = payload.error?.code;
     if (response.status === 401 && typeof window !== "undefined") {
-      window.dispatchEvent(new Event("pharma:unauthorized"));
+      window.dispatchEvent(new Event(path.startsWith("/api/v1/portal") ? "pharma:portal-unauthorized" : "pharma:unauthorized"));
     }
     throw new ApiClientError(publicErrorMessage(code, response.status), response.status, code);
   }

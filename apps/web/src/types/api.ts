@@ -5,6 +5,41 @@ export type ApiPage<T> = {
   total: number;
 };
 
+export type PortalRole = "pharmacy_admin" | "buyer" | "viewer";
+export type PortalMe = {
+  portal_user_id: string;
+  tenant_id: string;
+  pharmacy_id: string;
+  pharmacy_name: string;
+  customer_code: string;
+  pharmacy_status: "active" | "inactive" | "suspended";
+  email: string;
+  role: PortalRole;
+  capabilities: string[];
+};
+export type PortalCatalogItem = {
+  id: string;
+  product_code: string;
+  commercial_name: string;
+  generic_name: string | null;
+  category: string;
+  strength: string | null;
+  dosage_form: string | null;
+  presentation: string | null;
+  manufacturer_name: string | null;
+  currency_code: string;
+  unit_price: string | number | null;
+  availability: number;
+};
+export type PortalCatalogPage = ApiPage<PortalCatalogItem>;
+export type PortalOrderLine = { product_id: string; product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number };
+export type PortalOrder = { id: string; order_number: string; status: string; currency_code: string; subtotal: string | number; grand_total: string | number; customer_reference: string | null; created_at: string; submitted_at: string | null; confirmed_at: string | null; cancelled_at: string | null; lines: PortalOrderLine[] };
+export type PortalOrderPage = ApiPage<PortalOrder>;
+export type PortalDelivery = { id: string; delivery_number: string; order_number: string; status: string; planned_date: string | null; dispatched_at: string | null; delivered_at: string | null };
+export type PortalInvoice = { id: string; invoice_number: string; order_number: string; status: string; currency_code: string; grand_total: string | number; amount_paid: string | number; outstanding: string | number; issue_date: string | null; due_date: string; lines: { product_code: string; product_name: string; quantity: number; unit_price: string | number; line_total: string | number }[]; payments: { payment_number: string; amount: string | number; created_at: string }[] };
+export type PortalNotification = { id: string; notification_type: string; title: string; message: string; severity: string; entity_type: string | null; entity_id: string | null; read_at: string | null; created_at: string };
+export type PortalNotificationPage = ApiPage<PortalNotification> & { unread_count: number };
+
 export type SessionUser = {
   id: string;
   tenant_id: string;

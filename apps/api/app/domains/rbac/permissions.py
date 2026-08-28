@@ -52,6 +52,7 @@ class PermissionCode(StrEnum):
     INTELLIGENCE_READ = "intelligence.read"
     NOTIFICATIONS_READ = "notifications.read"
     NOTIFICATIONS_MANAGE = "notifications.manage"
+    PORTAL_ACCESS_MANAGE = "portal.access.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -129,6 +130,7 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.INTELLIGENCE_READ.value: "Read tenant-scoped management intelligence.",
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",
+    PermissionCode.PORTAL_ACCESS_MANAGE.value: "Manage pharmacy customer portal access.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

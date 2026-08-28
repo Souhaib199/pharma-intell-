@@ -1,0 +1,949 @@
+"""Secure pharmacy portal authentication, access, and customer-safe reads."""
+
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID
+
+from sqlalchemy import and_, case, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.mixins import utc_now
+from app.domains.audit.actions import AuditActionCode
+from app.domains.catalog.models import Manufacturer, Product, ProductStatus
+from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance, StockLocation
+from app.domains.logistics.models import Delivery
+from app.domains.notifications.models import (
+    ApplicationEvent,
+    EventStatus,
+    Notification,
+    NotificationAudience,
+    NotificationSeverity,
+)
+from app.domains.orders.models import (
+    InventoryReservation,
+    ProductPrice,
+    ReservationStatus,
+    SalesOrder,
+)
+from app.domains.orders.schemas import OrderCreate, OrderLineCreate
+from app.domains.orders.service import OrderService
+from app.domains.pharmacies.models import Pharmacy, PharmacyStatus
+from app.domains.portal.models import (
+    PharmacyMembership,
+    PortalInvitation,
+    PortalMembershipRole,
+    PortalMembershipStatus,
+    PortalOrderIdempotency,
+    PortalSession,
+    PortalUser,
+    PortalUserStatus,
+)
+from app.domains.portal.schemas import (
+    PortalAccessRead,
+    PortalCatalogPage,
+    PortalDeliveryPage,
+    PortalInvitationCreate,
+    PortalInvitationRead,
+    PortalInvoicePage,
+    PortalMembershipRead,
+    PortalNotificationPage,
+    PortalOrderCreate,
+    PortalOrderPage,
+)
+from app.domains.receivables.models import Invoice, InvoiceStatus
+from app.domains.receivables.service import ReceivablesService
+from app.domains.users.schemas import normalize_email
+from app.services.audit import AuditService
+from app.services.authentication import hash_session_token
+from app.services.password_policy import validate_new_password
+from app.services.passwords import PasswordHasherService
+
+PORTAL_CAPABILITIES = {
+    PortalMembershipRole.PHARMACY_ADMIN.value: frozenset(
+        {
+            "catalog.read",
+            "order.create",
+            "order.read",
+            "invoice.read",
+            "delivery.read",
+            "notification.read",
+            "account.read",
+        }
+    ),
+    PortalMembershipRole.BUYER.value: frozenset(
+        {
+            "catalog.read",
+            "order.create",
+            "order.read",
+            "invoice.read",
+            "delivery.read",
+            "notification.read",
+            "account.read",
+        }
+    ),
+    PortalMembershipRole.VIEWER.value: frozenset(
+        {
+            "catalog.read",
+            "order.read",
+            "invoice.read",
+            "delivery.read",
+            "notification.read",
+            "account.read",
+        }
+    ),
+}
+
+
+class PortalNotFound(Exception):
+    """A portal resource is absent or outside the authenticated pharmacy."""
+
+
+class PortalConflict(Exception):
+    """A portal action conflicts with current business or access state."""
+
+
+class PortalValidation(Exception):
+    """A portal input is outside the supported contract."""
+
+
+@dataclass(frozen=True, slots=True)
+class PortalContext:
+    user: PortalUser
+    membership: PharmacyMembership
+    pharmacy: Pharmacy
+    session: PortalSession
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return PORTAL_CAPABILITIES.get(self.membership.role, frozenset())
+
+
+class PortalAuthService:
+    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+        self.session = session
+        self.settings = settings
+        self.passwords = PasswordHasherService(
+            time_cost=settings.password_hash_time_cost,
+            memory_cost=settings.password_hash_memory_cost,
+            parallelism=settings.password_hash_parallelism,
+            hash_len=settings.password_hash_hash_len,
+            salt_len=settings.password_hash_salt_len,
+        )
+
+    async def authenticate(self, email: str, password: str) -> tuple[PortalContext, str] | None:
+        result = await self.session.execute(
+            select(PortalUser, PharmacyMembership, Pharmacy)
+            .join(
+                PharmacyMembership,
+                and_(
+                    PharmacyMembership.portal_user_id == PortalUser.id,
+                    PharmacyMembership.tenant_id == PortalUser.tenant_id,
+                ),
+            )
+            .join(
+                Pharmacy,
+                and_(
+                    Pharmacy.tenant_id == PharmacyMembership.tenant_id,
+                    Pharmacy.id == PharmacyMembership.pharmacy_id,
+                ),
+            )
+            .where(
+                PortalUser.normalized_email == normalize_email(email),
+                PortalUser.status == PortalUserStatus.ACTIVE.value,
+                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+                Pharmacy.status.in_((PharmacyStatus.ACTIVE.value, PharmacyStatus.SUSPENDED.value)),
+            )
+        )
+        row = result.first()
+        if row is None or not self.passwords.verify_password(password, row[0].password_hash):
+            return None
+        return await self._create_context(row[0], row[1], row[2])
+
+    async def accept_invitation(self, token: str, password: str) -> tuple[PortalContext, str]:
+        validate_new_password(password, self.settings)
+        invitation = await self.session.scalar(
+            select(PortalInvitation)
+            .where(PortalInvitation.token_hash == _hash(token))
+            .with_for_update()
+        )
+        now = utc_now()
+        if (
+            invitation is None
+            or invitation.accepted_at is not None
+            or invitation.revoked_at is not None
+            or invitation.expires_at <= now
+        ):
+            raise PortalNotFound
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == invitation.tenant_id, Pharmacy.id == invitation.pharmacy_id
+            )
+        )
+        if pharmacy is None or pharmacy.status != PharmacyStatus.ACTIVE.value:
+            raise PortalConflict("This pharmacy is not accepting portal access.")
+        portal_user = await self.session.scalar(
+            select(PortalUser)
+            .where(PortalUser.normalized_email == invitation.normalized_email)
+            .with_for_update()
+        )
+        if portal_user is not None:
+            existing = await self.session.scalar(
+                select(PharmacyMembership).where(
+                    PharmacyMembership.tenant_id == invitation.tenant_id,
+                    PharmacyMembership.portal_user_id == portal_user.id,
+                )
+            )
+            if existing is not None:
+                raise PortalConflict("This portal account has already been activated.")
+            if portal_user.tenant_id != invitation.tenant_id:
+                raise PortalConflict("This invitation cannot be activated.")
+            portal_user.password_hash = self.passwords.hash_password(password)
+            portal_user.status = PortalUserStatus.ACTIVE.value
+        else:
+            portal_user = PortalUser(
+                tenant_id=invitation.tenant_id,
+                email=invitation.email,
+                normalized_email=invitation.normalized_email,
+                password_hash=self.passwords.hash_password(password),
+            )
+            self.session.add(portal_user)
+            await self.session.flush()
+        membership = PharmacyMembership(
+            tenant_id=invitation.tenant_id,
+            pharmacy_id=invitation.pharmacy_id,
+            portal_user_id=portal_user.id,
+            role=invitation.role,
+            status=PortalMembershipStatus.ACTIVE.value,
+            activated_at=now,
+        )
+        self.session.add(membership)
+        invitation.accepted_at = now
+        await self.session.flush()
+        await AuditService(self.session).record_event(
+            tenant_id=invitation.tenant_id,
+            actor_user_id=portal_user.id,
+            action_code=AuditActionCode.PORTAL_USER_ACTIVATED,
+            target_type="portal_user",
+            target_id=portal_user.id,
+            request_id="portal-activation",
+        )
+        session, raw_token = await self.create_session(portal_user.id)
+        return PortalContext(portal_user, membership, pharmacy, session), raw_token
+
+    async def create_session(self, portal_user_id: UUID) -> tuple[PortalSession, str]:
+        portal_user = await self.session.get(PortalUser, portal_user_id)
+        if portal_user is None:
+            raise PortalNotFound
+        raw_token = secrets.token_urlsafe(32)
+        record = PortalSession(
+            tenant_id=portal_user.tenant_id,
+            portal_user_id=portal_user.id,
+            token_hash=hash_session_token(raw_token),
+            expires_at=utc_now() + timedelta(seconds=self.settings.portal_session_ttl_seconds),
+        )
+        self.session.add(record)
+        await self.session.flush()
+        return record, raw_token
+
+    async def resolve_session(self, raw_token: str | None) -> PortalContext | None:
+        if not raw_token or len(raw_token) > 512:
+            return None
+        result = await self.session.execute(
+            select(PortalSession, PortalUser, PharmacyMembership, Pharmacy)
+            .join(PortalUser, PortalUser.id == PortalSession.portal_user_id)
+            .join(
+                PharmacyMembership,
+                and_(
+                    PharmacyMembership.portal_user_id == PortalUser.id,
+                    PharmacyMembership.tenant_id == PortalUser.tenant_id,
+                ),
+            )
+            .join(
+                Pharmacy,
+                and_(
+                    Pharmacy.tenant_id == PharmacyMembership.tenant_id,
+                    Pharmacy.id == PharmacyMembership.pharmacy_id,
+                ),
+            )
+            .where(
+                PortalSession.token_hash == hash_session_token(raw_token),
+                PortalSession.revoked_at.is_(None),
+                PortalSession.expires_at > utc_now(),
+                PortalSession.tenant_id == PortalUser.tenant_id,
+                PortalUser.status == PortalUserStatus.ACTIVE.value,
+                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+                Pharmacy.status.in_((PharmacyStatus.ACTIVE.value, PharmacyStatus.SUSPENDED.value)),
+            )
+        )
+        row = result.first()
+        if row is None:
+            return None
+        return PortalContext(row[1], row[2], row[3], row[0])
+
+    async def revoke_session(self, raw_token: str | None) -> bool:
+        if not raw_token or len(raw_token) > 512:
+            return False
+        result = await self.session.execute(
+            update(PortalSession)
+            .where(
+                PortalSession.token_hash == hash_session_token(raw_token),
+                PortalSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=utc_now(), updated_at=utc_now())
+        )
+        return bool(result.rowcount)
+
+    async def revoke_all_for_user(self, portal_user_id: UUID) -> int:
+        result = await self.session.execute(
+            update(PortalSession)
+            .where(
+                PortalSession.portal_user_id == portal_user_id, PortalSession.revoked_at.is_(None)
+            )
+            .values(revoked_at=utc_now(), updated_at=utc_now())
+        )
+        return int(result.rowcount or 0)
+
+    async def _create_context(
+        self, user: PortalUser, membership: PharmacyMembership, pharmacy: Pharmacy
+    ) -> tuple[PortalContext, str]:
+        session, raw_token = await self.create_session(user.id)
+        return PortalContext(user, membership, pharmacy, session), raw_token
+
+
+class PortalService:
+    def __init__(
+        self, session: AsyncSession, settings: Settings, request_id: str = "portal"
+    ) -> None:
+        self.session = session
+        self.settings = settings
+        self.request_id = request_id
+
+    async def catalog(
+        self, context: PortalContext, *, page: int, page_size: int, search: str | None
+    ) -> PortalCatalogPage:
+        self._page(page, page_size)
+        from app.domains.tenants.models import Tenant
+
+        tenant = await self.session.get(Tenant, context.membership.tenant_id)
+        currency = getattr(tenant, "default_currency_code", "DZD")
+        today = utc_now().date()
+        stock = (
+            select(InventoryBalance.product_id, func.sum(InventoryBalance.quantity).label("units"))
+            .join(
+                Batch,
+                and_(
+                    Batch.tenant_id == InventoryBalance.tenant_id,
+                    Batch.id == InventoryBalance.batch_id,
+                    Batch.product_id == InventoryBalance.product_id,
+                ),
+            )
+            .join(
+                StockLocation,
+                and_(
+                    StockLocation.tenant_id == InventoryBalance.tenant_id,
+                    StockLocation.id == InventoryBalance.location_id,
+                ),
+            )
+            .where(
+                InventoryBalance.tenant_id == context.membership.tenant_id,
+                InventoryBalance.quantity > 0,
+                Batch.status == "active",
+                Batch.quality_status == BatchQualityStatus.RELEASED.value,
+                Batch.expiry_date >= today,
+                StockLocation.status == "active",
+            )
+            .group_by(InventoryBalance.product_id)
+            .subquery()
+        )
+        reserved = (
+            select(
+                InventoryReservation.product_id,
+                func.sum(InventoryReservation.quantity).label("units"),
+            )
+            .where(
+                InventoryReservation.tenant_id == context.membership.tenant_id,
+                InventoryReservation.status == ReservationStatus.ACTIVE.value,
+            )
+            .group_by(InventoryReservation.product_id)
+            .subquery()
+        )
+        price = (
+            select(ProductPrice.unit_price)
+            .where(
+                ProductPrice.tenant_id == context.membership.tenant_id,
+                ProductPrice.product_id == Product.id,
+                ProductPrice.currency_code == currency,
+                ProductPrice.active.is_(True),
+                ProductPrice.effective_from <= today,
+                or_(ProductPrice.effective_to.is_(None), ProductPrice.effective_to >= today),
+            )
+            .order_by(ProductPrice.effective_from.desc(), ProductPrice.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        available = case(
+            (
+                func.coalesce(stock.c.units, 0) - func.coalesce(reserved.c.units, 0) > 0,
+                func.coalesce(stock.c.units, 0) - func.coalesce(reserved.c.units, 0),
+            ),
+            else_=0,
+        )
+        statement = (
+            select(Product, Manufacturer.name, price, available)
+            .outerjoin(
+                Manufacturer,
+                and_(
+                    Manufacturer.tenant_id == Product.tenant_id,
+                    Manufacturer.id == Product.manufacturer_id,
+                ),
+            )
+            .outerjoin(stock, stock.c.product_id == Product.id)
+            .outerjoin(reserved, reserved.c.product_id == Product.id)
+            .where(
+                Product.tenant_id == context.membership.tenant_id,
+                Product.status == ProductStatus.ACTIVE.value,
+            )
+        )
+        if search and (term := search.strip()):
+            pattern = f"%{term}%"
+            statement = statement.where(
+                or_(
+                    Product.commercial_name.ilike(pattern),
+                    Product.generic_name.ilike(pattern),
+                    Product.product_code.ilike(pattern),
+                    Manufacturer.name.ilike(pattern),
+                    Product.category.ilike(pattern),
+                )
+            )
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        rows = await self.session.execute(
+            statement.order_by(Product.commercial_name, Product.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = [
+            {
+                "id": row[0].id,
+                "product_code": row[0].product_code,
+                "commercial_name": row[0].commercial_name,
+                "generic_name": row[0].generic_name,
+                "category": row[0].category,
+                "strength": row[0].strength,
+                "dosage_form": row[0].dosage_form,
+                "presentation": row[0].presentation,
+                "manufacturer_name": row[1],
+                "currency_code": currency,
+                "unit_price": row[2],
+                "availability": int(row[3] or 0),
+            }
+            for row in rows.all()
+        ]
+        return PortalCatalogPage(items=items, page=page, page_size=page_size, total=total)
+
+    async def create_order(
+        self, context: PortalContext, data: PortalOrderCreate, idempotency_key: str
+    ):
+        if "order.create" not in context.capabilities:
+            raise PortalConflict("This portal role cannot create orders.")
+        if len(idempotency_key) < 8 or len(idempotency_key) > 120:
+            raise PortalValidation("Idempotency-Key must be between 8 and 120 characters.")
+        existing = await self.session.scalar(
+            select(PortalOrderIdempotency).where(
+                PortalOrderIdempotency.tenant_id == context.membership.tenant_id,
+                PortalOrderIdempotency.pharmacy_id == context.membership.pharmacy_id,
+                PortalOrderIdempotency.portal_user_id == context.user.id,
+                PortalOrderIdempotency.idempotency_key == idempotency_key,
+                PortalOrderIdempotency.expires_at > utc_now(),
+            )
+        )
+        order_service = OrderService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        )
+        if existing is not None:
+            return await order_service.get_order(context.membership.tenant_id, existing.order_id)
+        if context.pharmacy.status != PharmacyStatus.ACTIVE.value:
+            raise PortalConflict("Suspended pharmacies cannot place new orders.")
+        for item in data.items:
+            available = await order_service.get_product_availability(
+                context.membership.tenant_id, item.product_id
+            )
+            if available.available < item.quantity:
+                raise PortalConflict(
+                    "Some quantities are no longer available. Review your cart and try again."
+                )
+        order = await order_service.create_order(
+            context.membership.tenant_id,
+            context.user.id,
+            OrderCreate(
+                pharmacy_id=context.membership.pharmacy_id,
+                lines=[
+                    OrderLineCreate(product_id=item.product_id, quantity=item.quantity)
+                    for item in data.items
+                ],
+                customer_reference=data.customer_reference,
+            ),
+        )
+        order = await order_service.submit_order(context.membership.tenant_id, order.order.id)
+        audit = AuditService(self.session)
+        for action_code in (
+            AuditActionCode.PORTAL_ORDER_CREATED,
+            AuditActionCode.PORTAL_ORDER_SUBMITTED,
+        ):
+            await audit.record_event(
+                tenant_id=context.membership.tenant_id,
+                actor_user_id=context.user.id,
+                action_code=action_code,
+                target_type="sales_order",
+                target_id=order.order.id,
+                request_id=self.request_id,
+            )
+        self.session.add(
+            PortalOrderIdempotency(
+                tenant_id=context.membership.tenant_id,
+                pharmacy_id=context.membership.pharmacy_id,
+                portal_user_id=context.user.id,
+                idempotency_key=idempotency_key,
+                order_id=order.order.id,
+                expires_at=utc_now() + timedelta(hours=24),
+            )
+        )
+        await self._portal_notification(
+            context,
+            "portal.order_submitted",
+            order.order.id,
+            "Order submitted",
+            "Your order was submitted for review.",
+            NotificationSeverity.INFO,
+        )
+        await self.session.flush()
+        return order
+
+    async def list_orders(
+        self, context: PortalContext, *, page: int, page_size: int
+    ) -> PortalOrderPage:
+        self._page(page, page_size)
+        statement = select(SalesOrder).where(
+            SalesOrder.tenant_id == context.membership.tenant_id,
+            SalesOrder.pharmacy_id == context.membership.pharmacy_id,
+        )
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        rows = await self.session.scalars(
+            statement.order_by(SalesOrder.created_at.desc(), SalesOrder.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = [await self._order_read(context, item.id) for item in rows.all()]
+        return PortalOrderPage(items=items, page=page, page_size=page_size, total=total)
+
+    async def get_order(self, context: PortalContext, order_id: UUID):
+        return await self._order_read(context, order_id)
+
+    async def deliveries(
+        self, context: PortalContext, *, page: int, page_size: int
+    ) -> PortalDeliveryPage:
+        self._page(page, page_size)
+        statement = (
+            select(Delivery, SalesOrder.order_number)
+            .join(
+                SalesOrder,
+                and_(
+                    SalesOrder.tenant_id == Delivery.tenant_id, SalesOrder.id == Delivery.order_id
+                ),
+            )
+            .where(
+                Delivery.tenant_id == context.membership.tenant_id,
+                Delivery.pharmacy_id == context.membership.pharmacy_id,
+            )
+        )
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        rows = await self.session.execute(
+            statement.order_by(Delivery.created_at.desc(), Delivery.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = [
+            {
+                "id": row[0].id,
+                "delivery_number": row[0].delivery_number,
+                "order_number": row[1],
+                "status": row[0].status,
+                "planned_date": row[0].planned_date,
+                "dispatched_at": row[0].dispatched_at,
+                "delivered_at": row[0].delivered_at,
+            }
+            for row in rows.all()
+        ]
+        return PortalDeliveryPage(items=items, page=page, page_size=page_size, total=total)
+
+    async def invoices(
+        self, context: PortalContext, *, page: int, page_size: int
+    ) -> PortalInvoicePage:
+        self._page(page, page_size)
+        statement = select(Invoice).where(
+            Invoice.tenant_id == context.membership.tenant_id,
+            Invoice.pharmacy_id == context.membership.pharmacy_id,
+            Invoice.status != InvoiceStatus.DRAFT.value,
+        )
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        rows = await self.session.scalars(
+            statement.order_by(Invoice.created_at.desc(), Invoice.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        records = []
+        receivables = ReceivablesService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        )
+        for invoice in rows.all():
+            record = await receivables.get_invoice(context.membership.tenant_id, invoice.id)
+            records.append(self._invoice_read(record))
+        return PortalInvoicePage(items=records, page=page, page_size=page_size, total=total)
+
+    async def notifications(
+        self, context: PortalContext, *, page: int, page_size: int, unread_only: bool = False
+    ) -> PortalNotificationPage:
+        self._page(page, page_size)
+        statement = select(Notification).where(
+            Notification.tenant_id == context.membership.tenant_id,
+            Notification.audience == NotificationAudience.PORTAL.value,
+            Notification.pharmacy_id == context.membership.pharmacy_id,
+            Notification.portal_user_id == context.user.id,
+        )
+        if unread_only:
+            statement = statement.where(Notification.read_at.is_(None))
+        total = int(
+            await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        unread = int(
+            await self.session.scalar(
+                select(func.count(Notification.id)).where(
+                    Notification.tenant_id == context.membership.tenant_id,
+                    Notification.audience == NotificationAudience.PORTAL.value,
+                    Notification.pharmacy_id == context.membership.pharmacy_id,
+                    Notification.portal_user_id == context.user.id,
+                    Notification.read_at.is_(None),
+                )
+            )
+            or 0
+        )
+        result = await self.session.scalars(
+            statement.order_by(Notification.created_at.desc(), Notification.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return PortalNotificationPage(
+            items=list(result.all()),
+            page=page,
+            page_size=page_size,
+            total=total,
+            unread_count=unread,
+        )
+
+    async def mark_notification_read(self, context: PortalContext, notification_id: UUID) -> int:
+        result = await self.session.execute(
+            update(Notification)
+            .where(
+                Notification.id == notification_id,
+                Notification.tenant_id == context.membership.tenant_id,
+                Notification.audience == NotificationAudience.PORTAL.value,
+                Notification.pharmacy_id == context.membership.pharmacy_id,
+                Notification.portal_user_id == context.user.id,
+                Notification.read_at.is_(None),
+            )
+            .values(read_at=utc_now(), updated_at=utc_now())
+        )
+        return int(result.rowcount or 0)
+
+    async def access(self, tenant_id: UUID, pharmacy_id: UUID) -> PortalAccessRead:
+        invitations = await self.session.scalars(
+            select(PortalInvitation)
+            .where(
+                PortalInvitation.tenant_id == tenant_id, PortalInvitation.pharmacy_id == pharmacy_id
+            )
+            .order_by(PortalInvitation.created_at.desc())
+            .limit(100)
+        )
+        members = await self.session.execute(
+            select(PharmacyMembership, PortalUser)
+            .join(PortalUser, PortalUser.id == PharmacyMembership.portal_user_id)
+            .where(
+                PharmacyMembership.tenant_id == tenant_id,
+                PharmacyMembership.pharmacy_id == pharmacy_id,
+            )
+            .order_by(PharmacyMembership.created_at.desc())
+            .limit(100)
+        )
+        return PortalAccessRead(
+            invitations=[PortalInvitationRead.model_validate(item) for item in invitations.all()],
+            members=[
+                PortalMembershipRead(
+                    portal_user_id=row[1].id,
+                    email=row[1].email,
+                    role=row[0].role,
+                    status=row[0].status,
+                    activated_at=row[0].activated_at,
+                    disabled_at=row[0].disabled_at,
+                )
+                for row in members.all()
+            ],
+        )
+
+    async def create_invitation(
+        self, tenant_id: UUID, pharmacy_id: UUID, actor_user_id: UUID, data: PortalInvitationCreate
+    ) -> tuple[PortalInvitation, str]:
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(Pharmacy.tenant_id == tenant_id, Pharmacy.id == pharmacy_id)
+        )
+        if pharmacy is None:
+            raise PortalNotFound
+        if pharmacy.status != PharmacyStatus.ACTIVE.value:
+            raise PortalConflict("Portal access can only be invited for an active pharmacy.")
+        normalized = normalize_email(data.email)
+        if (
+            await self.session.scalar(
+                select(PortalUser).where(PortalUser.normalized_email == normalized)
+            )
+            is not None
+        ):
+            raise PortalConflict("A portal account already exists for this email.")
+        now = utc_now()
+        await self.session.execute(
+            update(PortalInvitation)
+            .where(
+                PortalInvitation.tenant_id == tenant_id,
+                PortalInvitation.pharmacy_id == pharmacy_id,
+                PortalInvitation.normalized_email == normalized,
+                PortalInvitation.accepted_at.is_(None),
+                PortalInvitation.revoked_at.is_(None),
+            )
+            .values(revoked_at=now, updated_at=now)
+        )
+        raw_token = secrets.token_urlsafe(32)
+        invitation = PortalInvitation(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            email=data.email.strip(),
+            normalized_email=normalized,
+            role=data.role.value,
+            token_hash=_hash(raw_token),
+            created_by=actor_user_id,
+            expires_at=now + timedelta(seconds=self.settings.portal_invitation_ttl_seconds),
+        )
+        self.session.add(invitation)
+        await self.session.flush()
+        await AuditService(self.session).record_event(
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action_code=AuditActionCode.PORTAL_INVITATION_CREATED,
+            target_type="portal_invitation",
+            target_id=invitation.id,
+            request_id=self.request_id,
+        )
+        return (
+            invitation,
+            f"{self.settings.frontend_public_base_url.rstrip('/')}/portal/activate?token={raw_token}",
+        )
+
+    async def revoke_invitation(
+        self, tenant_id: UUID, pharmacy_id: UUID, invitation_id: UUID, actor_user_id: UUID
+    ) -> None:
+        result = await self.session.execute(
+            update(PortalInvitation)
+            .where(
+                PortalInvitation.tenant_id == tenant_id,
+                PortalInvitation.pharmacy_id == pharmacy_id,
+                PortalInvitation.id == invitation_id,
+                PortalInvitation.accepted_at.is_(None),
+                PortalInvitation.revoked_at.is_(None),
+            )
+            .values(revoked_at=utc_now(), updated_at=utc_now())
+        )
+        if not result.rowcount:
+            raise PortalNotFound
+        await AuditService(self.session).record_event(
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action_code=AuditActionCode.PORTAL_INVITATION_REVOKED,
+            target_type="portal_invitation",
+            target_id=invitation_id,
+            request_id=self.request_id,
+        )
+
+    async def set_member_status(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        portal_user_id: UUID,
+        status: PortalMembershipStatus,
+        actor_user_id: UUID,
+    ) -> None:
+        result = await self.session.execute(
+            update(PharmacyMembership)
+            .where(
+                PharmacyMembership.tenant_id == tenant_id,
+                PharmacyMembership.pharmacy_id == pharmacy_id,
+                PharmacyMembership.portal_user_id == portal_user_id,
+            )
+            .values(
+                status=status.value,
+                disabled_at=None if status == PortalMembershipStatus.ACTIVE else utc_now(),
+                updated_at=utc_now(),
+            )
+        )
+        if not result.rowcount:
+            raise PortalNotFound
+        if status == PortalMembershipStatus.DISABLED:
+            await PortalAuthService(self.session, self.settings).revoke_all_for_user(portal_user_id)
+        await AuditService(self.session).record_event(
+            tenant_id=tenant_id,
+            actor_user_id=actor_user_id,
+            action_code=AuditActionCode.PORTAL_USER_ACTIVATED
+            if status == PortalMembershipStatus.ACTIVE
+            else AuditActionCode.PORTAL_USER_DISABLED,
+            target_type="portal_user",
+            target_id=portal_user_id,
+            request_id=self.request_id,
+        )
+
+    async def _order_read(self, context: PortalContext, order_id: UUID) -> dict:
+        record = await OrderService(
+            self.session, actor_user_id=context.user.id, request_id=self.request_id
+        ).get_order(context.membership.tenant_id, order_id)
+        if record.pharmacy.id != context.membership.pharmacy_id:
+            raise PortalNotFound
+        return {
+            "id": record.order.id,
+            "order_number": record.order.order_number,
+            "status": record.order.status,
+            "currency_code": record.order.currency_code,
+            "subtotal": record.order.subtotal,
+            "grand_total": record.order.grand_total,
+            "customer_reference": record.order.customer_reference,
+            "created_at": record.order.created_at,
+            "submitted_at": record.order.submitted_at,
+            "confirmed_at": record.order.confirmed_at,
+            "cancelled_at": record.order.cancelled_at,
+            "lines": [
+                {
+                    "product_id": line.product.id,
+                    "product_code": line.product.product_code,
+                    "product_name": line.product.commercial_name,
+                    "quantity": line.line.requested_quantity,
+                    "unit_price": line.line.unit_price,
+                    "line_total": line.line.line_subtotal,
+                }
+                for line in record.lines
+            ],
+        }
+
+    def _invoice_read(self, record):
+        return {
+            "id": record.invoice.id,
+            "invoice_number": record.invoice.invoice_number,
+            "order_number": record.order.order_number,
+            "status": record.invoice.status,
+            "currency_code": record.invoice.currency_code,
+            "grand_total": record.invoice.grand_total,
+            "amount_paid": record.amount_paid,
+            "outstanding": record.outstanding,
+            "issue_date": record.invoice.issue_date,
+            "due_date": record.invoice.due_date,
+            "lines": [
+                {
+                    "product_code": line.product_code_snapshot,
+                    "product_name": line.product_name_snapshot,
+                    "quantity": line.quantity,
+                    "unit_price": line.unit_price,
+                    "line_total": line.line_total,
+                }
+                for line in record.lines
+            ],
+            "payments": [
+                {
+                    "payment_number": payment.payment_number,
+                    "amount": allocation.amount,
+                    "created_at": allocation.created_at,
+                }
+                for allocation, payment in record.allocations
+            ],
+        }
+
+    async def _portal_notification(
+        self,
+        context: PortalContext,
+        event_type: str,
+        entity_id: UUID,
+        title: str,
+        message: str,
+        severity: NotificationSeverity,
+    ) -> None:
+        key = f"{event_type}:{entity_id}:{context.user.id}"
+        if (
+            await self.session.scalar(
+                select(Notification).where(
+                    Notification.tenant_id == context.membership.tenant_id,
+                    Notification.deduplication_key == key,
+                )
+            )
+            is not None
+        ):
+            return
+        self.session.add(
+            Notification(
+                tenant_id=context.membership.tenant_id,
+                notification_type=event_type,
+                title=title,
+                message=message,
+                severity=severity.value,
+                audience=NotificationAudience.PORTAL.value,
+                required_permission="notification.read",
+                portal_user_id=context.user.id,
+                pharmacy_id=context.membership.pharmacy_id,
+                entity_type="order",
+                entity_id=entity_id,
+                deduplication_key=key,
+            )
+        )
+        event_key = f"{event_type}:{entity_id}"
+        if (
+            await self.session.scalar(
+                select(ApplicationEvent).where(
+                    ApplicationEvent.tenant_id == context.membership.tenant_id,
+                    ApplicationEvent.deduplication_key == event_key,
+                )
+            )
+            is None
+        ):
+            self.session.add(
+                ApplicationEvent(
+                    tenant_id=context.membership.tenant_id,
+                    event_type=event_type,
+                    aggregate_type="order",
+                    aggregate_id=entity_id,
+                    deduplication_key=event_key,
+                    event_metadata={},
+                    status=EventStatus.PROCESSED.value,
+                    processed_at=utc_now(),
+                    attempts=1,
+                )
+            )
+
+    @staticmethod
+    def _page(page: int, page_size: int) -> None:
+        if page < 1 or page_size < 1 or page_size > 100:
+            raise PortalValidation("Invalid pagination parameters.")
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()

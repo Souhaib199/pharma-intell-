@@ -10,6 +10,7 @@ from app.domains.notifications.models import (
     ApplicationEvent,
     EventStatus,
     Notification,
+    NotificationAudience,
     NotificationSeverity,
 )
 
@@ -103,6 +104,7 @@ class NotificationService:
         visibility = Notification.required_permission.in_(permissions)
         base = select(Notification).where(
             Notification.tenant_id == tenant_id,
+            Notification.audience == NotificationAudience.INTERNAL.value,
             visibility,
             or_(Notification.user_id.is_(None), Notification.user_id == self.actor_user_id),
         )
@@ -115,6 +117,7 @@ class NotificationService:
             await self.session.scalar(
                 select(func.count(Notification.id)).where(
                     Notification.tenant_id == tenant_id,
+                    Notification.audience == NotificationAudience.INTERNAL.value,
                     visibility,
                     or_(Notification.user_id.is_(None), Notification.user_id == self.actor_user_id),
                     Notification.read_at.is_(None),
@@ -134,6 +137,7 @@ class NotificationService:
             await self.session.scalar(
                 select(func.count(Notification.id)).where(
                     Notification.tenant_id == tenant_id,
+                    Notification.audience == NotificationAudience.INTERNAL.value,
                     Notification.required_permission.in_(permissions),
                     or_(Notification.user_id.is_(None), Notification.user_id == self.actor_user_id),
                     Notification.read_at.is_(None),
@@ -149,6 +153,7 @@ class NotificationService:
             update(Notification)
             .where(
                 Notification.tenant_id == tenant_id,
+                Notification.audience == NotificationAudience.INTERNAL.value,
                 Notification.id == notification_id,
                 Notification.required_permission.in_(permissions),
                 or_(Notification.user_id.is_(None), Notification.user_id == self.actor_user_id),
@@ -164,6 +169,7 @@ class NotificationService:
             update(Notification)
             .where(
                 Notification.tenant_id == tenant_id,
+                Notification.audience == NotificationAudience.INTERNAL.value,
                 Notification.required_permission.in_(permissions),
                 or_(Notification.user_id.is_(None), Notification.user_id == self.actor_user_id),
                 Notification.read_at.is_(None),
