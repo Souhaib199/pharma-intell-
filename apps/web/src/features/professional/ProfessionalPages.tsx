@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ApiClientError, apiRequest, getApiBaseUrl } from "../../api/client";
 import { createEncounter, createEquipmentInquiry, createPatient, createPrescription, createSupportTicket, getPatientSummary, getPatients, getProfessionalEquipment, getPrescriptionPrintUrl, getSupportTickets, issuePrescription, professionalActivate, professionalWorkspaces } from "../../api/professional";
 import { useProfessionalAuth } from "../../auth/ProfessionalAuthContext";
+import { useI18n } from "../../lib/i18n";
 import type { Equipment, Patient, PatientSummary, ProfessionalWorkspace } from "../../types/professional";
 
 function ErrorText({ message }: { message: string }) { return <p className="professionalError" role="alert">{message}</p>; }
@@ -23,6 +24,8 @@ export function ProfessionalActivationPage() {
 }
 
 export function ProfessionalDashboardPage() { const workspace = useProfessionalWorkspace(); return <section><p className="professionalEyebrow">Workspace overview</p><h1>Good to see you.</h1><p className="professionalLead">Keep patient care and practice operations in one calm, private workspace.</p><div className="professionalDashboardGrid"><Link to="/professional/patients" className="professionalFeature"><span><Stethoscope size={20} /></span><strong>Patients</strong><small>Find a patient, review history, and record the next encounter.</small></Link><Link to="/professional/equipment" className="professionalFeature"><span><Wrench size={20} /></span><strong>Equipment</strong><small>Request equipment, review progress, and open support.</small></Link><div className="professionalPrivacyNote"><ShieldAlert size={20} /><div><strong>Clinical privacy</strong><p>Only active members of {workspace ? "this workspace" : "your practice"} can access patient records. Commercial staff do not receive clinical access.</p></div></div></div></section>; }
+
+export function ProfessionalPrescriptionsPage() { const { t } = useI18n(); return <section><p className="professionalEyebrow">{t("Clinical workspace")}</p><h1>{t("Prescriptions")}</h1><p className="professionalLead">{t("Open a patient record to review history and issue a prescription within your authorized care scope.")}</p><Link className="professionalPrimary" to="/professional/patients"><FileText size={17} />{t("Open patient registry")}</Link></section>; }
 
 export function ProfessionalPatientsPage() { const workspace = useProfessionalWorkspace(); const [patients, setPatients] = useState<Patient[]>([]); const [search, setSearch] = useState(""); const [formOpen, setFormOpen] = useState(false); const [error, setError] = useState(""); const [form, setForm] = useState({ patient_reference: "", first_name: "", last_name: "", date_of_birth: "", phone: "" });
   async function load() { if (!workspace) return; try { setPatients((await getPatients(workspace, search)).items); } catch (cause) { setError(toMessage(cause)); } }

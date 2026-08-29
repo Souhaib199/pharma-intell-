@@ -10,20 +10,10 @@ import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
 import { PortalCartProvider, PortalLayout } from "../../features/portal/PortalLayout";
-import { PortalAccountPage, PortalActivationPage, PortalCartPage, PortalCatalogPage, PortalDeliveriesPage, PortalDeliveryDetailPage, PortalHomePage, PortalInvoiceDetailPage, PortalInvoicesPage, PortalLoginPage, PortalNotificationsPage, PortalOrderLifecyclePage, PortalOrdersPage, PortalPasswordPage, PortalResetPasswordPage } from "../../features/portal/PortalPages";
-import { PharmacyExpiryPage, PharmacyInventoryPage, PharmacyManagementHomePage, PharmacyMovementsPage, PharmacyProductPage, PharmacyReorderPage } from "../../features/portal/PharmacyManagementPages";
-import { ProfessionalAccountPage, ProfessionalActivationPage, ProfessionalDashboardPage, ProfessionalEquipmentPage, ProfessionalLoginPage, ProfessionalMedicinesPage, ProfessionalPatientPage, ProfessionalPatientsPage, ProfessionalSelectWorkspacePage, ProfessionalSupportPage } from "../../features/professional/ProfessionalPages";
 import { ProfessionalLayout } from "../../features/professional/ProfessionalLayout";
 import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
 import { InstitutionalCommercialPage } from "../../features/admin/institutional/InstitutionalCommercialPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
-import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage, InstitutionalReturnsPage } from "../../features/institutional/InstitutionalPages";
-import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage, MarketVerifyPage } from "../../features/market/MarketPages";
-import { PortalMarketplacePage } from "../../features/portal/PortalMarketplacePage";
-import { PharmacyPOSPage, PharmacyPOSSaleDetailPage, PharmacyPOSClosingPage, PharmacyPOSReportsPage, PharmacyPOSSettingsPage, PharmacyPOSSalesPage } from "../../features/portal/PharmacyPOSPages";
-import { PharmacyCountDetailPage, PharmacyCountsPage, PharmacyIntelligencePage, PharmacyReturnsPage } from "../../features/portal/PharmacyRetailIntelligencePages";
-import { MarketplaceAdminPage } from "../../features/admin/marketplace/MarketplaceAdminPage";
-import { SystemStatusPage } from "../../features/admin/system/SystemStatusPage";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -61,6 +51,84 @@ const ReceivingPage = lazy(() => import("../../features/purchasing/ReceivingPage
 const QualityPage = lazy(() => import("../../features/quality/QualityPage").then(({ QualityPage }) => ({ default: QualityPage })));
 const IntelligencePage = lazy(() => import("../../features/intelligence/IntelligencePage").then(({ IntelligencePage }) => ({ default: IntelligencePage })));
 const NotificationsPage = lazy(() => import("../../features/notifications/NotificationsPage").then(({ NotificationsPage }) => ({ default: NotificationsPage })));
+const PortalPages = () => import("../../features/portal/PortalPages");
+const PortalActivationPage = lazy(() => PortalPages().then(({ PortalActivationPage }) => ({ default: PortalActivationPage })));
+const PortalAccountPage = lazy(() => PortalPages().then(({ PortalAccountPage }) => ({ default: PortalAccountPage })));
+const PortalCartPage = lazy(() => PortalPages().then(({ PortalCartPage }) => ({ default: PortalCartPage })));
+const PortalCatalogPage = lazy(() => PortalPages().then(({ PortalCatalogPage }) => ({ default: PortalCatalogPage })));
+const PortalDeliveriesPage = lazy(() => PortalPages().then(({ PortalDeliveriesPage }) => ({ default: PortalDeliveriesPage })));
+const PortalDeliveryDetailPage = lazy(() => PortalPages().then(({ PortalDeliveryDetailPage }) => ({ default: PortalDeliveryDetailPage })));
+const PortalHomePage = lazy(() => PortalPages().then(({ PortalHomePage }) => ({ default: PortalHomePage })));
+const PortalInvoiceDetailPage = lazy(() => PortalPages().then(({ PortalInvoiceDetailPage }) => ({ default: PortalInvoiceDetailPage })));
+const PortalInvoicesPage = lazy(() => PortalPages().then(({ PortalInvoicesPage }) => ({ default: PortalInvoicesPage })));
+const PortalLoginPage = lazy(() => PortalPages().then(({ PortalLoginPage }) => ({ default: PortalLoginPage })));
+const PortalNotificationsPage = lazy(() => PortalPages().then(({ PortalNotificationsPage }) => ({ default: PortalNotificationsPage })));
+const PortalOrderLifecyclePage = lazy(() => PortalPages().then(({ PortalOrderLifecyclePage }) => ({ default: PortalOrderLifecyclePage })));
+const PortalOrdersPage = lazy(() => PortalPages().then(({ PortalOrdersPage }) => ({ default: PortalOrdersPage })));
+const PortalPasswordPage = lazy(() => PortalPages().then(({ PortalPasswordPage }) => ({ default: PortalPasswordPage })));
+const PortalResetPasswordPage = lazy(() => PortalPages().then(({ PortalResetPasswordPage }) => ({ default: PortalResetPasswordPage })));
+const PharmacyManagementPages = () => import("../../features/portal/PharmacyManagementPages");
+const PharmacyExpiryPage = lazy(() => PharmacyManagementPages().then(({ PharmacyExpiryPage }) => ({ default: PharmacyExpiryPage })));
+const PharmacyInventoryPage = lazy(() => PharmacyManagementPages().then(({ PharmacyInventoryPage }) => ({ default: PharmacyInventoryPage })));
+const PharmacyManagementHomePage = lazy(() => PharmacyManagementPages().then(({ PharmacyManagementHomePage }) => ({ default: PharmacyManagementHomePage })));
+const PharmacyMovementsPage = lazy(() => PharmacyManagementPages().then(({ PharmacyMovementsPage }) => ({ default: PharmacyMovementsPage })));
+const PharmacyProductPage = lazy(() => PharmacyManagementPages().then(({ PharmacyProductPage }) => ({ default: PharmacyProductPage })));
+const PharmacyReorderPage = lazy(() => PharmacyManagementPages().then(({ PharmacyReorderPage }) => ({ default: PharmacyReorderPage })));
+const ProfessionalPages = () => import("../../features/professional/ProfessionalPages");
+const ProfessionalAccountPage = lazy(() => ProfessionalPages().then(({ ProfessionalAccountPage }) => ({ default: ProfessionalAccountPage })));
+const ProfessionalActivationPage = lazy(() => ProfessionalPages().then(({ ProfessionalActivationPage }) => ({ default: ProfessionalActivationPage })));
+const ProfessionalDashboardPage = lazy(() => ProfessionalPages().then(({ ProfessionalDashboardPage }) => ({ default: ProfessionalDashboardPage })));
+const ProfessionalEquipmentPage = lazy(() => ProfessionalPages().then(({ ProfessionalEquipmentPage }) => ({ default: ProfessionalEquipmentPage })));
+const ProfessionalLoginPage = lazy(() => ProfessionalPages().then(({ ProfessionalLoginPage }) => ({ default: ProfessionalLoginPage })));
+const ProfessionalMedicinesPage = lazy(() => ProfessionalPages().then(({ ProfessionalMedicinesPage }) => ({ default: ProfessionalMedicinesPage })));
+const ProfessionalPatientPage = lazy(() => ProfessionalPages().then(({ ProfessionalPatientPage }) => ({ default: ProfessionalPatientPage })));
+const ProfessionalPatientsPage = lazy(() => ProfessionalPages().then(({ ProfessionalPatientsPage }) => ({ default: ProfessionalPatientsPage })));
+const ProfessionalPrescriptionsPage = lazy(() => ProfessionalPages().then(({ ProfessionalPrescriptionsPage }) => ({ default: ProfessionalPrescriptionsPage })));
+const ProfessionalSelectWorkspacePage = lazy(() => ProfessionalPages().then(({ ProfessionalSelectWorkspacePage }) => ({ default: ProfessionalSelectWorkspacePage })));
+const ProfessionalSupportPage = lazy(() => ProfessionalPages().then(({ ProfessionalSupportPage }) => ({ default: ProfessionalSupportPage })));
+const InstitutionalPages = () => import("../../features/institutional/InstitutionalPages");
+const InstitutionalAnalyticsPage = lazy(() => InstitutionalPages().then(({ InstitutionalAnalyticsPage }) => ({ default: InstitutionalAnalyticsPage })));
+const InstitutionalCatalogPage = lazy(() => InstitutionalPages().then(({ InstitutionalCatalogPage }) => ({ default: InstitutionalCatalogPage })));
+const InstitutionalDashboardPage = lazy(() => InstitutionalPages().then(({ InstitutionalDashboardPage }) => ({ default: InstitutionalDashboardPage })));
+const InstitutionalDepartmentsPage = lazy(() => InstitutionalPages().then(({ InstitutionalDepartmentsPage }) => ({ default: InstitutionalDepartmentsPage })));
+const InstitutionalFinancePage = lazy(() => InstitutionalPages().then(({ InstitutionalFinancePage }) => ({ default: InstitutionalFinancePage })));
+const InstitutionalInventoryPage = lazy(() => InstitutionalPages().then(({ InstitutionalInventoryPage }) => ({ default: InstitutionalInventoryPage })));
+const InstitutionalLoginPage = lazy(() => InstitutionalPages().then(({ InstitutionalLoginPage }) => ({ default: InstitutionalLoginPage })));
+const InstitutionalOrderDetailPage = lazy(() => InstitutionalPages().then(({ InstitutionalOrderDetailPage }) => ({ default: InstitutionalOrderDetailPage })));
+const InstitutionalOrdersPage = lazy(() => InstitutionalPages().then(({ InstitutionalOrdersPage }) => ({ default: InstitutionalOrdersPage })));
+const InstitutionalPatientsPage = lazy(() => InstitutionalPages().then(({ InstitutionalPatientsPage }) => ({ default: InstitutionalPatientsPage })));
+const InstitutionalProcurementPage = lazy(() => InstitutionalPages().then(({ InstitutionalProcurementPage }) => ({ default: InstitutionalProcurementPage })));
+const InstitutionalReturnsPage = lazy(() => InstitutionalPages().then(({ InstitutionalReturnsPage }) => ({ default: InstitutionalReturnsPage })));
+const MarketPages = () => import("../../features/market/MarketPages");
+const MarketAccountPage = lazy(() => MarketPages().then(({ MarketAccountPage }) => ({ default: MarketAccountPage })));
+const MarketHomePage = lazy(() => MarketPages().then(({ MarketHomePage }) => ({ default: MarketHomePage })));
+const MarketLayout = lazy(() => MarketPages().then(({ MarketLayout }) => ({ default: MarketLayout })));
+const MarketLoginPage = lazy(() => MarketPages().then(({ MarketLoginPage }) => ({ default: MarketLoginPage })));
+const MarketMedicinePage = lazy(() => MarketPages().then(({ MarketMedicinePage }) => ({ default: MarketMedicinePage })));
+const MarketNotificationsPage = lazy(() => MarketPages().then(({ MarketNotificationsPage }) => ({ default: MarketNotificationsPage })));
+const MarketRegisterPage = lazy(() => MarketPages().then(({ MarketRegisterPage }) => ({ default: MarketRegisterPage })));
+const MarketRequestCreatePage = lazy(() => MarketPages().then(({ MarketRequestCreatePage }) => ({ default: MarketRequestCreatePage })));
+const MarketRequestDetailPage = lazy(() => MarketPages().then(({ MarketRequestDetailPage }) => ({ default: MarketRequestDetailPage })));
+const MarketRequestsPage = lazy(() => MarketPages().then(({ MarketRequestsPage }) => ({ default: MarketRequestsPage })));
+const MarketReservationDetailPage = lazy(() => MarketPages().then(({ MarketReservationDetailPage }) => ({ default: MarketReservationDetailPage })));
+const MarketReservationsPage = lazy(() => MarketPages().then(({ MarketReservationsPage }) => ({ default: MarketReservationsPage })));
+const MarketSearchPage = lazy(() => MarketPages().then(({ MarketSearchPage }) => ({ default: MarketSearchPage })));
+const MarketVerifyPage = lazy(() => MarketPages().then(({ MarketVerifyPage }) => ({ default: MarketVerifyPage })));
+const PortalMarketplacePage = lazy(() => import("../../features/portal/PortalMarketplacePage").then(({ PortalMarketplacePage }) => ({ default: PortalMarketplacePage })));
+const PharmacyPOSPages = () => import("../../features/portal/PharmacyPOSPages");
+const PharmacyPOSPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSPage }) => ({ default: PharmacyPOSPage })));
+const PharmacyPOSSaleDetailPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSSaleDetailPage }) => ({ default: PharmacyPOSSaleDetailPage })));
+const PharmacyPOSClosingPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSClosingPage }) => ({ default: PharmacyPOSClosingPage })));
+const PharmacyPOSReportsPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSReportsPage }) => ({ default: PharmacyPOSReportsPage })));
+const PharmacyPOSSettingsPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSSettingsPage }) => ({ default: PharmacyPOSSettingsPage })));
+const PharmacyPOSSalesPage = lazy(() => PharmacyPOSPages().then(({ PharmacyPOSSalesPage }) => ({ default: PharmacyPOSSalesPage })));
+const PharmacyRetailIntelligencePages = () => import("../../features/portal/PharmacyRetailIntelligencePages");
+const PharmacyCountDetailPage = lazy(() => PharmacyRetailIntelligencePages().then(({ PharmacyCountDetailPage }) => ({ default: PharmacyCountDetailPage })));
+const PharmacyCountsPage = lazy(() => PharmacyRetailIntelligencePages().then(({ PharmacyCountsPage }) => ({ default: PharmacyCountsPage })));
+const PharmacyIntelligencePage = lazy(() => PharmacyRetailIntelligencePages().then(({ PharmacyIntelligencePage }) => ({ default: PharmacyIntelligencePage })));
+const PharmacyReturnsPage = lazy(() => PharmacyRetailIntelligencePages().then(({ PharmacyReturnsPage }) => ({ default: PharmacyReturnsPage })));
+const MarketplaceAdminPage = lazy(() => import("../../features/admin/marketplace/MarketplaceAdminPage").then(({ MarketplaceAdminPage }) => ({ default: MarketplaceAdminPage })));
+const SystemStatusPage = lazy(() => import("../../features/admin/system/SystemStatusPage").then(({ SystemStatusPage }) => ({ default: SystemStatusPage })));
 
 function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
@@ -179,6 +247,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="patients/:patientId" element={<ProfessionalPatientPage />} />
       <Route path="patients/:patientId/encounters" element={<ProfessionalPatientPage />} />
       <Route path="patients/:patientId/prescriptions" element={<ProfessionalPatientPage />} />
+      <Route path="prescriptions" element={<ProfessionalPrescriptionsPage />} />
       <Route path="medicines" element={<ProfessionalMedicinesPage />} />
       <Route path="equipment" element={<ProfessionalEquipmentPage />} />
       <Route path="support" element={<ProfessionalSupportPage />} />

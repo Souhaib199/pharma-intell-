@@ -5,7 +5,7 @@ import { useProfessionalAuth } from "../../auth/ProfessionalAuthContext";
 import { professionalWorkspaces } from "../../api/professional";
 import { LanguageSwitcher, useI18n } from "../../lib/i18n";
 
-const nav = [["Dashboard", "/professional/dashboard"], ["Patients", "/professional/patients"], ["Medicines", "/professional/medicines"], ["Equipment", "/professional/equipment"], ["Support", "/professional/support"], ["Account", "/professional/account"]] as const;
+const nav = [["Dashboard", "/professional/dashboard"], ["Patients", "/professional/patients"], ["Prescriptions", "/professional/prescriptions"], ["Medicines", "/professional/medicines"], ["Equipment", "/professional/equipment"], ["Support", "/professional/support"], ["Account", "/professional/account"]] as const;
 
 export function ProfessionalLayout() {
   const { user, logout, selectWorkspace } = useProfessionalAuth();

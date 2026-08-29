@@ -279,6 +279,19 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Notification visibility is permission-gated (`notifications.read`) and tenant-scoped; mutation uses `notifications.manage`. A notification cannot be used as a side channel for an entity the actor cannot otherwise access. Event consumers and external brokers are deferred until actual scale requires them.
 - The production frontend uses the same-origin `/api` boundary for authenticated browser calls. Durable document storage remains separately configured and certificate uploads remain disabled when no production adapter is configured.
 
+## Phase 47 Product UX Conventions
+
+- The frontend shells describe user work: the internal workspace prioritizes dashboard, orders, customers, products, inventory, purchasing, deliveries, finance, quality, and analytics; pharmacy, professional, institutional, and consumer navigation remain separate surfaces.
+- Interface vocabulary, status labels, loading states, empty states, errors, confirmations, and notifications are localized through the UI translation layer. Stored product, customer, facility, patient, and free-text values remain unchanged.
+- Successful responses remain resource-oriented. Reports and exports must be truthful about backend availability; a disabled or unavailable export is not represented as a completed download.
+- Request correlation and privacy-safe request logging remain backend concerns. Frontend error states may provide recovery actions but must not display raw server exceptions or sensitive response payloads.
+- The existing branded emerald sidebar is retained across authorized workspace shells. Dark mode uses neutral near-black surfaces; theme and language preferences are client UI settings and do not change authorization or workspace selection.
+
+## Migration Drift Resolution
+
+- Phase 47 identified two real model/migration gaps, rather than harmless metadata representation drift: the institutional commercial account model declared `uq_institution_commercial_account_tenant_id`, and the retail closing model declared a direct tenant foreign key that were absent from migrations through `0033`.
+- Migration `0034_reconcile_model_constraints` adds only those additive constraints. A fresh PostgreSQL database upgraded through `0034` passes `alembic check`; no production schema is edited manually.
+
 ## Customer Segments, Entitlements, and Returns
 
 - `CustomerWorkspace` is the additive organization boundary for pharmacy, medical practice, clinic, and hospital segments. Existing pharmacy, order, invoice, delivery, and portal foreign keys remain unchanged during this transition.

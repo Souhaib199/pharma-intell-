@@ -287,6 +287,28 @@ nav { display: grid; gap: 4px; }
 @media (max-width: 760px) { .intelligenceGrid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .intelligenceKpis { grid-template-columns: repeat(2, 1fr); }.intelligenceToolbar { align-items: stretch; }.intelligenceToolbar .selectInput, .intelligenceToolbar .textInput { width: 100%; }.countInput { width: 88px; }.portalListRow:has(.countInput) { align-items: start; } }
 
+/* Phase 47: shared navigation, responsive, print, and accessibility polish. */
+.portalNavSection, .professionalNavSection { display: block; margin: 18px 10px 5px; color: #b9e2d2; font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.portalNavSection:first-child, .professionalNavSection:first-child { margin-top: 8px; }
+.sidebar .navItem, .portalNavItem, .professionalSidebar nav a { min-height: 44px; }
+.sidebarNav { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.sidebarNav::-webkit-scrollbar, .portalNav nav::-webkit-scrollbar { width: 6px; }
+.sidebarNav::-webkit-scrollbar-thumb, .portalNav nav::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 24%); border-radius: 3px; }
+[data-theme="dark"] .sidebar, [data-theme="dark"] .portalNav, [data-theme="dark"] .professionalSidebar { background: #0f6b52; }
+[data-theme="dark"] .sidebar .navItem, [data-theme="dark"] .portalNavItem, [data-theme="dark"] .professionalSidebar nav a { color: #c7ebde; }
+[data-theme="dark"] .sidebar .navItem:hover, [data-theme="dark"] .portalNavItem:hover, [data-theme="dark"] .professionalSidebar nav a:hover { color: #fff; background: rgb(255 255 255 / 13%); }
+[data-theme="dark"] .sidebar .navItemActive, [data-theme="dark"] .portalNavItem.active, [data-theme="dark"] .professionalSidebar nav a.active { color: #123b2f; background: #e8fff4; }
+[data-theme="dark"] .marketShell { color: #edf5f1; background: #101312; }
+[data-theme="dark"] .marketHeader, [data-theme="dark"] .marketForm, [data-theme="dark"] .marketCard, [data-theme="dark"] .marketOffer, [data-theme="dark"] .marketDetail span { border-color: #303a36; background: #171a19; }
+[data-theme="dark"] .marketCard h2, [data-theme="dark"] .marketCard strong, [data-theme="dark"] .marketListRow strong, [data-theme="dark"] .marketDetail strong { color: #edf5f1; }
+[data-theme="dark"] .marketNav a, [data-theme="dark"] .marketNav button, [data-theme="dark"] .marketCard p, [data-theme="dark"] .marketCardTop > span:last-child, [data-theme="dark"] .marketCard small, [data-theme="dark"] .marketListRow, [data-theme="dark"] .marketFooter { color: #aabbb5; }
+[data-theme="dark"] .marketForm input, [data-theme="dark"] .marketForm select, [data-theme="dark"] .marketForm textarea, [data-theme="dark"] .marketSearch, [data-theme="dark"] .marketSearch input { border-color: #46554f; color: #edf5f1; background: #202624; }
+.professionalNavSection { margin-left: 8px; margin-right: 8px; }
+.professionalSidebar nav { scrollbar-width: thin; }
+.professionalSidebar nav a:focus-visible, .portalNavItem:focus-visible, .marketNav a:focus-visible, .marketNav button:focus-visible { outline: 3px solid #a8f0ce; outline-offset: -2px; }
+@media (max-width: 760px) { .sidebarNav { padding-bottom: 12px; }.sidebarFooter { flex: 0 0 auto; }.notificationRow { min-height: 92px; }.notificationActions .iconButton { width: 44px; height: 44px; } }
+@media print { .sidebar, .topbar, .portalTopbar, .professionalSidebar, .professionalTopbar, .marketHeader, .marketFooter, .scrim, .portalScrim, .professionalOverlay, button, nav { display: none !important; }.mainArea, .professionalMain, .portalMain, .marketMain { width: 100%; margin: 0; padding: 0; }.content, .professionalContent { max-width: none; padding: 0; }.panel, .sectionBlock, .marketCard, .professionalListRow { border-color: #bbb; box-shadow: none; }.pageFrame { gap: 16px; } }
+
 /* Shared product language and brand tokens. */
 :root { --color-primary: #3EB489; --brand: var(--color-primary); --brand-dark: #24795d; --brand-soft: #e5f6ee; }
 :focus-visible { outline-color: rgb(62 180 137 / 42%); }

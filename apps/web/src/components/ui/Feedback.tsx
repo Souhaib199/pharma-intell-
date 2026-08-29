@@ -6,18 +6,19 @@ import { translateStatus, useI18n } from "../../lib/i18n";
 
 export function LoadingBlock({ label = "Loading" }: { label?: string }) {
   const { t } = useI18n();
-  return <div className="loadingBlock" role="status"><LoaderCircle className="spin" size={20} /><span>{t(label)}</span></div>;
+  return <div className="loadingBlock" role="status" aria-live="polite"><LoaderCircle className="spin" size={20} /><span>{t(label)}</span></div>;
 }
 
 export function PageLoader() { return <main className="pageLoader"><LoadingBlock label="Restoring your session" /></main>; }
 
 export function EmptyState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
-  return <div className="emptyState"><Info size={22} /><div><h3>{title}</h3><p>{message}</p>{action}</div></div>;
+  const { t } = useI18n();
+  return <div className="emptyState"><Info size={22} aria-hidden="true" /><div><h3>{t(title)}</h3><p>{t(message)}</p>{action}</div></div>;
 }
 
 export function InlineError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
-  return <div className="inlineError" role="alert"><AlertCircle size={19} /><span>{t(message)}</span>{onRetry ? <button className="textButton" onClick={onRetry}>{t("Retry")}</button> : null}</div>;
+  return <div className="inlineError" role="alert" aria-live="assertive"><AlertCircle size={19} aria-hidden="true" /><span>{t(message)}</span>{onRetry ? <button type="button" className="textButton" onClick={onRetry}>{t("Retry")}</button> : null}</div>;
 }
 
 export function StatusBadge({ status }: { status: string }) {
@@ -60,5 +61,5 @@ export function ConfirmDeleteModal({
 
 export function Toast({ kind, message, onDismiss }: { kind: "success" | "error"; message: string; onDismiss: () => void }) {
   const { t } = useI18n();
-  return <div className={`toast toast-${kind}`} role="status">{kind === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}<span>{t(message)}</span><button className="iconButton" aria-label={t("Dismiss notification")} onClick={onDismiss}><X size={16} /></button></div>;
+  return <div className={`toast toast-${kind}`} role="status" aria-live="polite">{kind === "success" ? <CheckCircle2 size={18} aria-hidden="true" /> : <AlertCircle size={18} aria-hidden="true" />}<span>{t(message)}</span><button type="button" className="iconButton" aria-label={t("Dismiss notification")} onClick={onDismiss}><X size={16} /></button></div>;
 }
