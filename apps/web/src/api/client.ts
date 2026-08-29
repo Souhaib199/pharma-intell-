@@ -2,6 +2,7 @@ const DEFAULT_API_BASE_URL = "";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CSRF_COOKIE_NAME = "pharma_csrf";
 const PORTAL_CSRF_COOKIE_NAME = "pharma_portal_csrf";
+const MARKET_CSRF_COOKIE_NAME = "pharma_market_csrf";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 type ErrorPayload = { error?: { code?: string; message?: string } };
@@ -39,7 +40,11 @@ export function getApiBaseUrl(): string {
 
 export function getCsrfToken(path = ""): string | null {
   if (typeof document === "undefined") return null;
-  const cookieName = path.startsWith("/api/v1/portal") || path.startsWith("/api/v1/professional") || path.startsWith("/api/v1/institution") ? PORTAL_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
+  const cookieName = path.startsWith("/api/v1/market")
+    ? MARKET_CSRF_COOKIE_NAME
+    : path.startsWith("/api/v1/portal") || path.startsWith("/api/v1/professional") || path.startsWith("/api/v1/institution")
+      ? PORTAL_CSRF_COOKIE_NAME
+      : CSRF_COOKIE_NAME;
   const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`));
   return cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : null;
 }
@@ -70,7 +75,9 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     try { payload = (await response.json()) as ErrorPayload; } catch { /* Use the safe fallback. */ }
     const code = payload.error?.code;
     if (response.status === 401 && typeof window !== "undefined") {
-      const event = path.startsWith("/api/v1/professional")
+      const event = path.startsWith("/api/v1/market")
+        ? "pharma:market-unauthorized"
+        : path.startsWith("/api/v1/professional")
         ? "pharma:professional-unauthorized"
         : path.startsWith("/api/v1/portal")
           ? "pharma:portal-unauthorized"

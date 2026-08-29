@@ -9,6 +9,7 @@ from app.domains.institutional import commercial as institutional_commercial_mod
 from app.domains.institutional import models as institutional_models  # noqa: F401
 from app.domains.inventory import models as inventory_models  # noqa: F401
 from app.domains.logistics import models as logistics_models  # noqa: F401
+from app.domains.marketplace import models as marketplace_models  # noqa: F401
 from app.domains.notifications import models as notification_models  # noqa: F401
 from app.domains.orders import models as order_models  # noqa: F401
 from app.domains.pharmacies import models as pharmacy_models  # noqa: F401

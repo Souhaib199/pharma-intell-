@@ -15,12 +15,14 @@ from app.api.v1.institutional_commercial import router as institutional_commerci
 from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.inventory import router as inventory_router
 from app.api.v1.logistics import router as logistics_router
+from app.api.v1.market import router as market_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.orders import orders_router, pricing_router
 from app.api.v1.pharmacies import router as pharmacies_router
 from app.api.v1.pharmacy_management import router as pharmacy_management_router
 from app.api.v1.portal import router as portal_router
 from app.api.v1.portal_access import router as portal_access_router
+from app.api.v1.portal_marketplace import router as portal_marketplace_router
 from app.api.v1.professional import router as professional_router
 from app.api.v1.purchasing import router as purchasing_router
 from app.api.v1.quality import router as quality_router
@@ -94,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(orders_router, prefix=API_V1_PREFIX)
     app.include_router(fulfillment_router, prefix=API_V1_PREFIX)
     app.include_router(logistics_router, prefix=API_V1_PREFIX)
+    app.include_router(market_router, prefix=API_V1_PREFIX)
     app.include_router(receivables_router, prefix=API_V1_PREFIX)
     app.include_router(customer_segments_router, prefix=API_V1_PREFIX)
     app.include_router(returns_router, prefix=API_V1_PREFIX)
@@ -104,6 +107,7 @@ def create_app() -> FastAPI:
     app.include_router(institutional_commercial_router, prefix=API_V1_PREFIX)
     app.include_router(notifications_router, prefix=API_V1_PREFIX)
     app.include_router(portal_router, prefix=API_V1_PREFIX)
+    app.include_router(portal_marketplace_router, prefix=API_V1_PREFIX)
     app.include_router(pharmacy_management_router, prefix=API_V1_PREFIX)
     app.include_router(portal_access_router, prefix=API_V1_PREFIX)
     app.include_router(professional_router, prefix=API_V1_PREFIX)

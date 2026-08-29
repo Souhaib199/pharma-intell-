@@ -23,6 +23,11 @@ from app.domains.institutional.service import InstitutionalAuthService, Institut
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
 from app.domains.logistics.service import LogisticsService
+from app.domains.marketplace.service import (
+    MarketplaceAuthService,
+    MarketplaceContext,
+    MarketplaceService,
+)
 from app.domains.notifications.service import NotificationService
 from app.domains.orders.service import OrderService
 from app.domains.pharmacies.service import PharmacyService
@@ -496,6 +501,64 @@ async def require_portal_csrf_token(
             code="csrf_failed",
             message="CSRF validation failed",
             status_code=HTTPStatus.FORBIDDEN,
+        )
+
+
+def get_marketplace_auth_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MarketplaceAuthService:
+    return MarketplaceAuthService(session, settings)
+
+
+async def get_current_marketplace_context(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[MarketplaceAuthService, Depends(get_marketplace_auth_service)],
+) -> MarketplaceContext:
+    context = await service.resolve_session(
+        request.cookies.get(settings.market_session_cookie_name)
+    )
+    if context is None:
+        raise ApplicationError(
+            code="unauthenticated",
+            message="Authentication required",
+            status_code=HTTPStatus.UNAUTHORIZED,
+        )
+    request.state.marketplace_consumer_id = context.consumer.id
+    return context
+
+
+def get_marketplace_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    request: Request,
+) -> MarketplaceService:
+    return MarketplaceService(session, settings, request_id=request.state.request_id)
+
+
+def get_portal_marketplace_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+    request: Request,
+) -> MarketplaceService:
+    return MarketplaceService(
+        session, settings, actor_user_id=context.user.id, request_id=request.state.request_id
+    )
+
+
+async def require_marketplace_csrf_token(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    if request.cookies.get(settings.market_session_cookie_name) is None:
+        return
+    cookie_token = request.cookies.get(settings.market_csrf_cookie_name)
+    header_token = request.headers.get(settings.csrf_header_name)
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        raise ApplicationError(
+            code="csrf_failed", message="CSRF validation failed", status_code=HTTPStatus.FORBIDDEN
         )
 
 

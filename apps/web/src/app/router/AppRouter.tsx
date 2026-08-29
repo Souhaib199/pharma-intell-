@@ -1,10 +1,11 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthContext";
 import { usePortalAuth } from "../../auth/PortalAuthContext";
 import { useProfessionalAuth } from "../../auth/ProfessionalAuthContext";
 import { useInstitutionalAuth } from "../../auth/InstitutionalAuthContext";
+import { useMarketAuth } from "../../auth/MarketAuthContext";
 import { PageLoader, InlineError } from "../../components/ui/Feedback";
 import { AppLayout } from "../layout/AppLayout";
 import { NavigationBlocker, UnsavedChangesProvider } from "../navigation/UnsavedChangesProvider";
@@ -17,6 +18,9 @@ import { ProfessionalWorkspacesPage } from "../../features/admin/professional/Pr
 import { InstitutionalCommercialPage } from "../../features/admin/institutional/InstitutionalCommercialPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
 import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage, InstitutionalReturnsPage } from "../../features/institutional/InstitutionalPages";
+import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage } from "../../features/market/MarketPages";
+import { PortalMarketplacePage } from "../../features/portal/PortalMarketplacePage";
+import { MarketplaceAdminPage } from "../../features/admin/marketplace/MarketplaceAdminPage";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -102,6 +106,8 @@ function ProfessionalPublicRoute() {
 
 function InstitutionalProtectedRoute() { const { status, error, refresh } = useInstitutionalAuth(); if (status === "loading") return <PageLoader />; if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The institutional workspace could not be loaded."} onRetry={() => void refresh()} /></main>; if (status === "unauthenticated") return <Navigate to="/institution/login" replace />; return <InstitutionalLayout />; }
 function InstitutionalPublicRoute() { const { status } = useInstitutionalAuth(); if (status === "loading") return <PageLoader />; if (status === "authenticated") return <Navigate to="/institution/dashboard" replace />; return <InstitutionalLoginPage />; }
+function MarketProtectedRoute() { const { status, error, refresh } = useMarketAuth(); if (status === "loading") return <PageLoader />; if (status === "error") return <main className="marketMain"><InlineError message={error?.message || "The marketplace session could not be restored."} onRetry={() => void refresh()} /></main>; if (status === "unauthenticated") return <Navigate to="/market/login" replace />; return <Outlet />; }
+function MarketPublicRoute({ register = false }: { register?: boolean }) { const { status } = useMarketAuth(); if (status === "loading") return <PageLoader />; if (status === "authenticated") return <Navigate to="/market/search" replace />; return register ? <MarketRegisterPage /> : <MarketLoginPage />; }
 
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
   return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Suspense fallback={<PageLoader />}><Routes>
@@ -111,6 +117,22 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
     <Route path="/portal/reset-password" element={<PortalResetPasswordPage />} />
     <Route path="/professional/login" element={<ProfessionalPublicRoute />} />
     <Route path="/institution/login" element={<InstitutionalPublicRoute />} />
+    <Route path="/market" element={<MarketLayout />}>
+      <Route index element={<MarketHomePage />} />
+      <Route path="login" element={<MarketPublicRoute />} />
+      <Route path="register" element={<MarketPublicRoute register />} />
+      <Route path="search" element={<MarketSearchPage />} />
+      <Route path="medicines/:id" element={<MarketMedicinePage />} />
+      <Route element={<MarketProtectedRoute />}>
+        <Route path="requests" element={<MarketRequestsPage />} />
+        <Route path="requests/new" element={<MarketRequestCreatePage />} />
+        <Route path="requests/:id" element={<MarketRequestDetailPage />} />
+        <Route path="reservations" element={<MarketReservationsPage />} />
+        <Route path="reservations/:id" element={<MarketReservationDetailPage />} />
+        <Route path="notifications" element={<MarketNotificationsPage />} />
+        <Route path="account" element={<MarketAccountPage />} />
+      </Route>
+    </Route>
     <Route path="/professional/activate" element={<ProfessionalActivationPage />} />
     <Route path="/professional/select-workspace" element={<ProfessionalProtectedRoute />}>
       <Route index element={<ProfessionalSelectWorkspacePage />} />
@@ -134,6 +156,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="manage/expiry" element={<PharmacyExpiryPage />} />
       <Route path="manage/reorder" element={<PharmacyReorderPage />} />
       <Route path="manage/movements" element={<PharmacyMovementsPage />} />
+      <Route path="marketplace" element={<PortalMarketplacePage />} />
     </Route>
     <Route path="/professional" element={<ProfessionalProtectedRoute />}>
       <Route index element={<Navigate to="dashboard" replace />} />
@@ -170,6 +193,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="admin/audit" element={<AuditPage />} />
       <Route path="admin/professional" element={<ProfessionalWorkspacesPage />} />
       <Route path="admin/institutional-commercial" element={<InstitutionalCommercialPage />} />
+      <Route path="admin/marketplace" element={<MarketplaceAdminPage />} />
       <Route path="pharmacies" element={<PharmaciesPage />} />
       <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
       <Route path="products" element={<ProductsPage />} />

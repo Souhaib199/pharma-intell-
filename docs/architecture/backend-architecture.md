@@ -302,3 +302,12 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Credit limits use outstanding issued invoice balances plus confirmed or fulfilled uninvoiced order value. Account status, payment terms, credit limits, and holds are controlled by explicit commercial capabilities; clinical roles do not receive finance access.
 - Procurement conversion and receipt creation are idempotent through unique source/fulfillment keys. Partial receipt quantity is recorded once, damaged or non-released stock is quarantined, and receipt never decrements distributor stock a second time.
 - Institutional notifications are workspace-scoped, permission-filtered, and re-authorize their destination resource. Messages contain customer-safe lifecycle text only; costs, margins, supplier data, credit-sensitive detail, and clinical data stay out of notifications and logs.
+
+## Virtual Pharmacy and Rare Medicine Marketplace
+
+- The consumer marketplace is a separate `/market/*` and `/api/v1/market/*` surface. Consumer identities and opaque sessions use dedicated records and cookies; they are never treated as internal, pharmacy-portal, professional, or institutional accounts.
+- Marketplace participation is opt-in per pharmacy and per product. Public reads expose only approved product facts, pharmacy contact/location fields, channel policy, and availability state; private inventory, batches, expiry, suppliers, cost, and exact internal stock are excluded.
+- Availability is derived from active pharmacy-private stock that is positive, non-expired, and non-disposed, less active marketplace reservations. Reservations are locked records and do not decrement physical balances until pharmacy fulfillment.
+- Pickup and pharmacy-managed delivery are explicit reservation modes. Delivery addresses are stored only on the consumer reservation boundary and are not placed in ordinary request logs or pharmacy notifications.
+- Rare requests route only minimal requested medicine and geographic information to eligible opted-in pharmacies. Offers use server-side `Decimal` retail pricing and explicit information-only, request-allowed, prescription-required, or disabled policies; no diagnosis, substitution, OCR, or AI recommendation is part of this boundary.
+- Fulfillment delegates to the existing pharmacy FEFO stock-output service and is guarded for idempotency. Consumer notifications are a separate audience with protected ownership checks and generic status messages.

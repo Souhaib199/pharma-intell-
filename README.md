@@ -113,6 +113,7 @@ Configuration:
 - Pharmacy management is available under `/portal/manage`; it uses separate pharmacy-owned stock records and server-side entitlements. See the backend architecture document for ownership and privacy rules.
 - The professional workspace is available under `/professional`; medical-practice clinical records and equipment procurement are isolated from `/app` and `/portal`. See `docs/architecture/backend-architecture.md` for the clinical privacy and role boundaries.
 - Hospital and clinic institutional workspaces are available under `/institution`; access uses separate facility capabilities and explicit care scope while reusing the professional clinical record boundary.
+- The consumer virtual pharmacy and rare-medicine marketplace is available under `/market`; pharmacy participation is opt-in and managed from `/portal/marketplace`, with internal oversight at `/app/admin/marketplace`.
 - Institutional commercial operations cover scoped orders, receipts, returns, credit notes, and owner-controlled account/pricing administration; see `docs/adr/0013-institutional-commercial-hardening.md`.
 - Intelligence metrics are read-only, tenant-scoped, date-bounded, and use explicit operational semantics rather than inferred revenue or forecasts.
 - Production browser API calls use the deployed frontend's same-origin `/api` path; local development keeps `VITE_API_BASE_URL` configurable.

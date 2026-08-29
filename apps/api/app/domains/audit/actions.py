@@ -155,3 +155,7 @@ class AuditActionCode(StrEnum):
     EQUIPMENT_ASSET_CREATED = "equipment.asset_created"
     SUPPORT_TICKET_CREATED = "support.ticket_created"
     SUPPORT_TICKET_STATUS_CHANGED = "support.ticket_status_changed"
+    MARKETPLACE_SETTINGS_UPDATED = "marketplace.settings_updated"
+    MARKETPLACE_POLICY_UPDATED = "marketplace.policy_updated"
+    MARKETPLACE_OFFER_CREATED = "marketplace.offer_created"
+    MARKETPLACE_RESERVATION_FULFILLED = "marketplace.reservation_fulfilled"

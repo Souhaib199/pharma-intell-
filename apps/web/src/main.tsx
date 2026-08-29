@@ -5,6 +5,7 @@ import App from "./App";
 import "./styles.css";
 import "./features/professional/professional.css";
 import "./features/institutional/institutional.css";
+import "./features/market/market.css";
 
 const rootElement = document.getElementById("root");
 

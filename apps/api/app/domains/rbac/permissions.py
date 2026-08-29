@@ -70,6 +70,9 @@ class PermissionCode(StrEnum):
     COMMERCIAL_RETURNS_MANAGE = "commercial.returns.manage"
     COMMERCIAL_CREDIT_NOTES_READ = "commercial.credit_notes.read"
     COMMERCIAL_CREDIT_NOTES_MANAGE = "commercial.credit_notes.manage"
+    MARKETPLACE_READ = "marketplace.read"
+    MARKETPLACE_MANAGE = "marketplace.manage"
+    MARKETPLACE_POLICY_MANAGE = "marketplace.policy.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -169,6 +172,15 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.COMMERCIAL_RETURNS_MANAGE.value: "Manage institutional commercial returns.",
     PermissionCode.COMMERCIAL_CREDIT_NOTES_READ.value: "Read institutional credit notes.",
     PermissionCode.COMMERCIAL_CREDIT_NOTES_MANAGE.value: "Manage institutional credit notes.",
+    PermissionCode.MARKETPLACE_READ.value: (
+        "Read marketplace participation and pharmacy settings."
+    ),
+    PermissionCode.MARKETPLACE_MANAGE.value: (
+        "Manage marketplace participation and administration."
+    ),
+    PermissionCode.MARKETPLACE_POLICY_MANAGE.value: (
+        "Manage marketplace product visibility and policy."
+    ),
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

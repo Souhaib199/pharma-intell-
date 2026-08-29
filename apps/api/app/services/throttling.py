@@ -87,6 +87,32 @@ class LoginThrottleService:
         except (RedisError, OSError, TimeoutError):
             self._log_degraded("redis_unavailable_on_success_reset")
 
+    async def record_action(self, action: str, identity: str, source: str) -> ThrottleDecision:
+        """Throttle marketplace actions without sharing authentication buckets."""
+        if not self.settings.auth_throttle_enabled or self.redis is None:
+            if self.settings.auth_throttle_enabled and self.redis is None:
+                self._log_degraded("redis_not_configured")
+            return ThrottleDecision(allowed=True, degraded=self.redis is None)
+        key = (
+            f"pharma:market:action:{self._digest(action, identity)}:"
+            f"{self._digest('source', source or 'unknown')}"
+        )
+        try:
+            result = await self.redis.eval(
+                _BUCKET_SCRIPT,
+                1,
+                key,
+                self.settings.market_action_window_seconds,
+            )
+        except (RedisError, OSError, TimeoutError):
+            self._log_degraded("redis_unavailable")
+            return ThrottleDecision(allowed=True, degraded=True)
+        count, ttl = int(result[0]), int(result[1])
+        return ThrottleDecision(
+            allowed=count <= self.settings.market_action_limit,
+            retry_after=max(1, ttl) if count > self.settings.market_action_limit else None,
+        )
+
     def _keys(self, email: str, source: str) -> tuple[str, str, str]:
         account = self._digest("account", email.strip().lower())
         source_digest = self._digest("source", source or "unknown")

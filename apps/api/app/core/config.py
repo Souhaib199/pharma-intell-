@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     portal_invitation_ttl_seconds: int = 86400
     portal_password_reset_ttl_seconds: int = 1800
     portal_email_provider: str | None = None
+    market_session_ttl_seconds: int = 28800
+    market_session_cookie_name: str = "pharma_market_session"
+    market_csrf_cookie_name: str = "pharma_market_csrf"
+    market_request_cooldown_seconds: int = 60
+    market_max_active_requests: int = 10
+    market_max_active_reservations: int = 10
+    market_offer_ttl_hours: int = 48
+    market_reservation_ttl_hours: int = 24
+    market_action_limit: int = 30
+    market_action_window_seconds: int = 60
     frontend_public_base_url: str = "http://localhost:5174"
     csrf_cookie_name: str = "pharma_csrf"
     csrf_header_name: str = "X-CSRF-Token"

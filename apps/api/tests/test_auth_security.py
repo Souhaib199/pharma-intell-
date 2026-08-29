@@ -359,4 +359,7 @@ def test_foundational_permissions_are_bounded() -> None:
         "commercial.returns.manage",
         "commercial.credit_notes.read",
         "commercial.credit_notes.manage",
+        "marketplace.read",
+        "marketplace.manage",
+        "marketplace.policy.manage",
     }
