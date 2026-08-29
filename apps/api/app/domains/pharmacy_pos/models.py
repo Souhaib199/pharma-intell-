@@ -391,6 +391,7 @@ class RetailReturnLine(IDMixin, CreatedAtMixin, Base):
             ondelete="RESTRICT",
         ),
         UniqueConstraint("tenant_id", "id", name="uq_retail_return_lines_tenant_id_id"),
+        UniqueConstraint("tenant_id", "pharmacy_id", "id", name="uq_retail_return_lines_scope_id"),
         Index("ix_retail_return_lines_return", "tenant_id", "pharmacy_id", "return_id"),
     )
 

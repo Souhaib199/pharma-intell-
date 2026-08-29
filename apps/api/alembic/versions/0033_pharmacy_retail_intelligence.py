@@ -161,6 +161,9 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.UniqueConstraint("tenant_id", "id", name="uq_retail_return_lines_tenant_id_id"),
+        sa.UniqueConstraint(
+            "tenant_id", "pharmacy_id", "id", name="uq_retail_return_lines_scope_id"
+        ),
         sa.CheckConstraint(
             "quantity > 0 and refund_amount >= 0 and "
             "(cost_total_snapshot is null or cost_total_snapshot >= 0)",
@@ -331,6 +334,9 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.UniqueConstraint("tenant_id", "id", name="uq_pharmacy_stock_count_lines_tenant_id_id"),
+        sa.UniqueConstraint(
+            "tenant_id", "pharmacy_id", "id", name="uq_pharmacy_stock_count_lines_scope_id"
+        ),
         sa.UniqueConstraint(
             "tenant_id",
             "pharmacy_id",

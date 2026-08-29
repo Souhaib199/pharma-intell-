@@ -600,6 +600,9 @@ class PharmacyStockCountLine(IDMixin, TimestampMixin, Base):
         ),
         UniqueConstraint("tenant_id", "id", name="uq_pharmacy_stock_count_lines_tenant_id_id"),
         UniqueConstraint(
+            "tenant_id", "pharmacy_id", "id", name="uq_pharmacy_stock_count_lines_scope_id"
+        ),
+        UniqueConstraint(
             "tenant_id",
             "pharmacy_id",
             "count_id",

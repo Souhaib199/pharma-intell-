@@ -2,6 +2,7 @@ from datetime import UTC, date
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import UniqueConstraint
 
 from app.db.metadata import target_metadata
 from app.domains.pharmacy_intelligence.service import (
@@ -35,6 +36,24 @@ def test_phase45_tables_and_links_are_registered() -> None:
     assert expected <= set(target_metadata.tables)
     assert "marketplace_reservation_id" in RetailSale.__table__.columns
     assert "retail_return_id" in PharmacyStockMovement.__table__.columns
+
+
+def test_return_line_scope_is_a_valid_composite_foreign_key_target() -> None:
+    unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in RetailReturnLine.__table__.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert ("tenant_id", "pharmacy_id", "id") in unique_columns
+
+
+def test_stock_count_line_scope_is_a_valid_composite_foreign_key_target() -> None:
+    unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in PharmacyStockCountLine.__table__.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert ("tenant_id", "pharmacy_id", "id") in unique_columns
 
 
 def test_private_retail_operation_routes_are_registered() -> None:
