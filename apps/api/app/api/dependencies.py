@@ -17,6 +17,7 @@ from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.equipment.service import EquipmentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.institutional.authorization import InstitutionalContext
+from app.domains.institutional.commercial_admin import InstitutionalCommercialAdminService
 from app.domains.institutional.commercial_service import InstitutionalCommercialService
 from app.domains.institutional.service import InstitutionalAuthService, InstitutionalService
 from app.domains.intelligence.service import IntelligenceService
@@ -319,8 +320,29 @@ def get_institutional_service(
 def get_institutional_commercial_service(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+    request: Request,
 ) -> InstitutionalCommercialService:
-    return InstitutionalCommercialService(session, context)
+    return InstitutionalCommercialService(session, context, request.state.request_id)
+
+
+def get_institutional_returns_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+    request: Request,
+) -> ReturnsService:
+    return ReturnsService(
+        session, actor_user_id=context.user_id, request_id=request.state.request_id
+    )
+
+
+def get_institutional_commercial_admin_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> InstitutionalCommercialAdminService:
+    return InstitutionalCommercialAdminService(
+        session, actor_user_id=actor.user_id, request_id=request.state.request_id
+    )
 
 
 async def get_current_professional_context(

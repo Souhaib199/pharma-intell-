@@ -9,7 +9,7 @@ from app.domains.rbac.models import RoleStatus
 from app.domains.rbac.permissions import FOUNDATIONAL_PERMISSION_CODES
 
 ROLE_KEY_PATTERN = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
-PERMISSION_CODE_PATTERN = re.compile(r"^[a-z]+(?:\.[a-z]+)+$")
+PERMISSION_CODE_PATTERN = re.compile(r"^[a-z]+(?:\.[a-z][a-z0-9_]*)+$")
 
 
 def validate_role_key(value: str) -> str:

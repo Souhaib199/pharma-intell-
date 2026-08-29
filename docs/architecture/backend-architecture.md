@@ -193,6 +193,21 @@ Domain modules may later own their own models, schemas, and services if that str
 - Overdue state is derived from the server date, due date, and outstanding amount. Tax calculation, foreign exchange, gateways, and a general accounting ledger are outside this phase.
 - Finance reads and mutations use `invoices.read`, `invoices.manage`, `payments.read`, `payments.manage`, and `receivables.read`; all records remain tenant-scoped in routes and services.
 
+## Institutional Commercial Operations
+
+- Institutional orders reuse the shared ordering, fulfillment, logistics, and receivables services, while customer-facing routes remain workspace-scoped and internal commercial administration uses a separate permission boundary.
+- Institutional returns reuse the Returns domain. A return is eligible only after a delivered order line, and the server enforces delivered-minus-previously-returned quantity under an order lock. Equipment returns remain outside this medicine-return workflow.
+- Returned institutional medicine is first removed from institutional usable stock and placed in distributor return quarantine with zero sellable quantity. Only the existing quality-approved restock transition creates new sellable stock movements; original movements remain immutable.
+- Credit notes are immutable receivables records linked to an issued invoice and return. Issuing a credit note reduces outstanding exposure through `invoice total - allocated payments - issued credit notes`; it never rewrites an invoice or represents a cash refund.
+- Institutional commercial actions append safe, stable audit codes. Customer timelines and notifications expose only workspace-safe business events; internal audit and notification reads remain permission-controlled.
+- The internal owner surface may manage account terms, credit controls, price precedence, orders, returns, and credit notes through `/api/v1/admin/institutional-commercial`. Institutional users cannot reach that boundary through portal permissions.
+
+## Logging and Privacy
+
+- Request correlation uses `X-Request-ID`; normal HTTP logs contain only request ID, method, normalized path, status, duration, and service name.
+- Request/response bodies, authorization material, cookies, query values, clinical data, customer data, and financial payloads are prohibited from normal request logging. Future log aggregation is a deployment boundary, not a reason to copy operational data into logs.
+- New fields must receive an explicit privacy review before being added to request logs, audit metadata, notifications, or customer timelines.
+
 ## Supplier Purchasing and Receiving
 
 - `domains/purchasing/` owns supplier purchase orders and inbound receiving; supplier and product master data remain owned by `domains/catalog/`.

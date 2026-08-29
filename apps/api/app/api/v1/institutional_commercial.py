@@ -6,11 +6,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies import (
+    get_current_institutional_context,
     get_institutional_commercial_service,
+    get_institutional_returns_service,
     require_portal_csrf_token,
 )
 from app.api.v1.admin._helpers import commit_or_raise
 from app.core.errors import ApplicationError
+from app.domains.institutional.authorization import InstitutionalContext
 from app.domains.institutional.commercial_schemas import (
     CommercialAccountRead,
     CommercialAccountUpdate,
@@ -23,6 +26,7 @@ from app.domains.institutional.commercial_schemas import (
     CustomerPriceCreate,
     DeliveryDestinationCreate,
     DeliveryDestinationRead,
+    InstitutionalAnalyticsRead,
     InstitutionalCatalogItem,
     InstitutionalCatalogPage,
     InstitutionalReceiptCreate,
@@ -38,6 +42,13 @@ from app.domains.institutional.commercial_service import (
     InstitutionalCommercialService,
 )
 from app.domains.portal.schemas import PortalNotificationPage, PortalNotificationRead
+from app.domains.returns.schemas import ReturnCreate, ReturnPage, ReturnRead
+from app.domains.returns.service import (
+    ReturnsConflict,
+    ReturnsNotFound,
+    ReturnsService,
+    ReturnsValidation,
+)
 
 router = APIRouter(prefix="/institution/commercial", tags=["Institutional commercial"])
 
@@ -49,6 +60,14 @@ def _raise(exc: Exception) -> None:
         ) from exc
     if isinstance(exc, InstitutionalCommercialConflict):
         raise ApplicationError(code="conflict", message=str(exc), status_code=409) from exc
+    if isinstance(exc, ReturnsNotFound):
+        raise ApplicationError(
+            code="not_found", message="Resource not found", status_code=404
+        ) from exc
+    if isinstance(exc, ReturnsConflict):
+        raise ApplicationError(code="conflict", message=str(exc), status_code=409) from exc
+    if isinstance(exc, ReturnsValidation):
+        raise ApplicationError(code="validation_error", message=str(exc), status_code=422) from exc
     raise exc
 
 
@@ -426,6 +445,18 @@ async def finance(
         _raise(exc)
 
 
+@router.get("/analytics", response_model=InstitutionalAnalyticsRead)
+async def analytics(
+    service: Annotated[
+        InstitutionalCommercialService, Depends(get_institutional_commercial_service)
+    ],
+) -> InstitutionalAnalyticsRead:
+    try:
+        return InstitutionalAnalyticsRead.model_validate(await service.analytics())
+    except Exception as exc:
+        _raise(exc)
+
+
 @router.get("/notifications", response_model=PortalNotificationPage)
 async def notifications(
     service: Annotated[
@@ -466,5 +497,52 @@ async def mark_notification_read(
             total=result["total"],
             unread_count=result["unread_count"],
         )
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.get("/returns", response_model=ReturnPage)
+async def list_returns(
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+    service: Annotated[ReturnsService, Depends(get_institutional_returns_service)],
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+) -> ReturnPage:
+    try:
+        return await service.list_returns(
+            context.tenant_id,
+            page=page,
+            page_size=page_size,
+            workspace_id=context.workspace.id,
+        )
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.get("/returns/{return_id}", response_model=ReturnRead)
+async def get_return(
+    return_id: UUID,
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+    service: Annotated[ReturnsService, Depends(get_institutional_returns_service)],
+) -> ReturnRead:
+    try:
+        return await service.get_return(
+            context.tenant_id, return_id, workspace_id=context.workspace.id
+        )
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.post("/returns", response_model=ReturnRead, status_code=201)
+async def request_return(
+    data: ReturnCreate,
+    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
+    service: Annotated[ReturnsService, Depends(get_institutional_returns_service)],
+    _: Annotated[None, Depends(require_portal_csrf_token)],
+) -> ReturnRead:
+    try:
+        result = await service.request_from_institution(context, data)
+        await commit_or_raise(service.session)
+        return result
     except Exception as exc:
         _raise(exc)

@@ -59,6 +59,17 @@ class PermissionCode(StrEnum):
     RETURNS_MANAGE = "returns.manage"
     PROFESSIONAL_WORKSPACES_MANAGE = "professional.workspaces.manage"
     EQUIPMENT_MANAGE = "equipment.manage"
+    COMMERCIAL_ACCOUNTS_READ = "commercial.accounts.read"
+    COMMERCIAL_ACCOUNTS_MANAGE = "commercial.accounts.manage"
+    COMMERCIAL_PRICING_READ = "commercial.pricing.read"
+    COMMERCIAL_PRICING_MANAGE = "commercial.pricing.manage"
+    COMMERCIAL_CREDIT_READ = "commercial.credit.read"
+    COMMERCIAL_CREDIT_MANAGE = "commercial.credit.manage"
+    COMMERCIAL_ORDERS_MANAGE = "commercial.orders.manage"
+    COMMERCIAL_RETURNS_READ = "commercial.returns.read"
+    COMMERCIAL_RETURNS_MANAGE = "commercial.returns.manage"
+    COMMERCIAL_CREDIT_NOTES_READ = "commercial.credit_notes.read"
+    COMMERCIAL_CREDIT_NOTES_MANAGE = "commercial.credit_notes.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -147,6 +158,17 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.EQUIPMENT_MANAGE.value: (
         "Manage the customer-safe medical equipment catalog and service workflow."
     ),
+    PermissionCode.COMMERCIAL_ACCOUNTS_READ.value: "Read institutional commercial accounts.",
+    PermissionCode.COMMERCIAL_ACCOUNTS_MANAGE.value: "Manage institutional commercial accounts.",
+    PermissionCode.COMMERCIAL_PRICING_READ.value: "Read institutional pricing assignments.",
+    PermissionCode.COMMERCIAL_PRICING_MANAGE.value: "Manage institutional pricing assignments.",
+    PermissionCode.COMMERCIAL_CREDIT_READ.value: "Read institutional credit exposure.",
+    PermissionCode.COMMERCIAL_CREDIT_MANAGE.value: "Manage institutional credit controls.",
+    PermissionCode.COMMERCIAL_ORDERS_MANAGE.value: "Manage institutional commercial orders.",
+    PermissionCode.COMMERCIAL_RETURNS_READ.value: "Read institutional commercial returns.",
+    PermissionCode.COMMERCIAL_RETURNS_MANAGE.value: "Manage institutional commercial returns.",
+    PermissionCode.COMMERCIAL_CREDIT_NOTES_READ.value: "Read institutional credit notes.",
+    PermissionCode.COMMERCIAL_CREDIT_NOTES_MANAGE.value: "Manage institutional credit notes.",
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

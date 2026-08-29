@@ -42,6 +42,12 @@ class PaymentStatus(StrEnum):
     VOID = "void"
 
 
+class CreditNoteStatus(StrEnum):
+    DRAFT = "draft"
+    ISSUED = "issued"
+    VOID = "void"
+
+
 class DocumentNumberCounter(Base):
     __tablename__ = "document_number_counters"
 
@@ -156,6 +162,99 @@ class InvoiceLine(IDMixin, CreatedAtMixin, Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+
+
+class CreditNote(IDMixin, TimestampMixin, Base):
+    __tablename__ = "credit_notes"
+    __table_args__ = (
+        CheckConstraint("status in ('draft', 'issued', 'void')", name="ck_credit_notes_status"),
+        CheckConstraint(
+            "subtotal >= 0 and total >= 0 and total = subtotal",
+            name="ck_credit_notes_totals_nonnegative",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "workspace_id"],
+            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
+            name="fk_credit_notes_workspace",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "invoice_id"],
+            ["invoices.tenant_id", "invoices.id"],
+            name="fk_credit_notes_invoice",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "return_id"],
+            ["customer_returns.tenant_id", "customer_returns.id"],
+            name="fk_credit_notes_return",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_credit_notes_tenant_id_id"),
+        UniqueConstraint("tenant_id", "credit_note_number", name="uq_credit_notes_number"),
+        UniqueConstraint("tenant_id", "return_id", name="uq_credit_notes_return"),
+        Index("ix_credit_notes_tenant_workspace_status", "tenant_id", "workspace_id", "status"),
+        Index("ix_credit_notes_tenant_invoice", "tenant_id", "invoice_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    workspace_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    invoice_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    return_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    credit_note_number: Mapped[str] = mapped_column(String(32), nullable=False)
+    issue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=CreditNoteStatus.DRAFT.value, server_default="draft"
+    )
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CreditNoteLine(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "credit_note_lines"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_credit_note_lines_quantity_positive"),
+        CheckConstraint(
+            "unit_price >= 0 and amount >= 0 and amount = quantity * unit_price",
+            name="ck_credit_note_lines_amounts",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "credit_note_id"],
+            ["credit_notes.tenant_id", "credit_notes.id"],
+            name="fk_credit_note_lines_note",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "invoice_line_id"],
+            ["invoice_lines.tenant_id", "invoice_lines.id"],
+            name="fk_credit_note_lines_invoice_line",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "return_line_id"],
+            ["return_lines.tenant_id", "return_lines.id"],
+            name="fk_credit_note_lines_return_line",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_credit_note_lines_tenant_id_id"),
+        Index("ix_credit_note_lines_tenant_note", "tenant_id", "credit_note_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    credit_note_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    invoice_line_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    return_line_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
 
 
 class Payment(IDMixin, TimestampMixin, Base):

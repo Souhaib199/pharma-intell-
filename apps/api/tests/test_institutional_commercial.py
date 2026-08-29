@@ -19,6 +19,7 @@ from app.domains.institutional.commercial import (
 from app.domains.institutional.commercial_schemas import (
     CommercialFinanceRead,
     CommercialPaymentCreate,
+    InstitutionalAnalyticsRead,
     InstitutionalReceiptCreate,
     ProcurementConvertRequest,
 )
@@ -26,7 +27,9 @@ from app.domains.institutional.commercial_service import InstitutionalCommercial
 from app.domains.logistics.models import Delivery
 from app.domains.notifications.models import Notification
 from app.domains.orders.models import SalesOrder
-from app.domains.receivables.models import Invoice, Payment
+from app.domains.receivables.models import CreditNote, CreditNoteLine, Invoice, Payment
+from app.domains.returns.models import CustomerReturn, ReturnReceipt
+from app.domains.returns.schemas import InstitutionalReturnReceiptCreate
 from app.main import create_app
 
 
@@ -46,6 +49,11 @@ def test_institutional_commercial_tables_use_scoped_ids_and_decimal_money() -> N
     assert InstitutionalCommercialAccount.__table__.c.credit_limit.type.precision == 18
     assert InstitutionalCustomerPrice.__table__.c.unit_price.type.scale == 2
     assert InstitutionalReceipt.__table__.c.received_at.type.timezone is True
+    assert {"credit_notes", "credit_note_lines"} <= set(target_metadata.tables)
+    assert CreditNote.__table__.c.total.type.scale == 2
+    assert CreditNoteLine.__table__.c.amount.type.precision == 18
+    assert CustomerReturn.__table__.c.customer_workspace_id.nullable is True
+    assert ReturnReceipt.__table__.c.idempotency_key.nullable is True
 
 
 def test_shared_commercial_records_require_exactly_one_customer_owner() -> None:
@@ -78,6 +86,14 @@ def test_price_inputs_are_server_authoritative_and_effective_dated() -> None:
         received_quantity=Decimal("60"),
     )
     assert receipt.idempotency_key == "receipt-001"
+    institutional_receipt = InstitutionalReturnReceiptCreate(
+        return_line_id=uuid4(),
+        distributor_batch_id=uuid4(),
+        quarantine_location_id=uuid4(),
+        quantity=5,
+        idempotency_key="return-receipt-001",
+    )
+    assert institutional_receipt.quantity == 5
 
 
 def test_customer_account_update_cannot_mutate_credit_controls() -> None:
@@ -119,6 +135,16 @@ def test_institutional_role_matrix_keeps_finance_and_clinical_access_separate() 
     )
     assert "institution.commercial.finance.read" not in INSTITUTIONAL_CAPABILITIES["doctor"]
     assert "institution.patient.read" not in INSTITUTIONAL_CAPABILITIES["finance_manager"]
+    assert (
+        "institution.commercial.pricing.manage" not in INSTITUTIONAL_CAPABILITIES["facility_admin"]
+    )
+    assert (
+        "institution.commercial.pricing.manage"
+        not in INSTITUTIONAL_CAPABILITIES["procurement_officer"]
+    )
+    assert (
+        "institution.commercial.account.manage" not in INSTITUTIONAL_CAPABILITIES["facility_admin"]
+    )
 
 
 def test_institutional_notifications_are_workspace_scoped_and_customer_safe() -> None:
@@ -135,8 +161,29 @@ def test_institutional_commercial_routes_are_registered() -> None:
         "/api/v1/institution/commercial/orders/{order_id}/confirm",
         "/api/v1/institution/commercial/receipts",
         "/api/v1/institution/commercial/finance",
+        "/api/v1/institution/commercial/analytics",
+        "/api/v1/institution/commercial/returns",
         "/api/v1/institution/commercial/notifications",
+        "/api/v1/admin/institutional-commercial/workspaces",
+        "/api/v1/admin/institutional-commercial/orders",
+        "/api/v1/admin/institutional-commercial/analytics",
+        "/api/v1/admin/institutional-commercial/credit-notes",
     } <= paths.keys()
+
+
+def test_institutional_analytics_contract_is_workspace_scoped() -> None:
+    result = InstitutionalAnalyticsRead(
+        workspace_id=uuid4(),
+        procurement_spend=Decimal("100000.00"),
+        orders_in_progress=2,
+        deliveries=1,
+        receipts=1,
+        outstanding=Decimal("40000.00"),
+        returns=1,
+        returned_quantity=5,
+        discrepancies=1,
+    )
+    assert result.outstanding == Decimal("40000.00")
 
 
 def test_price_overlap_query_is_tenant_and_workspace_scoped() -> None:

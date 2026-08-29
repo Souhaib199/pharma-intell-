@@ -63,7 +63,7 @@ class Permission(IDMixin, TimestampMixin, Base):
     __tablename__ = "permissions"
     __table_args__ = (
         CheckConstraint(
-            "code ~ '^[a-z]+(\\.[a-z]+)+$'",
+            "code ~ '^[a-z]+(\\.[a-z][a-z0-9_]*)+$'",
             name="ck_permissions_code_format",
         ),
         Index("ix_permissions_code", "code", unique=True),

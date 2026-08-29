@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mixins import utc_now
+from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
 from app.domains.fulfillment.models import Fulfillment, FulfillmentLine, FulfillmentStatus
 from app.domains.institutional.authorization import InstitutionalContext
@@ -72,6 +73,8 @@ from app.domains.orders.models import (
     SalesOrderLine,
 )
 from app.domains.receivables.models import (
+    CreditNote,
+    CreditNoteStatus,
     Invoice,
     InvoiceLine,
     InvoiceStatus,
@@ -79,7 +82,9 @@ from app.domains.receivables.models import (
     PaymentAllocation,
     PaymentStatus,
 )
+from app.domains.returns.models import CustomerReturn, ReturnLine
 from app.domains.tenants.models import Tenant
+from app.services.audit import AuditService
 
 
 class InstitutionalCommercialNotFound(Exception):
@@ -91,9 +96,13 @@ class InstitutionalCommercialConflict(Exception):
 
 
 class InstitutionalCommercialService:
-    def __init__(self, session: AsyncSession, context: InstitutionalContext) -> None:
+    def __init__(
+        self, session: AsyncSession, context: InstitutionalContext, request_id: str | None = None
+    ) -> None:
         self.session = session
         self.context = context
+        self.request_id = request_id
+        self.audit = AuditService(session)
 
     def _require(self, capability: str) -> None:
         self.context.require(capability)
@@ -840,6 +849,7 @@ class InstitutionalCommercialService:
                 Delivery.customer_workspace_id == self.context.workspace.id,
                 Delivery.status == DeliveryStatus.DELIVERED.value,
             )
+            .with_for_update()
         )
         location = await self.session.scalar(
             select(InstitutionInventoryLocation).where(
@@ -939,12 +949,14 @@ class InstitutionalCommercialService:
             self.session.add(batch)
             await self.session.flush()
         balance = await self.session.scalar(
-            select(InstitutionInventoryBalance).where(
+            select(InstitutionInventoryBalance)
+            .where(
                 InstitutionInventoryBalance.tenant_id == self.context.tenant_id,
                 InstitutionInventoryBalance.workspace_id == self.context.workspace.id,
                 InstitutionInventoryBalance.location_id == data.inventory_location_id,
                 InstitutionInventoryBalance.batch_id == batch.id,
             )
+            .with_for_update()
         )
         if balance is None:
             balance = InstitutionInventoryBalance(
@@ -989,7 +1001,11 @@ class InstitutionalCommercialService:
                 )
             )
         await self._event(
-            "receipt_available", receipt.id, f"institution:receipt:{data.idempotency_key}"
+            "delivery_discrepancy"
+            if receipt.status == InstitutionalReceiptStatus.DISCREPANCY.value
+            else "receipt_available",
+            receipt.id,
+            f"institution:receipt:{data.idempotency_key}",
         )
         await self.session.flush()
         return receipt
@@ -1021,7 +1037,17 @@ class InstitutionalCommercialService:
                 )
                 or 0
             )
-            outstanding = invoice.grand_total - paid
+            credits = Decimal(
+                await self.session.scalar(
+                    select(func.coalesce(func.sum(CreditNote.total), 0)).where(
+                        CreditNote.tenant_id == self.context.tenant_id,
+                        CreditNote.invoice_id == invoice.id,
+                        CreditNote.status == CreditNoteStatus.ISSUED.value,
+                    )
+                )
+                or 0
+            )
+            outstanding = max(invoice.grand_total - paid - credits, Decimal("0"))
             total_invoiced += invoice.grand_total
             total_paid += paid
             if invoice.due_date < date.today() and outstanding > 0:
@@ -1039,13 +1065,129 @@ class InstitutionalCommercialService:
                     "due_date": invoice.due_date,
                 }
             )
+        credit_notes = list(
+            (
+                await self.session.scalars(
+                    select(CreditNote).where(
+                        CreditNote.tenant_id == self.context.tenant_id,
+                        CreditNote.workspace_id == self.context.workspace.id,
+                        CreditNote.status == CreditNoteStatus.ISSUED.value,
+                    )
+                )
+            ).all()
+        )
         return {
             "account": account,
             "invoices": result,
             "total_invoiced": total_invoiced,
             "total_paid": total_paid,
-            "outstanding": total_invoiced - total_paid,
+            "outstanding": max(
+                total_invoiced
+                - total_paid
+                - sum((note.total for note in credit_notes), Decimal("0")),
+                Decimal("0"),
+            ),
             "overdue": overdue,
+            "credit_notes": credit_notes,
+        }
+
+    async def analytics(self) -> dict:
+        self._require("institution.commercial.finance.read")
+        workspace_id = self.context.workspace.id
+        order_scope = (
+            SalesOrder.tenant_id == self.context.tenant_id,
+            SalesOrder.customer_workspace_id == workspace_id,
+        )
+        procurement_spend = Decimal(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(SalesOrder.grand_total), 0)).where(
+                    *order_scope,
+                    SalesOrder.status.not_in(
+                        (OrderStatus.DRAFT.value, OrderStatus.CANCELLED.value)
+                    ),
+                )
+            )
+            or 0
+        )
+        orders_in_progress = int(
+            await self.session.scalar(
+                select(func.count(SalesOrder.id)).where(
+                    *order_scope,
+                    SalesOrder.status.in_(
+                        (
+                            OrderStatus.SUBMITTED.value,
+                            OrderStatus.CONFIRMED.value,
+                            OrderStatus.PARTIALLY_FULFILLED.value,
+                            OrderStatus.READY.value,
+                            OrderStatus.DISPATCHED.value,
+                        )
+                    ),
+                )
+            )
+            or 0
+        )
+        deliveries = int(
+            await self.session.scalar(
+                select(func.count(Delivery.id))
+                .join(SalesOrder, SalesOrder.id == Delivery.order_id)
+                .where(
+                    Delivery.tenant_id == self.context.tenant_id,
+                    Delivery.customer_workspace_id == workspace_id,
+                    SalesOrder.customer_workspace_id == workspace_id,
+                )
+            )
+            or 0
+        )
+        receipts = int(
+            await self.session.scalar(
+                select(func.count(InstitutionalReceipt.id)).where(
+                    InstitutionalReceipt.tenant_id == self.context.tenant_id,
+                    InstitutionalReceipt.workspace_id == workspace_id,
+                )
+            )
+            or 0
+        )
+        returns = int(
+            await self.session.scalar(
+                select(func.count(CustomerReturn.id)).where(
+                    CustomerReturn.tenant_id == self.context.tenant_id,
+                    CustomerReturn.customer_workspace_id == workspace_id,
+                )
+            )
+            or 0
+        )
+        returned_quantity = int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(ReturnLine.quantity), 0))
+                .join(CustomerReturn, CustomerReturn.id == ReturnLine.return_id)
+                .where(
+                    ReturnLine.tenant_id == self.context.tenant_id,
+                    CustomerReturn.customer_workspace_id == workspace_id,
+                )
+            )
+            or 0
+        )
+        discrepancies = int(
+            await self.session.scalar(
+                select(func.count(InstitutionalReceipt.id)).where(
+                    InstitutionalReceipt.tenant_id == self.context.tenant_id,
+                    InstitutionalReceipt.workspace_id == workspace_id,
+                    InstitutionalReceipt.status == InstitutionalReceiptStatus.DISCREPANCY.value,
+                )
+            )
+            or 0
+        )
+        finance = await self.finance()
+        return {
+            "workspace_id": workspace_id,
+            "procurement_spend": procurement_spend,
+            "orders_in_progress": orders_in_progress,
+            "deliveries": deliveries,
+            "receipts": receipts,
+            "outstanding": finance["outstanding"],
+            "returns": returns,
+            "returned_quantity": returned_quantity,
+            "discrepancies": discrepancies,
         }
 
     async def create_invoice(self, order_id: UUID) -> Invoice:
@@ -1176,7 +1318,17 @@ class InstitutionalCommercialService:
             )
             or 0
         )
-        outstanding = invoice.grand_total - paid
+        credits = Decimal(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(CreditNote.total), 0)).where(
+                    CreditNote.tenant_id == self.context.tenant_id,
+                    CreditNote.invoice_id == invoice.id,
+                    CreditNote.status == CreditNoteStatus.ISSUED.value,
+                )
+            )
+            or 0
+        )
+        outstanding = max(invoice.grand_total - paid - credits, Decimal("0"))
         if data.amount > outstanding:
             raise InstitutionalCommercialConflict("Payment exceeds invoice outstanding balance.")
         from app.domains.receivables.service import ReceivablesService
@@ -1465,7 +1617,17 @@ class InstitutionalCommercialService:
                 )
                 or 0
             )
-            invoices += max(invoice.grand_total - paid, Decimal("0"))
+            credits = Decimal(
+                await self.session.scalar(
+                    select(func.coalesce(func.sum(CreditNote.total), 0)).where(
+                        CreditNote.tenant_id == self.context.tenant_id,
+                        CreditNote.invoice_id == invoice.id,
+                        CreditNote.status == CreditNoteStatus.ISSUED.value,
+                    )
+                )
+                or 0
+            )
+            invoices += max(invoice.grand_total - paid - credits, Decimal("0"))
         orders = Decimal(
             await self.session.scalar(
                 select(func.coalesce(func.sum(SalesOrder.grand_total), 0)).where(
@@ -1521,6 +1683,44 @@ class InstitutionalCommercialService:
                 "A delivery receipt is available for your review.",
             ),
         }
+        audit_actions = {
+            "procurement.converted_to_order": AuditActionCode.INSTITUTION_ORDER_SUBMITTED,
+            "order_confirmed": AuditActionCode.INSTITUTION_ORDER_CONFIRMED,
+            "order_dispatched": AuditActionCode.DELIVERY_DISPATCHED,
+            "order_delivered": AuditActionCode.DELIVERY_DELIVERED,
+            "receipt_available": AuditActionCode.INSTITUTION_DELIVERY_RECEIVED,
+            "delivery_discrepancy": AuditActionCode.INSTITUTION_DELIVERY_DISCREPANCY_CREATED,
+            "invoice_issued": AuditActionCode.INVOICE_ISSUED,
+            "payment_recorded": AuditActionCode.PAYMENT_RECORDED,
+        }
+        action = audit_actions.get(event_type)
+        if action is not None and self.request_id:
+            await self.audit.record_event(
+                tenant_id=self.context.tenant_id,
+                actor_user_id=self.context.user_id,
+                action_code=action,
+                target_type="institution_order"
+                if "order" in event_type
+                else action.value.split(".")[0],
+                target_id=aggregate_id,
+                request_id=self.request_id,
+            )
+        if event_type == "delivery_discrepancy" and self.request_id:
+            await NotificationService(self.session, self.context.user_id).emit(
+                tenant_id=self.context.tenant_id,
+                event_type=event_type,
+                aggregate_type="institutional_receipt",
+                aggregate_id=aggregate_id,
+                deduplication_key=f"internal:delivery-discrepancy:{aggregate_id}",
+                notification_type=event_type,
+                title="Institutional delivery discrepancy",
+                message="An institutional delivery receipt needs review.",
+                severity=NotificationSeverity.WARNING,
+                required_permission="commercial.orders.manage",
+                entity_type="institutional_receipt",
+                entity_id=aggregate_id,
+            )
+            return
         title, message = labels.get(
             event_type,
             ("Commercial update", "Your institutional commercial workspace was updated."),

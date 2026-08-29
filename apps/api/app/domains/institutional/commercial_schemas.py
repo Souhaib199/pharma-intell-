@@ -160,6 +160,18 @@ class CommercialInvoiceRead(BaseModel):
     due_date: date
 
 
+class InstitutionalCreditNoteRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    credit_note_number: str
+    invoice_id: UUID
+    return_id: UUID
+    status: str
+    currency_code: str
+    total: Decimal
+    issue_date: date | None
+
+
 class CommercialPaymentCreate(BaseModel):
     invoice_id: UUID
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
@@ -176,6 +188,19 @@ class CommercialFinanceRead(BaseModel):
     total_paid: Decimal
     outstanding: Decimal
     overdue: Decimal
+    credit_notes: list[InstitutionalCreditNoteRead] = Field(default_factory=list)
+
+
+class InstitutionalAnalyticsRead(BaseModel):
+    workspace_id: UUID
+    procurement_spend: Decimal
+    orders_in_progress: int
+    deliveries: int
+    receipts: int
+    outstanding: Decimal
+    returns: int
+    returned_quantity: int
+    discrepancies: int
 
 
 class CommercialPaymentRead(BaseModel):

@@ -14,8 +14,9 @@ import { PharmacyExpiryPage, PharmacyInventoryPage, PharmacyManagementHomePage, 
 import { ProfessionalAccountPage, ProfessionalActivationPage, ProfessionalDashboardPage, ProfessionalEquipmentPage, ProfessionalLoginPage, ProfessionalMedicinesPage, ProfessionalPatientPage, ProfessionalPatientsPage, ProfessionalSelectWorkspacePage, ProfessionalSupportPage } from "../../features/professional/ProfessionalPages";
 import { ProfessionalLayout } from "../../features/professional/ProfessionalLayout";
 import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
+import { InstitutionalCommercialPage } from "../../features/admin/institutional/InstitutionalCommercialPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
-import { InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage } from "../../features/institutional/InstitutionalPages";
+import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage, InstitutionalReturnsPage } from "../../features/institutional/InstitutionalPages";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -149,6 +150,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
     <Route path="/institution" element={<InstitutionalProtectedRoute />}>
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<InstitutionalDashboardPage />} />
+      <Route path="analytics" element={<InstitutionalAnalyticsPage />} />
       <Route path="departments" element={<InstitutionalDepartmentsPage />} />
       <Route path="patients" element={<InstitutionalPatientsPage />} />
       <Route path="inventory" element={<InstitutionalInventoryPage />} />
@@ -156,6 +158,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="procurement" element={<InstitutionalProcurementPage />} />
       <Route path="orders" element={<InstitutionalOrdersPage />} />
       <Route path="orders/:orderId" element={<InstitutionalOrderDetailPage />} />
+      <Route path="returns" element={<InstitutionalReturnsPage />} />
       <Route path="finance" element={<InstitutionalFinancePage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
@@ -166,6 +169,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="admin/roles" element={<RolesPage />} />
       <Route path="admin/audit" element={<AuditPage />} />
       <Route path="admin/professional" element={<ProfessionalWorkspacesPage />} />
+      <Route path="admin/institutional-commercial" element={<InstitutionalCommercialPage />} />
       <Route path="pharmacies" element={<PharmaciesPage />} />
       <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
       <Route path="products" element={<ProductsPage />} />
