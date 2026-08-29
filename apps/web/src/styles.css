@@ -239,3 +239,22 @@ nav { display: grid; gap: 4px; }
 @media (max-width: 900px) { .managementForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }.managementForm button { width: 100%; }.managementForm .selectInput { grid-column: 1 / -1; } }
 @media (max-width: 520px) { .managementForm { grid-template-columns: 1fr; }.managementForm .selectInput { grid-column: auto; }.reorderControls { align-items: stretch; flex-wrap: wrap; justify-content: end; }.reorderControls .textInput { width: 76px; } }
 .portalTimeline { display: grid; gap: 0; margin-top: 14px; }.portalTimelineItem { position: relative; display: flex; gap: 12px; min-height: 54px; padding-left: 4px; }.portalTimelineItem:not(:last-child)::after { position: absolute; top: 18px; bottom: 0; left: 8px; width: 1px; content: ""; background: var(--line-strong); }.timelineDot { z-index: 1; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--brand); }.portalTimelineItem div { display: grid; gap: 4px; }.portalTimelineItem strong { font-size: .78rem; }.portalTimelineItem small { color: var(--muted); font-size: .7rem; }.portalNotice { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--surface); font-size: .75rem; }.portalNotice a { color: var(--brand); font-weight: 750; }.portalForm { display: grid; gap: 10px; max-width: 560px; }.formSuccess { padding: 10px 12px; color: #176344; background: #e8f7ef; font-size: .76rem; }
+.posLayout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); gap: 16px; align-items: start; }.posResults { display: grid; gap: 6px; }.posResult { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; width: 100%; padding: 15px 16px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--surface); text-align: left; }.posResult:hover { border-color: var(--brand); background: var(--surface-alt); }.posResult span { display: grid; gap: 5px; min-width: 0; }.posResult small, .posCartRow small { color: var(--muted); font-size: .69rem; }.posResult > svg { color: var(--brand); }.posCart { display: grid; gap: 12px; }.posCartRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }.posCartRow > span { display: grid; gap: 5px; min-width: 0; }.posForm { display: grid; gap: 12px; }.posPriceInput { width: 120px; }.status-completed { color: #14704d; background: #e0f4e9; }.status-draft { color: #87611a; background: #fff4d9; }.status-voided { color: var(--danger); background: #fde9e9; }
+@media (max-width: 900px) { .posLayout { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .posResult { grid-template-columns: minmax(0, 1fr) auto; }.posResult > strong { grid-column: 1; }.posResult > svg { grid-column: 2; grid-row: 1 / span 2; }.posPriceInput { width: 95px; } }
+
+/* Shared product language and brand tokens. */
+:root { --color-primary: #3EB489; --brand: var(--color-primary); --brand-dark: #24795d; --brand-soft: #e5f6ee; }
+:focus-visible { outline-color: rgb(62 180 137 / 42%); }
+.languageSwitcher { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: .7rem; font-weight: 700; }
+.languageSwitcher select { min-height: 32px; padding: 0 25px 0 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--surface); font-size: .72rem; }
+.topbarActions { display: flex; align-items: center; gap: 14px; }
+.marketHeaderTools { display: flex; align-items: center; gap: 12px; }
+.marketBrand > span, .marketPrimary { background: var(--color-primary) !important; }
+.marketBrand, .marketNav a:hover, .marketNav a.active, .marketNavCta, .marketPrimary { color: var(--brand-dark) !important; }
+.marketPrimary { color: #fff !important; border-color: var(--color-primary) !important; }
+.marketNavCta { border-color: var(--color-primary) !important; }
+.professionalMark { background: var(--color-primary) !important; }
+.professionalPrimary { background: var(--color-primary) !important; border-color: var(--color-primary) !important; }
+.professionalPrimary:hover { background: var(--brand-dark) !important; }
+[data-theme="dark"] { --canvas: #101312; --surface: #171a19; --surface-alt: #202624; --ink: #edf5f1; --muted: #aabbb5; --soft: #84958e; --line: #303a36; --line-strong: #46554f; --brand-soft: #1d3d30; --brand-dark: #83d9b4; }

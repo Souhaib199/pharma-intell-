@@ -10,7 +10,7 @@ import type { Product } from "../../../types/api";
 import { PageFrame } from "../OverviewPage";
 
 const today = new Date().toISOString().slice(0, 10);
-const errorMessage = (cause: unknown) => cause instanceof ApiClientError ? cause.message : "Institutional commercial data could not be loaded.";
+const errorMessage = (cause: unknown) => cause instanceof ApiClientError ? cause.message : "Institutional operations could not be loaded.";
 
 export function InstitutionalCommercialPage() {
   const { hasPermission } = useAuth();
@@ -46,9 +46,9 @@ export function InstitutionalCommercialPage() {
   };
   useEffect(load, [canPricing, canManageOrders]);
 
-  if (!hasPermission("commercial.accounts.read")) return <PageFrame title="Institutional commercial" subtitle="Owner-authorized controls for institutional customers."><EmptyState title="Access restricted" message="You do not have permission to view institutional commercial operations." /></PageFrame>;
+  if (!hasPermission("commercial.accounts.read")) return <PageFrame title="Institutional operations" subtitle="Owner-authorized controls for institutional customers."><EmptyState title="Access restricted" message="You do not have permission to view institutional operations." /></PageFrame>;
   const selected = workspaces.find((item) => item.workspace_id === selectedId) || null;
-  return <PageFrame title="Institutional commercial" subtitle="Manage hospital, clinic, and medical-practice accounts without exposing clinical records." sectionLabel="Commercial administration">
+  return <PageFrame title="Institutional operations" subtitle="Manage hospital, clinic, and medical-practice accounts without exposing clinical records." sectionLabel="Institutional administration">
     {error ? <InlineError message={error} onRetry={load} /> : loading ? <LoadingBlock label="Loading commercial operations" /> : <>
       {analytics ? <div className="metricGrid"><div className="metricCard"><div className="metricCardTop"><span>Orders by type</span><BarChart3 size={19} /></div><strong>{Object.values(analytics.orders_by_customer_type).reduce((sum, value) => sum + value, 0)}</strong><small>Institutional orders</small></div><div className="metricCard"><div className="metricCardTop"><span>Outstanding</span><CreditCard size={19} /></div><strong>{analytics.outstanding}</strong><small>Issued exposure after credits</small></div><div className="metricCard"><div className="metricCardTop"><span>Returns</span><Percent size={19} /></div><strong>{analytics.returns}</strong><small>{analytics.returned_quantity} units requested back</small></div></div> : null}
       <section className="sectionBlock"><div className="sectionHeader"><div><p className="eyebrow">Customer workspaces</p><h2>Accounts and credit</h2></div><Building2 size={20} /></div>{!workspaces.length ? <EmptyState title="No institutional workspaces" message="Hospital and clinic workspaces will appear here when provisioned." /> : <div className="settingsGrid"><div className="panel settingsPanel"><label className="formField"><span className="fieldLabel">Workspace</span><select className="selectInput" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>{workspaces.map((item) => <option key={item.workspace_id} value={item.workspace_id}>{item.display_name} · {item.workspace_type}</option>)}</select></label>{selected ? <AccountEditor workspace={selected} canManage={canAccount} onSaved={load} /> : null}</div><div className="panel infoPanel"><p className="eyebrow">Commercial boundary</p><h2>{selected?.display_name || "Select a workspace"}</h2><div className="infoRows">{selected ? <><div><span>Account</span><strong>{selected.account_code || "Not configured"}</strong></div><div><span>Terms</span><strong>{selected.payment_terms_days ?? "Not configured"} days</strong></div><div><span>Exposure</span><strong>{selected.outstanding}</strong></div><div><span>Credit state</span><strong>{selected.credit_hold ? "On hold" : selected.credit_limit ? `Limit ${selected.credit_limit}` : "Not configured"}</strong></div></> : null}</div></div></div>}</section>

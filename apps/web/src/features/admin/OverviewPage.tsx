@@ -7,6 +7,7 @@ import { getAuditEvents, getRoles, getTenant, getUsers } from "../../api/admin";
 import { ApiClientError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { EmptyState, InlineError, LoadingBlock, StatusBadge } from "../../components/ui/Feedback";
+import { useI18n } from "../../lib/i18n";
 import type { AuditEvent, Role, Tenant, User } from "../../types/api";
 
 const dateTime = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -25,5 +26,6 @@ export function OverviewPage() {
 }
 
 export function PageFrame({ title, subtitle, sectionLabel = "Administration", children }: { title: string; subtitle: string; sectionLabel?: string; children: ReactNode }) {
-  return <div className="pageFrame"><div className="pageIntro"><p className="eyebrow">{sectionLabel}</p><h1>{title}</h1><p>{subtitle}</p></div>{children}</div>;
+  const { t } = useI18n();
+  return <div className="pageFrame"><div className="pageIntro"><p className="eyebrow">{t(sectionLabel)}</p><h1>{t(title)}</h1><p>{t(subtitle)}</p></div>{children}</div>;
 }

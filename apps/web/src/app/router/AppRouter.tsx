@@ -20,6 +20,7 @@ import { InstitutionalLayout } from "../../features/institutional/InstitutionalL
 import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage, InstitutionalReturnsPage } from "../../features/institutional/InstitutionalPages";
 import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage, MarketVerifyPage } from "../../features/market/MarketPages";
 import { PortalMarketplacePage } from "../../features/portal/PortalMarketplacePage";
+import { PharmacyPOSPage, PharmacyPOSSaleDetailPage, PharmacyPOSClosingPage, PharmacyPOSReportsPage, PharmacyPOSSettingsPage, PharmacyPOSSalesPage } from "../../features/portal/PharmacyPOSPages";
 import { MarketplaceAdminPage } from "../../features/admin/marketplace/MarketplaceAdminPage";
 import { SystemStatusPage } from "../../features/admin/system/SystemStatusPage";
 
@@ -159,6 +160,12 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="manage/reorder" element={<PharmacyReorderPage />} />
       <Route path="manage/movements" element={<PharmacyMovementsPage />} />
       <Route path="marketplace" element={<PortalMarketplacePage />} />
+      <Route path="pos" element={<PharmacyPOSPage />} />
+      <Route path="pos/sales" element={<PharmacyPOSSalesPage />} />
+      <Route path="pos/sales/:saleId" element={<PharmacyPOSSaleDetailPage />} />
+      <Route path="pos/closing" element={<PharmacyPOSClosingPage />} />
+      <Route path="pos/reports" element={<PharmacyPOSReportsPage />} />
+      <Route path="pos/settings" element={<PharmacyPOSSettingsPage />} />
     </Route>
     <Route path="/professional" element={<ProfessionalProtectedRoute />}>
       <Route index element={<Navigate to="dashboard" replace />} />

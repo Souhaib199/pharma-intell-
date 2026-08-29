@@ -25,6 +25,7 @@ class PortalUserStatus(StrEnum):
 
 class PortalMembershipRole(StrEnum):
     PHARMACY_ADMIN = "pharmacy_admin"
+    CASHIER = "cashier"
     BUYER = "buyer"
     VIEWER = "viewer"
 
@@ -61,7 +62,8 @@ class PharmacyMembership(IDMixin, TimestampMixin, Base):
     __tablename__ = "pharmacy_memberships"
     __table_args__ = (
         CheckConstraint(
-            "role in ('pharmacy_admin', 'buyer', 'viewer')", name="ck_pharmacy_memberships_role"
+            "role in ('pharmacy_admin', 'cashier', 'buyer', 'viewer')",
+            name="ck_pharmacy_memberships_role",
         ),
         CheckConstraint("status in ('active', 'disabled')", name="ck_pharmacy_memberships_status"),
         ForeignKeyConstraint(
@@ -108,7 +110,8 @@ class PortalInvitation(IDMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("length(email) between 3 and 320", name="ck_portal_invitations_email"),
         CheckConstraint(
-            "role in ('pharmacy_admin', 'buyer', 'viewer')", name="ck_portal_invitations_role"
+            "role in ('pharmacy_admin', 'cashier', 'buyer', 'viewer')",
+            name="ck_portal_invitations_role",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "pharmacy_id"],

@@ -13,6 +13,7 @@ class PharmacyProductCreate(BaseModel):
     dosage_form: str | None = Field(default=None, max_length=80)
     pack_size: str | None = Field(default=None, max_length=120)
     stock_unit: str = Field(default="unit", min_length=1, max_length=32)
+    retail_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
 
 
 class PharmacyProductRead(BaseModel):
@@ -25,6 +26,7 @@ class PharmacyProductRead(BaseModel):
     pack_size: str | None
     stock_unit: str
     active: bool
+    retail_price: Decimal | None = None
     total_quantity: int = 0
     usable_quantity: int = 0
     low_stock: bool = False

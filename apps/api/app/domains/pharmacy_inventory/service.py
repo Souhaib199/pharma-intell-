@@ -99,6 +99,7 @@ class PharmacyInventoryService:
             dosage_form=data.dosage_form.strip() if data.dosage_form else None,
             pack_size=data.pack_size.strip() if data.pack_size else None,
             stock_unit=data.stock_unit.strip(),
+            retail_price=data.retail_price,
         )
         if catalog is not None:
             product.name = data.name.strip() or catalog.commercial_name
@@ -579,6 +580,7 @@ class PharmacyInventoryService:
             "pack_size": product.pack_size,
             "stock_unit": product.stock_unit,
             "active": product.active,
+            "retail_price": product.retail_price,
             "total_quantity": total,
             "usable_quantity": usable,
             "low_stock": policy is not None and policy.enabled and usable <= policy.reorder_point,

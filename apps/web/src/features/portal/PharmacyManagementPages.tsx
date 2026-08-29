@@ -5,14 +5,15 @@ import { ApiClientError } from "../../api/client";
 import { addPharmacyProduct, addPharmacyStock, getPharmacyExpiry, getPharmacyManagementAccess, getPharmacyMovements, getPharmacyProduct, getPharmacyProducts, getPharmacyReorder, getPharmacySummary, removePharmacyStock, savePharmacyReorder } from "../../api/portal";
 import { EmptyState, InlineError, LoadingBlock, StatusBadge } from "../../components/ui/Feedback";
 import type { FeatureEntitlementPage, PharmacyBatch, PharmacyMovement, PharmacyProduct, PharmacyProductDetail, PharmacyReorderPolicy, PharmacySummary } from "../../types/api";
+import { useI18n } from "../../lib/i18n";
 
 function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   const [state, setState] = useState<{ data: T | null; error: string; loading: boolean }>({ data: null, error: "", loading: true });
   useEffect(() => { let active = true; setState({ data: null, error: "", loading: true }); load().then((data) => active && setState({ data, error: "", loading: false })).catch((error) => active && setState({ data: null, error: error instanceof ApiClientError ? error.message : "Unable to load pharmacy inventory.", loading: false })); return () => { active = false; }; }, deps);
   return state;
 }
-function Heading({ title, detail }: { title: string; detail: string }) { return <div className="portalHeading"><div><p className="eyebrow">Pharmacy management</p><h1>{title}</h1><p>{detail}</p></div></div>; }
-function State({ loading, error, children }: { loading: boolean; error: string; children: ReactNode }) { if (loading) return <LoadingBlock label="Loading pharmacy inventory" />; if (error) return <InlineError message={error} />; return <>{children}</>; }
+function Heading({ title, detail }: { title: string; detail: string }) { const { t } = useI18n(); return <div className="portalHeading"><div><p className="eyebrow">{t("Pharmacy management")}</p><h1>{t(title)}</h1><p>{t(detail)}</p></div></div>; }
+function State({ loading, error, children }: { loading: boolean; error: string; children: ReactNode }) { const { t } = useI18n(); if (loading) return <LoadingBlock label={t("Loading pharmacy inventory")} />; if (error) return <InlineError message={error} />; return <>{children}</>; }
 
 export function PharmacyManagementHomePage() {
   const access = useLoad<FeatureEntitlementPage>(() => getPharmacyManagementAccess(), []);

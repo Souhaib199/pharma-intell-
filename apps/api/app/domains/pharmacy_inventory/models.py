@@ -90,6 +90,7 @@ class PharmacyProduct(IDMixin, TimestampMixin, Base):
     active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    retail_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
 
 
 class PharmacyInventoryBatch(IDMixin, TimestampMixin, Base):
@@ -340,6 +341,10 @@ class PharmacyStockMovement(IDMixin, CreatedAtMixin, Base):
     reference: Mapped[str | None] = mapped_column(String(180), nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     actor_portal_user_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    retail_sale_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    retail_sale_line_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )

@@ -5,7 +5,7 @@ export type ApiPage<T> = {
   total: number;
 };
 
-export type PortalRole = "pharmacy_admin" | "buyer" | "viewer";
+export type PortalRole = "pharmacy_admin" | "cashier" | "buyer" | "viewer";
 export type PortalMe = {
   portal_user_id: string;
   tenant_id: string;
@@ -46,7 +46,7 @@ export type PortalNotificationPage = ApiPage<PortalNotification> & { unread_coun
 export type PortalInvitationPreview = { status: "valid" | "expired" | "revoked" | "accepted" | "pharmacy_inactive" | "pharmacy_suspended" | "invalid"; email: string | null; pharmacy_name: string | null; expires_at: string | null };
 export type FeatureEntitlement = { feature_code: string; state: "locked" | "unlocked"; source: "manual" | "automatic"; metric: "fulfilled_order_count" | "fulfilled_order_value" | "manual" | null; threshold: string | number | null; progress: string | number | null };
 export type FeatureEntitlementPage = { workspace_id: string; workspace_type: "pharmacy" | "medical_practice" | "clinic" | "hospital"; items: FeatureEntitlement[] };
-export type PharmacyProduct = { id: string; name: string; barcode_gtin: string | null; manufacturer: string | null; dosage_form: string | null; pack_size: string | null; stock_unit: string; active: boolean; total_quantity: number; usable_quantity: number; low_stock: boolean; reorder_point: number | null; target_stock: number | null };
+export type PharmacyProduct = { id: string; name: string; barcode_gtin: string | null; manufacturer: string | null; dosage_form: string | null; pack_size: string | null; stock_unit: string; active: boolean; retail_price: string | number | null; total_quantity: number; usable_quantity: number; low_stock: boolean; reorder_point: number | null; target_stock: number | null };
 export type PharmacySummary = { products: number; units: number; low_stock: number; out_of_stock: number; expiring: number; expired: number };
 export type PharmacyBatch = { id: string; product_id: string; lot_number: string; expiry_date: string; received_date: string; quantity: number; usable_quantity: number; disposed_quantity: number; expired: boolean; days_to_expiry: number };
 export type PharmacyProductDetail = PharmacyProduct & { batches: PharmacyBatch[] };

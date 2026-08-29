@@ -89,6 +89,19 @@ PORTAL_CAPABILITIES = {
             "marketplace.requests.manage",
             "marketplace.reservations.manage",
             "marketplace.settings.manage",
+            "pos.read",
+            "pos.sell",
+            "pos.discount",
+            "pos.void",
+            "pos.close",
+            "pos.reports",
+            "pos.settings",
+        }
+    ),
+    PortalMembershipRole.CASHIER.value: frozenset(
+        {
+            "pos.read",
+            "pos.sell",
         }
     ),
     PortalMembershipRole.BUYER.value: frozenset(
