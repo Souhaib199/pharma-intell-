@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -108,6 +109,33 @@ async def test_issued_prescription_is_immutable() -> None:
 
     assert result is prescription
     service.session.flush.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_patient_summary_returns_detailed_prescriptions() -> None:
+    session = AsyncMock()
+    session.scalars.side_effect = [
+        SimpleNamespace(all=lambda: []),
+        SimpleNamespace(all=lambda: []),
+        SimpleNamespace(all=lambda: []),
+        SimpleNamespace(all=lambda: []),
+    ]
+    context = _context(ProfessionalRole.DOCTOR.value)
+    service = ProfessionalService(session, context)
+    patient_id = uuid4()
+    prescription_id = uuid4()
+    now = datetime.now(UTC)
+    service.get_patient = AsyncMock(return_value=SimpleNamespace(id=patient_id, created_at=now))
+    service._prescriptions = AsyncMock(
+        return_value=[SimpleNamespace(id=prescription_id, created_at=now)]
+    )
+    detail = {"id": prescription_id, "created_at": now, "lines": []}
+    service.prescription_detail = AsyncMock(return_value=detail)
+
+    result = await service.summary(patient_id)
+
+    assert result["recent_prescriptions"] == [detail]
+    service.prescription_detail.assert_awaited_once_with(prescription_id)
 
 
 def test_equipment_request_detail_schema_is_customer_safe() -> None:

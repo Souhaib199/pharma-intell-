@@ -520,6 +520,9 @@ class ProfessionalService:
             ).all()
         )
         prescriptions = await self._prescriptions(patient.id)
+        prescription_details = [
+            await self.prescription_detail(item.id) for item in prescriptions[:5]
+        ]
         timeline = [
             {
                 "event_type": "patient.created",
@@ -570,7 +573,7 @@ class ProfessionalService:
             "conditions": conditions,
             "medications": medications,
             "recent_encounter": encounters[0] if encounters else None,
-            "recent_prescriptions": prescriptions[:5],
+            "recent_prescriptions": prescription_details,
             "timeline": timeline,
         }
 

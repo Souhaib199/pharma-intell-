@@ -61,6 +61,16 @@ def test_private_inventory_timestamps_are_utc_and_ids_are_unique() -> None:
     assert product.created_at.tzinfo == UTC
 
 
+def test_private_inventory_database_defaults_use_utc_callables() -> None:
+    balance = PharmacyInventoryBalance.__table__.c
+    movement = PharmacyStockMovement.__table__.c
+
+    assert balance.created_at.default.arg(None).tzinfo == UTC
+    assert balance.updated_at.default.arg(None).tzinfo == UTC
+    assert balance.updated_at.onupdate.arg(None).tzinfo == UTC
+    assert movement.occurred_at.default.arg(None).tzinfo == UTC
+
+
 @pytest.mark.anyio
 async def test_fefo_output_locks_only_the_authenticated_pharmacy_scope() -> None:
     session = Mock()

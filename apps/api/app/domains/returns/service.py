@@ -84,16 +84,30 @@ class ReturnsService:
 
     async def request_from_portal(self, context: PortalContext, data: ReturnCreate) -> ReturnRead:
         order = await self.session.scalar(
-            select(SalesOrder).where(
+            select(SalesOrder)
+            .where(
                 SalesOrder.tenant_id == context.membership.tenant_id,
                 SalesOrder.id == data.order_id,
                 SalesOrder.pharmacy_id == context.membership.pharmacy_id,
             )
+            .with_for_update()
         )
         if order is None:
             raise ReturnsNotFound
         if order.status in {"draft", "cancelled"}:
             raise ReturnsConflict("Only submitted orders can be returned.")
+        if data.idempotency_key:
+            existing = await self.session.scalar(
+                select(CustomerReturn).where(
+                    CustomerReturn.tenant_id == order.tenant_id,
+                    CustomerReturn.pharmacy_id == order.pharmacy_id,
+                    CustomerReturn.idempotency_key == data.idempotency_key,
+                )
+            )
+            if existing is not None:
+                if existing.order_id != order.id:
+                    raise ReturnsConflict("Return idempotency key is already in use.")
+                return await self.get_return(order.tenant_id, existing.id)
         delivery_status = await self.session.scalar(
             select(Delivery.status).where(
                 Delivery.tenant_id == context.membership.tenant_id,
@@ -120,8 +134,42 @@ class ReturnsService:
         if len(requested_ids) != len(data.lines) or not requested_ids.issubset(lines):
             raise ReturnsValidation("Each return line must belong to the selected order.")
         for item in data.lines:
-            if item.quantity > lines[item.order_line_id].requested_quantity:
-                raise ReturnsValidation("Return quantity cannot exceed the ordered quantity.")
+            line = lines[item.order_line_id]
+            delivered = int(
+                await self.session.scalar(
+                    select(func.coalesce(func.sum(FulfillmentLine.quantity), 0))
+                    .join(Fulfillment, Fulfillment.id == FulfillmentLine.fulfillment_id)
+                    .join(Delivery, Delivery.fulfillment_id == Fulfillment.id)
+                    .where(
+                        FulfillmentLine.tenant_id == order.tenant_id,
+                        FulfillmentLine.order_line_id == line.id,
+                        Delivery.order_id == order.id,
+                        Delivery.pharmacy_id == order.pharmacy_id,
+                        Delivery.status.in_(
+                            {DeliveryStatus.DISPATCHED.value, DeliveryStatus.DELIVERED.value}
+                        ),
+                    )
+                )
+                or 0
+            )
+            returned = int(
+                await self.session.scalar(
+                    select(func.coalesce(func.sum(ReturnLine.quantity), 0))
+                    .join(CustomerReturn, CustomerReturn.id == ReturnLine.return_id)
+                    .where(
+                        ReturnLine.tenant_id == order.tenant_id,
+                        ReturnLine.order_line_id == line.id,
+                        CustomerReturn.pharmacy_id == order.pharmacy_id,
+                        CustomerReturn.order_id == order.id,
+                        CustomerReturn.status != ReturnStatus.REJECTED.value,
+                    )
+                )
+                or 0
+            )
+            if item.quantity > delivered - returned:
+                raise ReturnsValidation(
+                    "Return quantity cannot exceed delivered quantity not already returned."
+                )
         customer_return = CustomerReturn(
             tenant_id=order.tenant_id,
             pharmacy_id=order.pharmacy_id,
@@ -545,7 +593,6 @@ class ReturnsService:
                     source_location_id=None,
                     destination_location_id=location.id,
                     quantity=data.quantity,
-                    idempotency_key=data.idempotency_key,
                     movement_type=MovementType.RETURN_RECEIPT.value,
                     movement_group_id=item.id,
                     reference=str(item.id),
@@ -987,10 +1034,9 @@ class ReturnsService:
             event_type=event_type,
             aggregate_type="customer_return",
             aggregate_id=return_id,
-            notification_type=event_type,
+            event_key=f"portal:institution:return:{event_type}:{return_id}",
             title=title,
             message=message,
             severity=severity,
-            entity_type="return",
-            entity_id=return_id,
+            required_permission="institution.commercial.orders.read",
         )

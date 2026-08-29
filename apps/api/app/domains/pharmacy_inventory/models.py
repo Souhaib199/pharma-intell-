@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, IDMixin, TimestampMixin
+from app.db.mixins import CreatedAtMixin, IDMixin, TimestampMixin, utc_now
 
 
 class PharmacyStockMovementType(StrEnum):
@@ -184,13 +184,13 @@ class PharmacyInventoryBalance(Base):
     batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=func.now, server_default=func.now()
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=func.now,
-        onupdate=func.now,
+        default=utc_now,
+        onupdate=utc_now,
         server_default=func.now(),
     )
 
@@ -341,7 +341,7 @@ class PharmacyStockMovement(IDMixin, CreatedAtMixin, Base):
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     actor_portal_user_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=func.now, server_default=func.now()
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
 
 
