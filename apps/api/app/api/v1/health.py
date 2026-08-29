@@ -20,6 +20,15 @@ def health_check() -> dict[str, str]:
     }
 
 
+@router.get("/health/version")
+def health_version(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, str]:
+    return {
+        "service": "pharma-intelligence-api",
+        "app_version": settings.app_version,
+        "build_version": settings.build_version,
+    }
+
+
 @router.get("/health/ready")
 async def readiness(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse:
     checks = {"database": "unavailable", "redis": "unavailable"}
