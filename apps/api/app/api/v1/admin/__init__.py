@@ -9,6 +9,7 @@ from app.api.v1.admin import (
     marketplace,
     professional,
     roles,
+    system,
     tenant,
     users,
 )
@@ -22,3 +23,4 @@ router.include_router(professional.router)
 router.include_router(equipment.router)
 router.include_router(institutional_commercial.router)
 router.include_router(marketplace.router)
+router.include_router(system.router)

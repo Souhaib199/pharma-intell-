@@ -28,6 +28,10 @@ class MarketLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class MarketVerificationConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=512)
+
+
 class MarketMeRead(BaseModel):
     consumer_id: UUID
     email: str
@@ -206,6 +210,17 @@ class MarketNotificationPage(BaseModel):
     page_size: int
     total: int
     unread_count: int
+
+
+class MarketNotificationPreferenceUpdate(BaseModel):
+    notification_type: str = Field(min_length=1, max_length=80)
+    channel: str = Field(pattern="^(in_app|email)$")
+    enabled: bool
+
+
+class MarketNotificationPreferenceRead(MarketNotificationPreferenceUpdate):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
 
 
 class MarketplacePharmacySettingsRead(BaseModel):

@@ -91,6 +91,7 @@ const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${
 const json = (body: unknown, extra: Record<string, string> = {}) => ({ method: "POST", headers: { "Content-Type": "application/json", ...extra }, body: JSON.stringify(body) });
 
 export const marketRegister = (body: { email: string; password: string; first_name: string; last_name: string; phone?: string }) => apiRequest<MarketMe>("/api/v1/market/auth/register", json(body));
+export const marketVerifyEmail = (token: string) => apiRequest<{ status: string }>("/api/v1/market/auth/verify", json({ token }));
 export const marketLogin = (email: string, password: string) => apiRequest<MarketMe>("/api/v1/market/auth/login", json({ email, password }));
 export const marketLogout = () => apiRequest<void>("/api/v1/market/auth/logout", { method: "POST" });
 export const marketMe = () => apiRequest<MarketMe>("/api/v1/market/me");

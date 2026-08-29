@@ -48,6 +48,7 @@ from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
 from app.services.authorization import CurrentActor
 from app.services.deletion import DeletionService
+from app.services.email import get_email_provider
 from app.services.throttling import LoginThrottleService
 
 
@@ -257,7 +258,7 @@ def get_portal_auth_service(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> PortalAuthService:
-    return PortalAuthService(session, settings)
+    return PortalAuthService(session, settings, get_email_provider(settings))
 
 
 def get_portal_service(

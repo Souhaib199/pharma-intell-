@@ -159,3 +159,5 @@ class AuditActionCode(StrEnum):
     MARKETPLACE_POLICY_UPDATED = "marketplace.policy_updated"
     MARKETPLACE_OFFER_CREATED = "marketplace.offer_created"
     MARKETPLACE_RESERVATION_FULFILLED = "marketplace.reservation_fulfilled"
+    MARKETPLACE_DELIVERY_STATUS_UPDATED = "marketplace.delivery_status_updated"
+    MARKETPLACE_CONSUMER_VERIFIED = "marketplace.consumer_verified"

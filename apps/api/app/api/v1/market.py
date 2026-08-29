@@ -20,6 +20,8 @@ from app.domains.marketplace.schemas import (
     MarketMedicinePage,
     MarketMeRead,
     MarketNotificationPage,
+    MarketNotificationPreferenceRead,
+    MarketNotificationPreferenceUpdate,
     MarketOfferRead,
     MarketRegisterRequest,
     MarketRequestCreate,
@@ -27,6 +29,7 @@ from app.domains.marketplace.schemas import (
     MarketRequestRead,
     MarketReservationCreate,
     MarketReservationPage,
+    MarketVerificationConfirm,
 )
 from app.domains.marketplace.service import (
     MarketplaceAuthService,
@@ -104,13 +107,44 @@ async def register(
             status_code=HTTPStatus.TOO_MANY_REQUESTS,
         )
     try:
-        consumer, token = await service.register(data)
+        consumer, token, verification_token = await service.register(data)
+        await service.session.commit()
+        await service.dispatch_verification(consumer, verification_token)
         await service.session.commit()
     except Exception as exc:
         _raise(exc)
     context = await service.resolve_session(token)
     _set_cookies(response, settings, token)
     return _me(context)  # type: ignore[arg-type]
+
+
+@router.post("/auth/verify")
+async def verify_email(
+    data: MarketVerificationConfirm,
+    service: Annotated[MarketplaceAuthService, Depends(get_marketplace_auth_service)],
+) -> dict[str, str]:
+    try:
+        await service.verify_email(data.token)
+        await service.session.commit()
+        return {"status": "verified"}
+    except Exception as exc:
+        _raise(exc)
+
+
+@router.post("/auth/resend-verification")
+async def resend_verification(
+    context: Annotated[MarketplaceContext, Depends(get_current_marketplace_context)],
+    service: Annotated[MarketplaceAuthService, Depends(get_marketplace_auth_service)],
+    _: Annotated[None, Depends(require_marketplace_csrf_token)],
+) -> dict[str, str]:
+    try:
+        raw_token, _ = await service.issue_verification(context.consumer)
+        await service.session.commit()
+        await service.dispatch_verification(context.consumer, raw_token)
+        await service.session.commit()
+        return {"status": "If verification is required, instructions will be sent."}
+    except Exception as exc:
+        _raise(exc)
 
 
 @router.post("/auth/login", response_model=MarketMeRead)
@@ -364,3 +398,18 @@ async def read_notification(
     except Exception as exc:
         _raise(exc)
     return Response(status_code=204)
+
+
+@router.put("/notifications/preferences", response_model=MarketNotificationPreferenceRead)
+async def notification_preference(
+    data: MarketNotificationPreferenceUpdate,
+    context: Annotated[MarketplaceContext, Depends(get_current_marketplace_context)],
+    service: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+    _: Annotated[None, Depends(require_marketplace_csrf_token)],
+) -> MarketNotificationPreferenceRead:
+    try:
+        result = await service.set_notification_preference(context.consumer.id, data)
+        await commit_or_raise(service.session)
+        return result
+    except Exception as exc:
+        _raise(exc)

@@ -159,6 +159,22 @@ class MarketplaceConsumerSession(IDMixin, TimestampMixin, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MarketplaceConsumerEmailVerificationToken(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "marketplace_consumer_email_verification_tokens"
+    __table_args__ = (
+        ForeignKeyConstraint(["consumer_id"], ["marketplace_consumers.id"], ondelete="CASCADE"),
+        UniqueConstraint("token_hash", name="uq_market_consumer_verification_token_hash"),
+        Index("ix_market_consumer_verification_consumer_expiry", "consumer_id", "expires_at"),
+        Index("ix_market_consumer_verification_expiry", "expires_at"),
+    )
+
+    consumer_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class MarketplacePharmacySettings(IDMixin, TimestampMixin, Base):
     __tablename__ = "marketplace_pharmacy_settings"
     __table_args__ = (
@@ -484,6 +500,9 @@ class MarketplaceReservation(IDMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     sale_movement_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    fulfillment_operation_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True), nullable=True
     )
     fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -249,6 +249,7 @@ class PharmacyInventoryService:
                 quantity,
                 "out",
                 movement_type,
+                reference=data.reference,
                 reason=data.reason,
                 locked_balance=balance,
             )

@@ -205,8 +205,12 @@ async def request_password_reset(
     source = request.client.host if request.client else "unknown"
     decision = await throttle.record_attempt(data.email, source)
     if decision.allowed:
-        await service.request_password_reset(data.email)
+        result = await service.request_password_reset(data.email)
         await service.session.commit()
+        if result is not None:
+            user, raw_token = result
+            await service.dispatch_password_reset(user, raw_token)
+            await service.session.commit()
     return {"status": "If the account is eligible, recovery instructions will be sent."}
 
 

@@ -75,6 +75,7 @@ class PharmacyStockOutputCreate(BaseModel):
     quantity: int = Field(gt=0, le=1_000_000)
     output_type: str = Field(min_length=1, max_length=32)
     reason: str | None = Field(default=None, max_length=500)
+    reference: str | None = Field(default=None, max_length=180)
 
 
 class PharmacyStockAdjustmentCreate(BaseModel):

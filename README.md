@@ -84,6 +84,8 @@ make test
 make check
 ```
 
+Operational maintenance uses the operator-only commands `cleanup-sessions`, `cleanup-tokens`, and `cleanup-communications`; backup/restore and migration procedures are documented under `docs/operations/`.
+
 Use `make format` to apply backend Ruff formatting explicitly; `make check` does not mutate source files.
 
 Continuous integration runs backend tests, Python compile checks, frontend production build, Docker Compose configuration validation, and basic repository hygiene checks on pushes and pull requests to `main`. Secret scanning should still be enforced through GitHub security features; CI only blocks obvious tracked env/key files.

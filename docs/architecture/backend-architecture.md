@@ -55,6 +55,24 @@ Dependencies should flow downward. Lower layers must not import higher layers.
 - Raw server access logs that include full URLs or headers should stay disabled unless they pass privacy review.
 - Future production log aggregation can be added outside the application process without changing domain code.
 
+## Communications and Operations
+
+- Transactional email is behind a provider-neutral interface. `disabled` is the safe default; SMTP and test providers are adapters, not business dependencies.
+- Communication intents are persisted in `communication_deliveries` with a unique deduplication key, bounded retry metadata, and no message body or raw token. Delivery workers must be bounded and must not treat failed delivery as successful user action.
+- Consumer verification and password recovery persist only token hashes. Public recovery responses remain generic, and email provider failures never expose provider details.
+- Marketplace notifications to pharmacy portal members are safe, deduplicated, and scoped to the tenant and pharmacy. Consumer notifications must not include medicine, address, health, or financial details unless explicitly reviewed.
+- Marketplace delivery status uses an explicit forward-only transition matrix. Inventory is deducted only by fulfillment, never by a delivery status update. FEFO movements from one fulfillment share an operation reference for reconciliation and idempotency review.
+- Readiness checks database and Redis with bounded timeouts; liveness remains dependency-free. Redis is required by production configuration for throttling, while local development may run without it.
+- Request logs contain only correlation ID, method, normalized route, status, duration, and service name. Sensitive bodies, headers, cookies, query values, and response content are prohibited by default.
+- Document storage has a local-development adapter and a replaceable S3-compatible boundary. Production must configure durable object storage before enabling document workflows; local filesystem storage is not a production backup.
+- Cleanup of expired sessions and tokens is an operator maintenance action. Audit history is append-only and is not part of routine cleanup.
+
+## Tenant Isolation and Database Security
+
+- Tenant ownership and service-layer scope checks remain mandatory for every tenant-owned operation. IDs are opaque UUIDs; cross-tenant identifiers return generic not-found results.
+- PostgreSQL row-level security is a planned defense-in-depth layer, not yet enabled. Activation requires a transaction-local tenant context, policies covering every tenant-owned table, an operator bypass policy, migration tests, and connection-pool reset guarantees. See `docs/adr/0005-postgresql-row-level-security.md`.
+- Database pool sizing is configurable and bounded. Async application access uses SQLAlchemy 2.x with `pool_pre_ping`; Alembic uses a null pool and remains the only schema-change path.
+
 ## Owner-Safe Deletion
 
 - Hard deletion is an explicit service operation, never a generic cascade or a frontend-only capability.

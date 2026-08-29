@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
+from app.domains.communications.service import CommunicationService
 from app.domains.fulfillment.models import Fulfillment
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance, StockLocation
 from app.domains.logistics.models import Delivery, DeliveryStatus
@@ -63,6 +64,7 @@ from app.domains.receivables.service import ReceivablesService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
+from app.services.email import EmailMessage, EmailProvider, get_email_provider
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
 
@@ -146,7 +148,9 @@ class PortalContext:
 
 
 class PortalAuthService:
-    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+    def __init__(
+        self, session: AsyncSession, settings: Settings, email_provider: EmailProvider | None = None
+    ) -> None:
         self.session = session
         self.settings = settings
         self.passwords = PasswordHasherService(
@@ -156,6 +160,7 @@ class PortalAuthService:
             hash_len=settings.password_hash_hash_len,
             salt_len=settings.password_hash_salt_len,
         )
+        self.email_provider = email_provider or get_email_provider(settings)
 
     async def authenticate(self, email: str, password: str) -> tuple[PortalContext, str] | None:
         result = await self.session.execute(
@@ -342,13 +347,13 @@ class PortalAuthService:
         )
         return int(result.rowcount or 0)
 
-    async def request_password_reset(self, email: str) -> None:
+    async def request_password_reset(self, email: str) -> tuple[PortalUser, str] | None:
         """Create a reset record without revealing whether the email is registered."""
         user = await self.session.scalar(
             select(PortalUser).where(PortalUser.normalized_email == normalize_email(email))
         )
         if user is None or user.status != PortalUserStatus.ACTIVE.value:
-            return
+            return None
         membership = await self.session.scalar(
             select(PharmacyMembership).where(
                 PharmacyMembership.tenant_id == user.tenant_id,
@@ -357,8 +362,37 @@ class PortalAuthService:
             )
         )
         if membership is None:
+            return None
+        _, raw_token = await self._create_password_reset(user, membership.pharmacy_id, None)
+        return user, raw_token
+
+    async def dispatch_password_reset(self, user: PortalUser, raw_token: str) -> None:
+        delivery = await CommunicationService(self.session).enqueue(
+            tenant_id=user.tenant_id,
+            recipient_type="portal_user",
+            recipient_id=user.id,
+            template_key="portal_password_reset",
+            provider=self.email_provider.name,
+            deduplication_key=f"portal:password-reset:{user.id}:{hash_session_token(raw_token)}",
+        )
+        if not self.email_provider.configured:
+            await CommunicationService(self.session).mark_failed(delivery, "email_not_configured")
             return
-        await self._create_password_reset(user, membership.pharmacy_id, None)
+        try:
+            await self.email_provider.send(
+                EmailMessage(
+                    recipient=user.email,
+                    subject="Reset your Pharma Intelligence password",
+                    text_body=(
+                        "Reset your Pharma Intelligence password at "
+                        f"{self.settings.frontend_public_base_url}/portal/reset?token={raw_token}."
+                    ),
+                )
+            )
+        except Exception:
+            await CommunicationService(self.session).mark_failed(delivery, "provider_failure")
+        else:
+            await CommunicationService(self.session).mark_sent(delivery)
 
     async def create_password_reset_for_member(
         self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID

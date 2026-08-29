@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     portal_invitation_ttl_seconds: int = 86400
     portal_password_reset_ttl_seconds: int = 1800
     portal_email_provider: str | None = None
+    email_provider: Literal["disabled", "smtp", "test"] = "disabled"
+    email_from_address: str | None = None
+    email_from_name: str = "Pharma Intelligence"
+    email_smtp_host: str | None = None
+    email_smtp_port: int = 587
+    email_smtp_username: str | None = None
+    email_smtp_password: str | None = None
+    email_smtp_starttls: bool = True
+    consumer_email_verification_required_for_marketplace: bool = False
+    consumer_email_verification_ttl_seconds: int = 86400
     market_session_ttl_seconds: int = 28800
     market_session_cookie_name: str = "pharma_market_session"
     market_csrf_cookie_name: str = "pharma_market_csrf"
@@ -69,6 +79,14 @@ class Settings(BaseSettings):
     document_storage_s3_endpoint: str | None = None
     document_storage_s3_access_key: str | None = None
     document_storage_s3_secret_key: str | None = None
+    document_storage_s3_region: str | None = None
+    document_storage_s3_access_key_env: str = "DOCUMENT_STORAGE_S3_ACCESS_KEY"
+    document_storage_s3_secret_key_env: str = "DOCUMENT_STORAGE_S3_SECRET_KEY"
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_timeout_seconds: float = 30.0
+    db_pool_recycle_seconds: int = 1800
+    readiness_redis_required: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

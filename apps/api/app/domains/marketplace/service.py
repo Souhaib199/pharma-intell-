@@ -1,3 +1,4 @@
+import logging
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,9 +12,12 @@ from app.core.config import Settings
 from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product
+from app.domains.communications.models import CommunicationDelivery
+from app.domains.communications.service import CommunicationService
 from app.domains.marketplace.models import (
     MarketplaceChannelPolicy,
     MarketplaceConsumer,
+    MarketplaceConsumerEmailVerificationToken,
     MarketplaceConsumerSession,
     MarketplaceDelivery,
     MarketplaceDeliveryMode,
@@ -36,6 +40,8 @@ from app.domains.marketplace.schemas import (
     MarketMedicinePage,
     MarketMedicineRead,
     MarketNotificationPage,
+    MarketNotificationPreferenceRead,
+    MarketNotificationPreferenceUpdate,
     MarketOfferCreate,
     MarketOfferRead,
     MarketplacePharmacySettingsRead,
@@ -49,6 +55,11 @@ from app.domains.marketplace.schemas import (
     MarketReservationPage,
     MarketReservationRead,
 )
+from app.domains.notifications.models import (
+    MarketplaceConsumerNotificationPreference,
+    NotificationSeverity,
+)
+from app.domains.notifications.service import NotificationService
 from app.domains.pharmacies.models import Pharmacy, PharmacyStatus
 from app.domains.pharmacy_inventory.models import (
     PharmacyInventoryBalance,
@@ -61,6 +72,7 @@ from app.domains.pharmacy_inventory.service import PharmacyInventoryService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
+from app.services.email import EmailMessage, EmailProvider, get_email_provider
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
 
@@ -77,6 +89,40 @@ class MarketplaceValidation(Exception):
     pass
 
 
+DELIVERY_TRANSITIONS: dict[str, frozenset[str]] = {
+    MarketplaceDeliveryStatus.CONFIRMED.value: frozenset(
+        {
+            MarketplaceDeliveryStatus.CONFIRMED.value,
+            MarketplaceDeliveryStatus.PREPARING.value,
+            MarketplaceDeliveryStatus.CANCELLED.value,
+        }
+    ),
+    MarketplaceDeliveryStatus.PREPARING.value: frozenset(
+        {
+            MarketplaceDeliveryStatus.PREPARING.value,
+            MarketplaceDeliveryStatus.OUT_FOR_DELIVERY.value,
+            MarketplaceDeliveryStatus.CANCELLED.value,
+        }
+    ),
+    MarketplaceDeliveryStatus.OUT_FOR_DELIVERY.value: frozenset(
+        {
+            MarketplaceDeliveryStatus.OUT_FOR_DELIVERY.value,
+            MarketplaceDeliveryStatus.DELIVERED.value,
+        }
+    ),
+    MarketplaceDeliveryStatus.DELIVERED.value: frozenset(
+        {MarketplaceDeliveryStatus.DELIVERED.value}
+    ),
+    MarketplaceDeliveryStatus.CANCELLED.value: frozenset(
+        {MarketplaceDeliveryStatus.CANCELLED.value}
+    ),
+}
+
+
+def is_allowed_delivery_transition(current: str, requested: str) -> bool:
+    return requested in DELIVERY_TRANSITIONS.get(current, frozenset())
+
+
 @dataclass(frozen=True, slots=True)
 class MarketplaceContext:
     consumer: MarketplaceConsumer
@@ -84,7 +130,9 @@ class MarketplaceContext:
 
 
 class MarketplaceAuthService:
-    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+    def __init__(
+        self, session: AsyncSession, settings: Settings, email_provider: EmailProvider | None = None
+    ) -> None:
         self.session = session
         self.settings = settings
         self.passwords = PasswordHasherService(
@@ -94,8 +142,9 @@ class MarketplaceAuthService:
             hash_len=settings.password_hash_hash_len,
             salt_len=settings.password_hash_salt_len,
         )
+        self.email_provider = email_provider or get_email_provider(settings)
 
-    async def register(self, data: MarketRegisterRequest) -> tuple[MarketplaceConsumer, str]:
+    async def register(self, data: MarketRegisterRequest) -> tuple[MarketplaceConsumer, str, str]:
         email = normalize_email(data.email)
         if await self.session.scalar(
             select(MarketplaceConsumer).where(MarketplaceConsumer.normalized_email == email)
@@ -112,7 +161,100 @@ class MarketplaceAuthService:
         )
         self.session.add(consumer)
         await self.session.flush()
-        return await self._create_session(consumer)
+        verification_token, _ = await self.issue_verification(consumer)
+        session_consumer, session_token = await self._create_session(consumer)
+        return session_consumer, session_token, verification_token
+
+    async def issue_verification(
+        self, consumer: MarketplaceConsumer
+    ) -> tuple[str, CommunicationDelivery]:
+        now = utc_now()
+        await self.session.execute(
+            update(MarketplaceConsumerEmailVerificationToken)
+            .where(
+                MarketplaceConsumerEmailVerificationToken.consumer_id == consumer.id,
+                MarketplaceConsumerEmailVerificationToken.used_at.is_(None),
+                MarketplaceConsumerEmailVerificationToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        raw_token = secrets.token_urlsafe(32)
+        token = MarketplaceConsumerEmailVerificationToken(
+            consumer_id=consumer.id,
+            token_hash=hash_session_token(raw_token),
+            expires_at=now
+            + timedelta(seconds=self.settings.consumer_email_verification_ttl_seconds),
+        )
+        self.session.add(token)
+        await self.session.flush()
+        delivery = await CommunicationService(self.session).enqueue(
+            tenant_id=None,
+            recipient_type="marketplace_consumer",
+            recipient_id=consumer.id,
+            template_key="consumer_email_verification",
+            provider=self.email_provider.name,
+            deduplication_key=f"marketplace:verification:{token.id}",
+        )
+        return raw_token, delivery
+
+    async def dispatch_verification(self, consumer: MarketplaceConsumer, raw_token: str) -> None:
+        delivery = await self.session.scalar(
+            select(CommunicationDelivery)
+            .where(
+                CommunicationDelivery.recipient_id == consumer.id,
+                CommunicationDelivery.template_key == "consumer_email_verification",
+                CommunicationDelivery.status == "pending",
+            )
+            .order_by(CommunicationDelivery.created_at.desc())
+        )
+        if delivery is None:
+            return
+        if not self.email_provider.configured:
+            await CommunicationService(self.session).mark_failed(delivery, "email_not_configured")
+            return
+        try:
+            await self.email_provider.send(
+                EmailMessage(
+                    recipient=consumer.email,
+                    subject="Verify your Pharma Intelligence account",
+                    text_body=(
+                        "Verify your Pharma Intelligence account at "
+                        f"{self.settings.frontend_public_base_url}/market/verify?token={raw_token}."
+                    ),
+                )
+            )
+        except Exception:
+            await CommunicationService(self.session).mark_failed(delivery, "provider_failure")
+            logging.getLogger(__name__).warning(
+                "Email provider failed for marketplace verification"
+            )
+        else:
+            await CommunicationService(self.session).mark_sent(delivery)
+
+    async def verify_email(self, raw_token: str) -> MarketplaceConsumer:
+        token = await self.session.scalar(
+            select(MarketplaceConsumerEmailVerificationToken)
+            .where(
+                MarketplaceConsumerEmailVerificationToken.token_hash
+                == hash_session_token(raw_token),
+                MarketplaceConsumerEmailVerificationToken.used_at.is_(None),
+                MarketplaceConsumerEmailVerificationToken.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if token is None or token.expires_at <= utc_now():
+            raise MarketplaceNotFound
+        consumer = await self.session.scalar(
+            select(MarketplaceConsumer)
+            .where(MarketplaceConsumer.id == token.consumer_id)
+            .with_for_update()
+        )
+        if consumer is None or consumer.status != "active":
+            raise MarketplaceNotFound
+        token.used_at = utc_now()
+        consumer.email_verification_status = "verified"
+        await self.session.flush()
+        return consumer
 
     async def authenticate(
         self, email: str, password: str
@@ -309,6 +451,11 @@ class MarketplaceService:
         self, context: MarketplaceContext, data: MarketRequestCreate
     ) -> MarketplaceRequest:
         now = utc_now()
+        if (
+            self.settings.consumer_email_verification_required_for_marketplace
+            and context.consumer.email_verification_status != "verified"
+        ):
+            raise MarketplaceConflict("Verify your email before creating a marketplace request.")
         active = int(
             await self.session.scalar(
                 select(func.count(MarketplaceRequest.id)).where(
@@ -373,6 +520,15 @@ class MarketplaceService:
                 MarketplaceRequestRecipient(
                     request_id=request.id, tenant_id=recipient_tenant, pharmacy_id=pharmacy_id
                 )
+            )
+            await self._pharmacy_notice(
+                recipient_tenant,
+                pharmacy_id,
+                "market_request_received",
+                request.id,
+                "new_market_request",
+                "New marketplace request",
+                "A consumer request is ready for review.",
             )
         request.status = MarketplaceRequestStatus.OPEN.value
         await self._consumer_notice(
@@ -487,6 +643,11 @@ class MarketplaceService:
     ) -> MarketplaceReservation:
         if not idempotency_key:
             raise MarketplaceValidation("Idempotency-Key is required.")
+        if (
+            self.settings.consumer_email_verification_required_for_marketplace
+            and context.consumer.email_verification_status != "verified"
+        ):
+            raise MarketplaceConflict("Verify your email before reserving a medicine.")
         existing = await self.session.scalar(
             select(MarketplaceReservation).where(
                 MarketplaceReservation.consumer_id == context.consumer.id,
@@ -675,6 +836,15 @@ class MarketplaceService:
             request_id=reservation.request_id,
             reservation_id=reservation.id,
         )
+        await self._pharmacy_notice(
+            reservation.tenant_id,
+            reservation.pharmacy_id,
+            "market_reservation_cancelled",
+            reservation.id,
+            "reservation_cancelled",
+            "Marketplace reservation cancelled",
+            "A consumer marketplace reservation was cancelled.",
+        )
         return reservation
 
     async def list_notifications(
@@ -724,6 +894,30 @@ class MarketplaceService:
         )
         if not result.rowcount:
             raise MarketplaceNotFound
+
+    async def set_notification_preference(
+        self, consumer_id: UUID, data: MarketNotificationPreferenceUpdate
+    ) -> MarketNotificationPreferenceRead:
+        preference = await self.session.scalar(
+            select(MarketplaceConsumerNotificationPreference).where(
+                MarketplaceConsumerNotificationPreference.consumer_id == consumer_id,
+                MarketplaceConsumerNotificationPreference.notification_type
+                == data.notification_type,
+                MarketplaceConsumerNotificationPreference.channel == data.channel,
+            )
+        )
+        if preference is None:
+            preference = MarketplaceConsumerNotificationPreference(
+                consumer_id=consumer_id,
+                notification_type=data.notification_type,
+                channel=data.channel,
+                enabled=data.enabled,
+            )
+            self.session.add(preference)
+        else:
+            preference.enabled = data.enabled
+        await self.session.flush()
+        return MarketNotificationPreferenceRead.model_validate(preference)
 
     async def pharmacy_settings(
         self, tenant_id: UUID, pharmacy_id: UUID
@@ -1007,6 +1201,15 @@ class MarketplaceService:
                 "Your pharmacy request has an update.",
                 request_id=request.id,
             )
+            await self._pharmacy_notice(
+                tenant_id,
+                offer.pharmacy_id,
+                "market_offer_selected",
+                request.id,
+                "offer_response",
+                "Marketplace response recorded",
+                "Your pharmacy response was recorded for a marketplace request.",
+            )
         await self.session.flush()
         if self.actor_user_id is not None:
             await AuditService(self.session).record_event(
@@ -1057,6 +1260,15 @@ class MarketplaceService:
             "Your pharmacy reservation was confirmed.",
             request_id=reservation.request_id,
             reservation_id=reservation.id,
+        )
+        await self._pharmacy_notice(
+            tenant_id,
+            pharmacy_id,
+            "market_reservation_confirmed",
+            reservation.id,
+            "reservation_confirmed",
+            "Marketplace reservation confirmed",
+            "A consumer reservation is ready for fulfillment.",
         )
         return reservation
 
@@ -1119,6 +1331,9 @@ class MarketplaceService:
         )
         if delivery is None:
             raise MarketplaceNotFound
+        previous_status = delivery.status
+        if not is_allowed_delivery_transition(previous_status, status.value):
+            raise MarketplaceConflict("This delivery status transition is not allowed.")
         delivery.status = status.value
         if status == MarketplaceDeliveryStatus.DELIVERED:
             delivery.delivered_at = utc_now()
@@ -1130,6 +1345,25 @@ class MarketplaceService:
                 "Your pharmacy delivery has an update.",
                 request_id=reservation.request_id,
                 reservation_id=reservation.id,
+            )
+        await self._pharmacy_notice(
+            tenant_id,
+            pharmacy_id,
+            "market_delivery_status_updated",
+            reservation.id,
+            "delivery_status_updated",
+            "Marketplace delivery updated",
+            "A marketplace delivery status was updated.",
+            event_key_suffix=status.value,
+        )
+        if self.actor_user_id is not None:
+            await AuditService(self.session).record_event(
+                tenant_id=tenant_id,
+                actor_user_id=self.actor_user_id,
+                action_code=AuditActionCode.MARKETPLACE_DELIVERY_STATUS_UPDATED,
+                target_type="marketplace_delivery",
+                target_id=delivery.id,
+                request_id=self.request_id,
             )
         return reservation
 
@@ -1156,6 +1390,7 @@ class MarketplaceService:
         inventory = PharmacyInventoryService(
             self.session, self.actor_user_id or uuid4(), self.request_id
         )
+        operation_id = uuid4()
         movement_ids = await inventory.output_stock(
             tenant_id,
             pharmacy_id,
@@ -1164,10 +1399,12 @@ class MarketplaceService:
                 quantity=reservation.quantity,
                 output_type=PharmacyStockOutputType.SALE.value,
                 reason="Consumer marketplace fulfillment",
+                reference=f"marketplace:{operation_id}",
             ),
         )
         reservation.status = MarketplaceReservationStatus.FULFILLED.value
         reservation.sale_movement_id = movement_ids[0]
+        reservation.fulfillment_operation_id = operation_id
         reservation.fulfilled_at = utc_now()
         if self.actor_user_id is not None:
             await AuditService(self.session).record_event(
@@ -1264,6 +1501,15 @@ class MarketplaceService:
         request_id: UUID | None = None,
         reservation_id: UUID | None = None,
     ) -> None:
+        preference = await self.session.scalar(
+            select(MarketplaceConsumerNotificationPreference.enabled).where(
+                MarketplaceConsumerNotificationPreference.consumer_id == consumer_id,
+                MarketplaceConsumerNotificationPreference.notification_type == notification_type,
+                MarketplaceConsumerNotificationPreference.channel == "in_app",
+            )
+        )
+        if preference is False:
+            return
         self.session.add(
             MarketplaceNotification(
                 consumer_id=consumer_id,
@@ -1273,6 +1519,35 @@ class MarketplaceService:
                 request_id=request_id,
                 reservation_id=reservation_id,
             )
+        )
+
+    async def _pharmacy_notice(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        event_type: str,
+        aggregate_id: UUID,
+        notification_type: str,
+        title: str,
+        message: str,
+        *,
+        event_key_suffix: str | None = None,
+    ) -> None:
+        await NotificationService(
+            self.session, self.actor_user_id or uuid4()
+        ).emit_portal_for_pharmacy(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            event_type=event_type,
+            aggregate_type="marketplace",
+            aggregate_id=aggregate_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            severity=NotificationSeverity.INFO,
+            entity_type="marketplace",
+            entity_id=aggregate_id,
+            event_key_suffix=event_key_suffix,
         )
 
     async def _pharmacy_settings(

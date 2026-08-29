@@ -2,6 +2,7 @@ from app.db.base import Base
 from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.auth import models as auth_models  # noqa: F401
 from app.domains.catalog import models as catalog_models  # noqa: F401
+from app.domains.communications import models as communications_models  # noqa: F401
 from app.domains.customer_segments import models as customer_segment_models  # noqa: F401
 from app.domains.equipment import models as equipment_models  # noqa: F401
 from app.domains.fulfillment import models as fulfillment_models  # noqa: F401

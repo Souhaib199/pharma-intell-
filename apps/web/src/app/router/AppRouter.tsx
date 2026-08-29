@@ -18,9 +18,10 @@ import { ProfessionalWorkspacesPage } from "../../features/admin/professional/Pr
 import { InstitutionalCommercialPage } from "../../features/admin/institutional/InstitutionalCommercialPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
 import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDashboardPage, InstitutionalDepartmentsPage, InstitutionalFinancePage, InstitutionalInventoryPage, InstitutionalLoginPage, InstitutionalOrderDetailPage, InstitutionalOrdersPage, InstitutionalPatientsPage, InstitutionalProcurementPage, InstitutionalReturnsPage } from "../../features/institutional/InstitutionalPages";
-import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage } from "../../features/market/MarketPages";
+import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage, MarketVerifyPage } from "../../features/market/MarketPages";
 import { PortalMarketplacePage } from "../../features/portal/PortalMarketplacePage";
 import { MarketplaceAdminPage } from "../../features/admin/marketplace/MarketplaceAdminPage";
+import { SystemStatusPage } from "../../features/admin/system/SystemStatusPage";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -121,6 +122,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route index element={<MarketHomePage />} />
       <Route path="login" element={<MarketPublicRoute />} />
       <Route path="register" element={<MarketPublicRoute register />} />
+      <Route path="verify" element={<MarketVerifyPage />} />
       <Route path="search" element={<MarketSearchPage />} />
       <Route path="medicines/:id" element={<MarketMedicinePage />} />
       <Route element={<MarketProtectedRoute />}>
@@ -194,6 +196,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="admin/professional" element={<ProfessionalWorkspacesPage />} />
       <Route path="admin/institutional-commercial" element={<InstitutionalCommercialPage />} />
       <Route path="admin/marketplace" element={<MarketplaceAdminPage />} />
+      <Route path="admin/system" element={<SystemStatusPage />} />
       <Route path="pharmacies" element={<PharmaciesPage />} />
       <Route path="pharmacies/:pharmacyId" element={<PharmacyDetailPage />} />
       <Route path="products" element={<ProductsPage />} />

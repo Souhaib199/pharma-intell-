@@ -22,9 +22,19 @@ def get_database_url() -> str:
 
 
 def create_db_engine(database_url: str | None = None) -> AsyncEngine:
+    url = database_url or get_database_url()
+    engine_options: dict[str, object] = {"pool_pre_ping": True}
+    if url.startswith(("postgresql://", "postgresql+")):
+        settings = get_settings()
+        engine_options.update(
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout_seconds,
+            pool_recycle=settings.db_pool_recycle_seconds,
+        )
     return create_async_engine(
-        database_url or get_database_url(),
-        pool_pre_ping=True,
+        url,
+        **engine_options,
     )
 
 

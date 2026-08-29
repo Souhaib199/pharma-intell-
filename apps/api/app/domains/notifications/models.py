@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
@@ -162,3 +163,25 @@ class Notification(IDMixin, TimestampMixin, Base):
     entity_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     deduplication_key: Mapped[str] = mapped_column(String(180), nullable=False)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NotificationChannel(StrEnum):
+    IN_APP = "in_app"
+    EMAIL = "email"
+
+
+class MarketplaceConsumerNotificationPreference(IDMixin, TimestampMixin, Base):
+    __tablename__ = "marketplace_consumer_notification_preferences"
+    __table_args__ = (
+        ForeignKeyConstraint(["consumer_id"], ["marketplace_consumers.id"], ondelete="CASCADE"),
+        CheckConstraint("channel in ('in_app', 'email')", name="ck_market_pref_channel"),
+        UniqueConstraint(
+            "consumer_id", "notification_type", "channel", name="uq_market_pref_channel"
+        ),
+        Index("ix_market_pref_consumer", "consumer_id"),
+    )
+
+    consumer_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    notification_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")

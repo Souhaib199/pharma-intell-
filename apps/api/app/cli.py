@@ -4,12 +4,21 @@ import argparse
 import asyncio
 import getpass
 import sys
+from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
+from sqlalchemy import delete, or_
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
+from app.domains.auth.models import AuthSession
+from app.domains.communications.models import CommunicationDelivery
+from app.domains.marketplace.models import (
+    MarketplaceConsumerEmailVerificationToken,
+    MarketplaceConsumerSession,
+)
+from app.domains.portal.models import PortalInvitation, PortalPasswordResetToken, PortalSession
 from app.domains.tenants.schemas import TenantCreate
 from app.domains.users.schemas import UserCreate
 from app.services.provisioning import ProvisioningConflict, TenantAdminProvisioningService
@@ -25,6 +34,9 @@ def _parser() -> argparse.ArgumentParser:
     provision.add_argument("--email", required=True)
     provision.add_argument("--first-name", required=True)
     provision.add_argument("--last-name", required=True)
+    for name in ("cleanup-sessions", "cleanup-tokens", "cleanup-communications"):
+        cleanup = commands.add_parser(name)
+        cleanup.add_argument("--older-than-days", type=int, default=30)
     return parser
 
 
@@ -65,10 +77,74 @@ async def _create_tenant_admin(args: argparse.Namespace, password: str) -> int:
     return 0
 
 
+async def _cleanup(args: argparse.Namespace) -> int:
+    if args.older_than_days < 1 or args.older_than_days > 3650:
+        raise ValueError("older-than-days must be between 1 and 3650.")
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is required for maintenance.")
+    engine = create_db_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(days=args.older_than_days)
+    try:
+        async with session_factory() as session:
+            removed = 0
+            if args.command == "cleanup-sessions":
+                for model in (AuthSession, PortalSession, MarketplaceConsumerSession):
+                    result = await session.execute(
+                        delete(model).where(
+                            or_(
+                                model.expires_at <= now,
+                                model.revoked_at.is_not(None),
+                                model.updated_at <= cutoff,
+                            )
+                        )
+                    )
+                    removed += int(result.rowcount or 0)
+            elif args.command == "cleanup-tokens":
+                for model in (
+                    PortalInvitation,
+                    PortalPasswordResetToken,
+                    MarketplaceConsumerEmailVerificationToken,
+                ):
+                    result = await session.execute(
+                        delete(model).where(
+                            or_(
+                                model.expires_at <= now,
+                                model.used_at.is_not(None),
+                                model.revoked_at.is_not(None),
+                                model.created_at <= cutoff,
+                            )
+                        )
+                    )
+                    removed += int(result.rowcount or 0)
+            else:
+                result = await session.execute(
+                    delete(CommunicationDelivery).where(
+                        CommunicationDelivery.status.in_(("sent", "failed")),
+                        CommunicationDelivery.created_at <= cutoff,
+                    )
+                )
+                removed = int(result.rowcount or 0)
+            await session.commit()
+    finally:
+        await engine.dispose()
+    print(f"{args.command}: removed={removed}")
+    return 0
+
+
 def main() -> int:
     args = _parser().parse_args()
     if args.command != "create-tenant-admin":
-        return 2
+        try:
+            return asyncio.run(_cleanup(args))
+        except (ValidationError, ValueError) as exc:
+            print(f"Maintenance rejected: {exc}", file=sys.stderr)
+            return 2
+        except Exception:
+            print("Maintenance failed.", file=sys.stderr)
+            return 1
 
     password = getpass.getpass("New administrator password: ")
     confirmation = getpass.getpass("Confirm administrator password: ")

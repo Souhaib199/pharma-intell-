@@ -65,10 +65,14 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     if (csrf) headers.set("X-CSRF-Token", csrf);
   }
   let response: Response;
+  const controller = init.signal ? null : new AbortController();
+  const timeout = controller ? window.setTimeout(() => controller.abort(), 15000) : undefined;
   try {
-    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: "include", headers });
-  } catch {
-    throw new ApiClientError("The API is unavailable.");
+    response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: "include", headers, signal: init.signal ?? controller?.signal });
+  } catch (cause) {
+    throw new ApiClientError(cause instanceof DOMException && cause.name === "AbortError" ? "The API request timed out." : "The API is unavailable.");
+  } finally {
+    if (timeout !== undefined) window.clearTimeout(timeout);
   }
   if (!response.ok) {
     let payload: ErrorPayload = {};

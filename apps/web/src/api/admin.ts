@@ -5,6 +5,8 @@ const pageQuery = (page: number, pageSize: number) => `page=${page}&page_size=${
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export const getTenant = () => apiRequest<Tenant>("/api/v1/admin/tenant");
+export type SystemStatus = { service: string; environment: string; database: string; redis: string; email_provider: string; email_configured: boolean; document_storage: string; migration_head: string };
+export const getSystemStatus = () => apiRequest<SystemStatus>("/api/v1/admin/system/status");
 export const updateTenant = (data: Partial<Pick<Tenant, "legal_name" | "display_name" | "country_code" | "default_currency_code" | "default_timezone">>) => apiRequest<Tenant>("/api/v1/admin/tenant", json("PATCH", data));
 export const getUsers = (page = 1, pageSize = 25, search = "", status = "") => {
   const params = new URLSearchParams(pageQuery(page, pageSize));
