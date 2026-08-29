@@ -463,6 +463,7 @@ class MarketplaceReservation(IDMixin, TimestampMixin, Base):
         Index("ix_market_reservations_consumer_status", "consumer_id", "status"),
         Index("ix_market_reservations_pharmacy_status", "tenant_id", "pharmacy_id", "status"),
         Index("ix_market_reservations_expiry", "expires_at"),
+        Index("ix_market_reservations_fulfillment_operation", "fulfillment_operation_id"),
     )
 
     consumer_id: Mapped[UUID] = mapped_column(

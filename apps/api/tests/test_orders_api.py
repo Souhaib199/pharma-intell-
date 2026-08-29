@@ -12,8 +12,11 @@ from app.services.authorization import CurrentActor
 
 
 async def request(app, method: str, path: str, **kwargs) -> httpx.Response:
+    cookies = kwargs.pop("cookies", None)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        if cookies:
+            client.cookies.update(cookies)
         return await client.request(method, path, **kwargs)
 
 

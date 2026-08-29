@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -42,6 +43,16 @@ class Settings(BaseSettings):
     email_smtp_username: str | None = None
     email_smtp_password: str | None = None
     email_smtp_starttls: bool = True
+    email_smtp_timeout_seconds: float = 10.0
+    communication_payload_encryption_key: str | None = None
+    communication_max_attempts: int = 5
+    communication_retry_base_seconds: int = 30
+    communication_retry_max_seconds: int = 3600
+    communication_processing_lease_seconds: int = 300
+    communication_worker_interval_seconds: int = 5
+    communication_worker_batch_size: int = 25
+    communication_retention_days: int = 90
+    communication_dead_letter_retention_days: int = 365
     consumer_email_verification_required_for_marketplace: bool = False
     consumer_email_verification_ttl_seconds: int = 86400
     market_session_ttl_seconds: int = 28800
@@ -65,6 +76,7 @@ class Settings(BaseSettings):
     password_min_length: int = 12
     password_max_length: int = 1024
     auth_throttle_enabled: bool = True
+    auth_throttle_fail_closed: bool = True
     auth_throttle_key_secret: str | None = None
     auth_throttle_account_limit: int = 20
     auth_throttle_account_window_seconds: int = 900
@@ -87,6 +99,7 @@ class Settings(BaseSettings):
     db_pool_timeout_seconds: float = 30.0
     db_pool_recycle_seconds: int = 1800
     readiness_redis_required: bool = True
+    build_version: str = os.getenv("RENDER_GIT_COMMIT", "development")
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -104,6 +117,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "AUTH_THROTTLE_KEY_SECRET is required when production throttling is enabled."
                 )
+        if self.email_provider == "smtp" and not self.communication_payload_encryption_key:
+            raise ValueError(
+                "COMMUNICATION_PAYLOAD_ENCRYPTION_KEY is required when SMTP email is enabled."
+            )
+        if self.email_provider == "smtp" and (
+            not self.email_smtp_host or not self.email_from_address
+        ):
+            raise ValueError("SMTP email requires EMAIL_SMTP_HOST and EMAIL_FROM_ADDRESS.")
         return self
 
     def cors_origins(self) -> list[str]:

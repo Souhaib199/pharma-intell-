@@ -84,7 +84,7 @@ make test
 make check
 ```
 
-Operational maintenance uses the operator-only commands `cleanup-sessions`, `cleanup-tokens`, and `cleanup-communications`; backup/restore and migration procedures are documented under `docs/operations/`.
+Operational maintenance uses the operator-only commands `cleanup-sessions`, `cleanup-tokens`, and `cleanup-communications`; backup/restore, environment, deployment, and migration procedures are documented under `docs/operations/`. The optional communications worker runs with `python -m app.workers.communications` from `apps/api`.
 
 Use `make format` to apply backend Ruff formatting explicitly; `make check` does not mutate source files.
 
@@ -106,7 +106,7 @@ Configuration:
 - Root `.env` configures Docker Compose and backend runtime values.
 - `apps/web/.env` configures Vite variables such as `VITE_API_BASE_URL`.
 - Cookie-based authentication uses the API session and CSRF cookies; production HTTPS must enable `SESSION_COOKIE_SECURE=true`.
-- Login abuse protection uses Redis-backed, privacy-safe throttling. Production must configure `AUTH_THROTTLE_KEY_SECRET`; Redis outages are fail-open but emit a security warning for operational detection.
+- Login abuse protection uses Redis-backed, privacy-safe throttling. Production must configure `AUTH_THROTTLE_KEY_SECRET`; security-sensitive throttling fails closed during Redis outages while optional cache-style features may degrade.
 - Administrative bootstrap is operator-only: from the repository root, use `PYTHONPATH=apps/api python -m app.cli create-tenant-admin` with an interactive password prompt. There is no public registration or default administrator credential.
 - Docker Compose uses the `pharma-intelligence` project namespace for isolated local containers, networks, and volumes.
 - Quality control is available at `/app/quality`; newly received lots remain quarantined until an authorized release decision.

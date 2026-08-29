@@ -14,11 +14,16 @@ RLS is valuable defense in depth, but safe activation requires more than adding 
 
 ## Activation requirements
 
-- define a transaction-local tenant setting with no cross-request leakage;
-- add policies and indexes for every tenant-owned table;
-- define an audited, least-privilege operator bypass;
-- test cross-tenant reads and writes against a real PostgreSQL instance;
-- verify rollback, connection reuse, migrations, background jobs, and CLI behavior;
-- keep service-layer tenant checks even after RLS is enabled.
+- **Phase A, pilot:** select a high-risk table family such as clinical patient data,
+  define a transaction-local tenant setting, and test cross-tenant reads/writes
+  against real PostgreSQL with pooled connection reuse.
+- **Phase B, session context:** set and reset tenant context for every request,
+  migration, worker, and CLI transaction; add an audited least-privilege operator
+  bypass and prove rollback cannot leak context.
+- **Phase C, rollout:** cover clinical, consumer marketplace, finance, and private
+  pharmacy inventory tables, then expand to all tenant-owned tables with migration
+  checks, performance review, and regression tests.
+- Every phase must verify policies, indexes, background jobs, migrations, and CLI
+  behavior. Service-layer tenant checks remain mandatory after RLS is enabled.
 
 Until these requirements are met, tenant isolation is a service and database-constraint responsibility, with RLS tracked as a reviewed follow-up rather than a partial implementation.

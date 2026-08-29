@@ -19,6 +19,7 @@ from app.domains.marketplace.models import (
     MarketplaceConsumerSession,
 )
 from app.domains.portal.models import PortalInvitation, PortalPasswordResetToken, PortalSession
+from app.domains.professional.models import ProfessionalInvitation
 from app.domains.tenants.schemas import TenantCreate
 from app.domains.users.schemas import UserCreate
 from app.services.provisioning import ProvisioningConflict, TenantAdminProvisioningService
@@ -107,6 +108,7 @@ async def _cleanup(args: argparse.Namespace) -> int:
                     PortalInvitation,
                     PortalPasswordResetToken,
                     MarketplaceConsumerEmailVerificationToken,
+                    ProfessionalInvitation,
                 ):
                     result = await session.execute(
                         delete(model).where(
@@ -120,10 +122,16 @@ async def _cleanup(args: argparse.Namespace) -> int:
                     )
                     removed += int(result.rowcount or 0)
             else:
+                sent_cutoff = now - timedelta(days=settings.communication_retention_days)
+                dead_letter_cutoff = now - timedelta(
+                    days=settings.communication_dead_letter_retention_days
+                )
                 result = await session.execute(
                     delete(CommunicationDelivery).where(
-                        CommunicationDelivery.status.in_(("sent", "failed")),
-                        CommunicationDelivery.created_at <= cutoff,
+                        (CommunicationDelivery.status == "sent")
+                        & (CommunicationDelivery.created_at <= sent_cutoff)
+                        | CommunicationDelivery.status.in_(("failed", "dead_letter"))
+                        & (CommunicationDelivery.created_at <= dead_letter_cutoff)
                     )
                 )
                 removed = int(result.rowcount or 0)

@@ -1,4 +1,3 @@
-import logging
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
@@ -72,7 +71,7 @@ from app.domains.pharmacy_inventory.service import PharmacyInventoryService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
-from app.services.email import EmailMessage, EmailProvider, get_email_provider
+from app.services.email import EmailProvider, get_email_provider
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
 
@@ -187,49 +186,20 @@ class MarketplaceAuthService:
         )
         self.session.add(token)
         await self.session.flush()
-        delivery = await CommunicationService(self.session).enqueue(
+        delivery = await CommunicationService(self.session, self.settings).enqueue(
             tenant_id=None,
             recipient_type="marketplace_consumer",
             recipient_id=consumer.id,
             template_key="consumer_email_verification",
             provider=self.email_provider.name,
             deduplication_key=f"marketplace:verification:{token.id}",
+            payload={"recipient": consumer.email, "token": raw_token},
         )
         return raw_token, delivery
 
     async def dispatch_verification(self, consumer: MarketplaceConsumer, raw_token: str) -> None:
-        delivery = await self.session.scalar(
-            select(CommunicationDelivery)
-            .where(
-                CommunicationDelivery.recipient_id == consumer.id,
-                CommunicationDelivery.template_key == "consumer_email_verification",
-                CommunicationDelivery.status == "pending",
-            )
-            .order_by(CommunicationDelivery.created_at.desc())
-        )
-        if delivery is None:
-            return
-        if not self.email_provider.configured:
-            await CommunicationService(self.session).mark_failed(delivery, "email_not_configured")
-            return
-        try:
-            await self.email_provider.send(
-                EmailMessage(
-                    recipient=consumer.email,
-                    subject="Verify your Pharma Intelligence account",
-                    text_body=(
-                        "Verify your Pharma Intelligence account at "
-                        f"{self.settings.frontend_public_base_url}/market/verify?token={raw_token}."
-                    ),
-                )
-            )
-        except Exception:
-            await CommunicationService(self.session).mark_failed(delivery, "provider_failure")
-            logging.getLogger(__name__).warning(
-                "Email provider failed for marketplace verification"
-            )
-        else:
-            await CommunicationService(self.session).mark_sent(delivery)
+        """Retained for compatibility; delivery is now handled by the outbox worker."""
+        _ = consumer, raw_token
 
     async def verify_email(self, raw_token: str) -> MarketplaceConsumer:
         token = await self.session.scalar(

@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
+from app.domains.communications.service import CommunicationService
 from app.domains.customer_segments.models import (
     CustomerWorkspace,
     WorkspaceMembership,
@@ -59,6 +60,7 @@ from app.domains.professional.schemas import (
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
+from app.services.email import get_email_provider
 from app.services.passwords import PasswordHasherService
 
 PROFESSIONAL_CAPABILITIES = {
@@ -963,6 +965,7 @@ class ProfessionalAdminService:
         self.settings = settings
         self.actor_user_id = actor_user_id
         self.request_id = request_id
+        self.email_provider = get_email_provider(settings)
 
     async def create_practice(self, tenant_id: UUID, data) -> MedicalPractice:
         workspace = CustomerWorkspace(
@@ -1021,6 +1024,15 @@ class ProfessionalAdminService:
         )
         self.session.add(invitation)
         await self.session.flush()
+        await CommunicationService(self.session, self.settings).enqueue_email(
+            tenant_id=tenant_id,
+            recipient_type="professional_invitation",
+            recipient_id=invitation.id,
+            template_key="professional_invitation",
+            provider=self.email_provider.name,
+            deduplication_key=f"professional:invitation:{invitation.id}",
+            payload={"recipient": invitation.email, "token": raw_token},
+        )
         await self._record(
             tenant_id, AuditActionCode.PROFESSIONAL_INVITATION_CREATED, invitation.id
         )

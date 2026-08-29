@@ -359,11 +359,11 @@ class QualityService:
         except DocumentStorageUnavailable as exc:
             raise QualityStorageUnavailable(str(exc)) from exc
 
-    async def document_path(self, tenant_id: UUID, certificate: QualityCertificate):
+    async def document_content(self, tenant_id: UUID, certificate: QualityCertificate) -> bytes:
         if not certificate.storage_id or not certificate.content_type:
             raise QualityStorageUnavailable("This certificate has no stored document.")
         try:
-            return await self.storage.path_for(
+            return await self.storage.read(
                 tenant_id, certificate.storage_id, certificate.content_type
             )
         except DocumentStorageUnavailable as exc:

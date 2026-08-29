@@ -4,7 +4,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
-from fastapi.responses import FileResponse
 
 from app.api.dependencies import (
     get_quality_service,
@@ -290,11 +289,13 @@ async def download_quality_certificate(
 ) -> Response:
     try:
         certificate = await service.get_certificate(current_tenant_id(actor), certificate_id)
-        path = await service.document_path(current_tenant_id(actor), certificate)
+        content = await service.document_content(current_tenant_id(actor), certificate)
     except Exception as exc:
         _raise_quality_error(exc)
-    return FileResponse(
-        path,
+    return Response(
+        content=content,
         media_type=certificate.content_type,
-        filename=certificate.original_filename,
+        headers={
+            "Content-Disposition": f'attachment; filename="{certificate.original_filename}"',
+        },
     )

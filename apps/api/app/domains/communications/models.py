@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,8 +12,11 @@ from app.db.mixins import CreatedAtMixin, IDMixin
 
 class CommunicationStatus(StrEnum):
     PENDING = "pending"
+    PROCESSING = "processing"
+    RETRY_PENDING = "retry_pending"
     SENT = "sent"
     FAILED = "failed"
+    DEAD_LETTER = "dead_letter"
 
 
 class CommunicationChannel(StrEnum):
@@ -24,11 +27,13 @@ class CommunicationDelivery(IDMixin, CreatedAtMixin, Base):
     __tablename__ = "communication_deliveries"
     __table_args__ = (
         CheckConstraint(
-            "status in ('pending', 'sent', 'failed')", name="ck_communication_delivery_status"
+            "status in ('pending', 'processing', 'retry_pending', 'sent', 'failed', 'dead_letter')",
+            name="ck_communication_delivery_status",
         ),
         CheckConstraint("channel in ('email')", name="ck_communication_delivery_channel"),
         CheckConstraint("attempt_count >= 0", name="ck_communication_delivery_attempts"),
         Index("ix_communication_deliveries_status_next", "status", "next_attempt_at"),
+        Index("ix_communication_deliveries_lease", "status", "lease_expires_at"),
         Index(
             "ix_communication_deliveries_recipient",
             "recipient_type",
@@ -61,3 +66,12 @@ class CommunicationDelivery(IDMixin, CreatedAtMixin, Base):
     last_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    processing_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    encrypted_payload: Mapped[str | None] = mapped_column(Text, nullable=True)

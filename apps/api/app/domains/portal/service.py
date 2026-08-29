@@ -64,7 +64,7 @@ from app.domains.receivables.service import ReceivablesService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
-from app.services.email import EmailMessage, EmailProvider, get_email_provider
+from app.services.email import EmailProvider, get_email_provider
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
 
@@ -364,35 +364,20 @@ class PortalAuthService:
         if membership is None:
             return None
         _, raw_token = await self._create_password_reset(user, membership.pharmacy_id, None)
-        return user, raw_token
-
-    async def dispatch_password_reset(self, user: PortalUser, raw_token: str) -> None:
-        delivery = await CommunicationService(self.session).enqueue(
+        await CommunicationService(self.session, self.settings).enqueue_email(
             tenant_id=user.tenant_id,
             recipient_type="portal_user",
             recipient_id=user.id,
             template_key="portal_password_reset",
             provider=self.email_provider.name,
             deduplication_key=f"portal:password-reset:{user.id}:{hash_session_token(raw_token)}",
+            payload={"recipient": user.email, "token": raw_token},
         )
-        if not self.email_provider.configured:
-            await CommunicationService(self.session).mark_failed(delivery, "email_not_configured")
-            return
-        try:
-            await self.email_provider.send(
-                EmailMessage(
-                    recipient=user.email,
-                    subject="Reset your Pharma Intelligence password",
-                    text_body=(
-                        "Reset your Pharma Intelligence password at "
-                        f"{self.settings.frontend_public_base_url}/portal/reset?token={raw_token}."
-                    ),
-                )
-            )
-        except Exception:
-            await CommunicationService(self.session).mark_failed(delivery, "provider_failure")
-        else:
-            await CommunicationService(self.session).mark_sent(delivery)
+        return user, raw_token
+
+    async def dispatch_password_reset(self, user: PortalUser, raw_token: str) -> None:
+        """Retained for callers from the previous immediate-dispatch contract."""
+        _ = user, raw_token
 
     async def create_password_reset_for_member(
         self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID
@@ -541,6 +526,7 @@ class PortalService:
         self.session = session
         self.settings = settings
         self.request_id = request_id
+        self.email_provider = get_email_provider(settings)
 
     async def create_password_reset_for_member(
         self, tenant_id: UUID, pharmacy_id: UUID, portal_user_id: UUID, actor_user_id: UUID
@@ -1166,6 +1152,15 @@ class PortalService:
         )
         self.session.add(invitation)
         await self.session.flush()
+        await CommunicationService(self.session, self.settings).enqueue_email(
+            tenant_id=tenant_id,
+            recipient_type="portal_invitation",
+            recipient_id=invitation.id,
+            template_key="portal_invitation",
+            provider=self.email_provider.name,
+            deduplication_key=f"portal:invitation:{invitation.id}",
+            payload={"recipient": invitation.email, "token": raw_token},
+        )
         await AuditService(self.session).record_event(
             tenant_id=tenant_id,
             actor_user_id=actor_user_id,

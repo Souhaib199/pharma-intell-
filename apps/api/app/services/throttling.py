@@ -42,7 +42,7 @@ class LoginThrottleService:
 
         if self.redis is None:
             self._log_degraded("redis_not_configured")
-            return ThrottleDecision(allowed=True, degraded=True)
+            return self._degraded_decision()
 
         keys = self._keys(email, source)
         limits = (
@@ -63,7 +63,7 @@ class LoginThrottleService:
                 results = await pipeline.execute()
         except (RedisError, OSError, TimeoutError):
             self._log_degraded("redis_unavailable")
-            return ThrottleDecision(allowed=True, degraded=True)
+            return self._degraded_decision()
 
         counts = [int(result[0]) for result in results]
         ttls = [int(result[1]) for result in results]
@@ -92,7 +92,7 @@ class LoginThrottleService:
         if not self.settings.auth_throttle_enabled or self.redis is None:
             if self.settings.auth_throttle_enabled and self.redis is None:
                 self._log_degraded("redis_not_configured")
-            return ThrottleDecision(allowed=True, degraded=self.redis is None)
+            return self._degraded_decision()
         key = (
             f"pharma:market:action:{self._digest(action, identity)}:"
             f"{self._digest('source', source or 'unknown')}"
@@ -106,7 +106,7 @@ class LoginThrottleService:
             )
         except (RedisError, OSError, TimeoutError):
             self._log_degraded("redis_unavailable")
-            return ThrottleDecision(allowed=True, degraded=True)
+            return self._degraded_decision()
         count, ttl = int(result[0]), int(result[1])
         return ThrottleDecision(
             allowed=count <= self.settings.market_action_limit,
@@ -141,3 +141,11 @@ class LoginThrottleService:
     @staticmethod
     def _log_degraded(reason: str) -> None:
         logger.warning("authentication_throttling_degraded", extra={"reason": reason})
+
+    def _degraded_decision(self) -> ThrottleDecision:
+        if (
+            self.settings.app_env.lower() in {"production", "prod"}
+            and self.settings.auth_throttle_fail_closed
+        ):
+            return ThrottleDecision(allowed=False, retry_after=30, degraded=True)
+        return ThrottleDecision(allowed=True, degraded=True)

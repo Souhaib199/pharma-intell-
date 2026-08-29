@@ -109,8 +109,6 @@ async def register(
     try:
         consumer, token, verification_token = await service.register(data)
         await service.session.commit()
-        await service.dispatch_verification(consumer, verification_token)
-        await service.session.commit()
     except Exception as exc:
         _raise(exc)
     context = await service.resolve_session(token)
@@ -139,8 +137,6 @@ async def resend_verification(
 ) -> dict[str, str]:
     try:
         raw_token, _ = await service.issue_verification(context.consumer)
-        await service.session.commit()
-        await service.dispatch_verification(context.consumer, raw_token)
         await service.session.commit()
         return {"status": "If verification is required, instructions will be sent."}
     except Exception as exc:
