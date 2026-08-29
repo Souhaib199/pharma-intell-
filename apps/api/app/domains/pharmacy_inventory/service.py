@@ -541,6 +541,9 @@ class PharmacyInventoryService:
         settings = await self._settings(tenant_id, pharmacy_id)
         settings.expiry_warning_days = data.expiry_warning_days
         settings.market_visibility = data.market_visibility
+        settings.slow_moving_days = data.slow_moving_days
+        settings.dead_stock_days = data.dead_stock_days
+        settings.replenishment_days = data.replenishment_days
         await self.session.flush()
         return settings
 

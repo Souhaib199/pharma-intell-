@@ -467,6 +467,38 @@ def get_pharmacy_pos_service(
     )
 
 
+def get_retail_return_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+):
+    from app.domains.pharmacy_pos.returns import RetailReturnService
+
+    return RetailReturnService(
+        session, actor_user_id=context.user.id, request_id=request.state.request_id
+    )
+
+
+def get_stock_count_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    context: Annotated[PortalContext, Depends(get_current_portal_context)],
+):
+    from app.domains.pharmacy_inventory.counts import StockCountService
+
+    return StockCountService(
+        session, actor_user_id=context.user.id, request_id=request.state.request_id
+    )
+
+
+def get_pharmacy_intelligence_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    from app.domains.pharmacy_intelligence.service import PharmacyIntelligenceService
+
+    return PharmacyIntelligenceService(session)
+
+
 def require_portal_capability(capability: str) -> Callable[..., Awaitable[PortalContext]]:
     async def capability_dependency(
         context: Annotated[PortalContext, Depends(get_current_portal_context)],

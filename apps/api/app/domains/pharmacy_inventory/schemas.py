@@ -104,6 +104,9 @@ class PharmacyReorderPolicyRead(PharmacyReorderPolicyUpsert):
 class PharmacyInventorySettingsRead(BaseModel):
     expiry_warning_days: int
     market_visibility: str
+    slow_moving_days: int = 30
+    dead_stock_days: int = 90
+    replenishment_days: int = 14
 
 
 class PharmacyInventorySettingsUpdate(BaseModel):
@@ -111,6 +114,9 @@ class PharmacyInventorySettingsUpdate(BaseModel):
     market_visibility: str = Field(
         default="private", pattern="^(private|market_availability_only)$"
     )
+    slow_moving_days: int = Field(default=30, ge=1, le=730)
+    dead_stock_days: int = Field(default=90, ge=1, le=1825)
+    replenishment_days: int = Field(default=14, ge=1, le=365)
 
 
 class PharmacyMovementRead(BaseModel):
@@ -129,6 +135,54 @@ class PharmacyMovementRead(BaseModel):
 
 class PharmacyMovementPage(BaseModel):
     items: list[PharmacyMovementRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class StockCountCreate(BaseModel):
+    count_type: str = Field(default="cycle", pattern=r"^(full|cycle)$")
+    product_ids: list[UUID] | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class StockCountLineCreate(BaseModel):
+    line_id: UUID
+    counted_quantity: int = Field(ge=0, le=1_000_000)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class StockCountComplete(BaseModel):
+    lines: list[StockCountLineCreate] = Field(min_length=1, max_length=5000)
+
+
+class StockCountLineRead(BaseModel):
+    id: UUID
+    product_id: UUID
+    product_name: str
+    batch_id: UUID
+    system_quantity_snapshot: int
+    system_quantity_at_completion: int | None
+    counted_quantity: int | None
+    variance: int | None
+    reason: str | None
+    adjustment_movement_id: UUID | None
+
+
+class StockCountRead(BaseModel):
+    id: UUID
+    pharmacy_id: UUID
+    status: str
+    count_type: str
+    created_by: UUID
+    started_at: datetime | None
+    completed_at: datetime | None
+    notes: str | None
+    lines: list[StockCountLineRead]
+
+
+class StockCountPage(BaseModel):
+    items: list[StockCountRead]
     page: int
     page_size: int
     total: int

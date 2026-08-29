@@ -96,12 +96,23 @@ PORTAL_CAPABILITIES = {
             "pos.close",
             "pos.reports",
             "pos.settings",
+            "pos.analytics.read",
+            "pos.margin.read",
+            "pos.returns.read",
+            "pos.returns.manage",
+            "pos.returns.restock",
+            "inventory.count.read",
+            "inventory.count.manage",
+            "inventory.count.approve",
         }
     ),
     PortalMembershipRole.CASHIER.value: frozenset(
         {
             "pos.read",
             "pos.sell",
+            "pos.returns.read",
+            "pos.returns.manage",
+            "inventory.count.read",
         }
     ),
     PortalMembershipRole.BUYER.value: frozenset(

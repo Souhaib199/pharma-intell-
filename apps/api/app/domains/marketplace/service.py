@@ -64,10 +64,8 @@ from app.domains.pharmacy_inventory.models import (
     PharmacyInventoryBalance,
     PharmacyInventoryBatch,
     PharmacyProduct,
-    PharmacyStockOutputType,
+    PharmacyStockMovement,
 )
-from app.domains.pharmacy_inventory.schemas import PharmacyStockOutputCreate
-from app.domains.pharmacy_inventory.service import PharmacyInventoryService
 from app.domains.users.schemas import normalize_email
 from app.services.audit import AuditService
 from app.services.authentication import hash_session_token
@@ -1357,23 +1355,40 @@ class MarketplaceService:
             raise MarketplaceConflict(
                 "This medicine requires pharmacist prescription verification before fulfillment."
             )
-        inventory = PharmacyInventoryService(
-            self.session, self.actor_user_id or uuid4(), self.request_id
+        if self.actor_user_id is None:
+            raise MarketplaceConflict("A pharmacy user is required to fulfill a reservation.")
+        offer = await self.session.scalar(
+            select(MarketplaceOffer)
+            .where(MarketplaceOffer.id == reservation.offer_id)
+            .with_for_update()
         )
+        if offer is None:
+            raise MarketplaceNotFound("The marketplace offer was not found.")
         operation_id = uuid4()
-        movement_ids = await inventory.output_stock(
-            tenant_id,
-            pharmacy_id,
-            PharmacyStockOutputCreate(
-                product_id=reservation.pharmacy_product_id,
-                quantity=reservation.quantity,
-                output_type=PharmacyStockOutputType.SALE.value,
-                reason="Consumer marketplace fulfillment",
-                reference=f"marketplace:{operation_id}",
-            ),
+        from app.domains.pharmacy_pos.service import PharmacyPOSService
+
+        sale = await PharmacyPOSService(
+            self.session, self.actor_user_id, self.request_id
+        ).complete_marketplace_sale(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            reservation_id=reservation.id,
+            product_id=reservation.pharmacy_product_id,
+            quantity=reservation.quantity,
+            unit_price=offer.retail_price,
+            idempotency_key=f"marketplace:{reservation.id}",
         )
         reservation.status = MarketplaceReservationStatus.FULFILLED.value
-        reservation.sale_movement_id = movement_ids[0]
+        reservation.sale_movement_id = await self.session.scalar(
+            select(PharmacyStockMovement.id)
+            .where(
+                PharmacyStockMovement.tenant_id == tenant_id,
+                PharmacyStockMovement.pharmacy_id == pharmacy_id,
+                PharmacyStockMovement.retail_sale_id == sale.id,
+            )
+            .order_by(PharmacyStockMovement.created_at)
+            .limit(1)
+        )
         reservation.fulfillment_operation_id = operation_id
         reservation.fulfilled_at = utc_now()
         if self.actor_user_id is not None:

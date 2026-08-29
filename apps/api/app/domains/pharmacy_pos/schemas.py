@@ -81,3 +81,64 @@ class RetailClosingRead(RetailSaleSummaryRead):
 
 class RetailPriceUpdate(BaseModel):
     retail_price: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+
+
+class RetailReturnLineCreate(BaseModel):
+    sale_line_id: UUID
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
+class RetailReturnCreate(BaseModel):
+    sale_id: UUID
+    reason: str = Field(min_length=3, max_length=500)
+    lines: list[RetailReturnLineCreate] = Field(min_length=1, max_length=100)
+    refund_method: str | None = Field(default=None, pattern=r"^(cash|card_external|other)$")
+    idempotency_key: str = Field(min_length=1, max_length=180)
+
+
+class RetailReturnRestockCreate(BaseModel):
+    return_line_id: UUID
+    batch_id: UUID
+    quantity: int = Field(gt=0, le=1_000_000)
+    condition: str = Field(min_length=2, max_length=120)
+    idempotency_key: str = Field(min_length=1, max_length=180)
+
+
+class RetailReturnLineRead(BaseModel):
+    id: UUID
+    sale_line_id: UUID
+    product_id: UUID
+    product_name: str
+    quantity: int
+    refund_amount: Decimal
+    cost_complete: bool
+
+
+class RetailReturnRestockRead(BaseModel):
+    id: UUID
+    return_line_id: UUID
+    batch_id: UUID
+    quantity: int
+    condition: str
+    created_at: datetime
+
+
+class RetailReturnRead(BaseModel):
+    id: UUID
+    pharmacy_id: UUID
+    sale_id: UUID
+    status: str
+    reason: str
+    refund_method: str | None
+    refund_status: str
+    created_at: datetime
+    updated_at: datetime
+    lines: list[RetailReturnLineRead]
+    restocks: list[RetailReturnRestockRead]
+
+
+class RetailReturnPage(BaseModel):
+    items: list[RetailReturnRead]
+    page: int
+    page_size: int
+    total: int

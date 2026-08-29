@@ -243,6 +243,11 @@ nav { display: grid; gap: 4px; }
 @media (max-width: 900px) { .posLayout { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .posResult { grid-template-columns: minmax(0, 1fr) auto; }.posResult > strong { grid-column: 1; }.posResult > svg { grid-column: 2; grid-row: 1 / span 2; }.posPriceInput { width: 95px; } }
 
+.intelligenceToolbar, .managementQuickLinks { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin-bottom: 18px; }.intelligenceToolbar .fieldLabel { margin: 0; }.intelligenceToolbar .selectInput { width: 150px; }.intelligenceToolbar .textInput { width: 145px; }.managementQuickLinks { align-items: center; }.managementQuickLinks svg, .secondaryButton svg, .primaryButton svg { flex: 0 0 auto; }.intelligenceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }.intelligenceKpis { grid-template-columns: repeat(6, 1fr); }.intelligenceGrid .portalPanel h3 { margin: 22px 0 8px; font-size: .85rem; }.intelligenceGrid .infoRows { margin-bottom: 10px; }.countInput { width: 110px; }.managementForm { gap: 9px; }.managementForm .eyebrow { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 1000px) { .intelligenceKpis { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 760px) { .intelligenceGrid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .intelligenceKpis { grid-template-columns: repeat(2, 1fr); }.intelligenceToolbar { align-items: stretch; }.intelligenceToolbar .selectInput, .intelligenceToolbar .textInput { width: 100%; }.countInput { width: 88px; }.portalListRow:has(.countInput) { align-items: start; } }
+
 /* Shared product language and brand tokens. */
 :root { --color-primary: #3EB489; --brand: var(--color-primary); --brand-dark: #24795d; --brand-soft: #e5f6ee; }
 :focus-visible { outline-color: rgb(62 180 137 / 42%); }

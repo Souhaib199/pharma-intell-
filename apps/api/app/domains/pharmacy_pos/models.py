@@ -34,6 +34,20 @@ class RetailSalePaymentMethod(StrEnum):
     OTHER = "other"
 
 
+class RetailReturnStatus(StrEnum):
+    REQUESTED = "requested"
+    QUARANTINED = "quarantined"
+    RESTOCK_APPROVED = "restock_approved"
+    REJECTED = "rejected"
+    DISPOSAL_REQUIRED = "disposal_required"
+
+
+class RetailReturnRefundMethod(StrEnum):
+    CASH = "cash"
+    CARD_EXTERNAL = "card_external"
+    OTHER = "other"
+
+
 class RetailSale(IDMixin, CreatedAtMixin, Base):
     __tablename__ = "pharmacy_retail_sales"
     __table_args__ = (
@@ -55,6 +69,12 @@ class RetailSale(IDMixin, CreatedAtMixin, Base):
         UniqueConstraint("tenant_id", "pharmacy_id", "sale_number", name="uq_retail_sales_number"),
         UniqueConstraint(
             "tenant_id", "pharmacy_id", "idempotency_key", name="uq_retail_sales_idempotency"
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "pharmacy_id",
+            "marketplace_reservation_id",
+            name="uq_retail_sales_market_reservation",
         ),
         Index("ix_retail_sales_scope_created", "tenant_id", "pharmacy_id", "created_at"),
     )
@@ -83,6 +103,11 @@ class RetailSale(IDMixin, CreatedAtMixin, Base):
         String(16), nullable=False, default="unpaid", server_default="unpaid"
     )
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    marketplace_reservation_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True),
+        ForeignKey("marketplace_reservations.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     created_by_portal_user_id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True), nullable=False
     )
@@ -272,4 +297,161 @@ class RetailClosing(IDMixin, CreatedAtMixin, Base):
     )
     closed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default="now()"
+    )
+
+
+class RetailReturn(IDMixin, TimestampMixin, Base):
+    __tablename__ = "pharmacy_retail_returns"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('requested', 'quarantined', 'restock_approved', 'rejected', "
+            "'disposal_required')",
+            name="ck_retail_returns_status",
+        ),
+        CheckConstraint(
+            "refund_method is null or refund_method in ('cash', 'card_external', 'other')",
+            name="ck_retail_returns_refund_method",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "sale_id"],
+            [
+                "pharmacy_retail_sales.tenant_id",
+                "pharmacy_retail_sales.pharmacy_id",
+                "pharmacy_retail_sales.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "pharmacy_id", "id", name="uq_retail_returns_scope_id"),
+        UniqueConstraint(
+            "tenant_id", "pharmacy_id", "idempotency_key", name="uq_retail_returns_idempotency"
+        ),
+        Index("ix_retail_returns_scope_created", "tenant_id", "pharmacy_id", "created_at"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    sale_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default=RetailReturnStatus.REQUESTED.value,
+        server_default="requested",
+    )
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    refund_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    refund_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="not_recorded", server_default="not_recorded"
+    )
+    created_by_portal_user_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=False
+    )
+    approved_by_portal_user_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RetailReturnLine(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "pharmacy_retail_return_lines"
+    __table_args__ = (
+        CheckConstraint(
+            "quantity > 0 and refund_amount >= 0 and "
+            "(cost_total_snapshot is null or cost_total_snapshot >= 0)",
+            name="ck_retail_return_lines_amounts",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "return_id"],
+            [
+                "pharmacy_retail_returns.tenant_id",
+                "pharmacy_retail_returns.pharmacy_id",
+                "pharmacy_retail_returns.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "sale_line_id"],
+            [
+                "pharmacy_retail_sale_lines.tenant_id",
+                "pharmacy_retail_sale_lines.pharmacy_id",
+                "pharmacy_retail_sale_lines.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "pharmacy_product_id"],
+            [
+                "pharmacy_products.tenant_id",
+                "pharmacy_products.pharmacy_id",
+                "pharmacy_products.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_retail_return_lines_tenant_id_id"),
+        Index("ix_retail_return_lines_return", "tenant_id", "pharmacy_id", "return_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    return_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    sale_line_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    product_name_snapshot: Mapped[str] = mapped_column(String(255), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    refund_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    cost_total_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    cost_complete: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default="false"
+    )
+
+
+class RetailReturnRestock(IDMixin, CreatedAtMixin, Base):
+    __tablename__ = "pharmacy_retail_return_restocks"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_retail_return_restocks_quantity"),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "return_line_id"],
+            [
+                "pharmacy_retail_return_lines.tenant_id",
+                "pharmacy_retail_return_lines.pharmacy_id",
+                "pharmacy_retail_return_lines.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "pharmacy_product_id", "batch_id"],
+            [
+                "pharmacy_inventory_batches.tenant_id",
+                "pharmacy_inventory_batches.pharmacy_id",
+                "pharmacy_inventory_batches.pharmacy_product_id",
+                "pharmacy_inventory_batches.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "movement_id"],
+            ["pharmacy_stock_movements.tenant_id", "pharmacy_stock_movements.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "tenant_id", "idempotency_key", name="uq_retail_return_restock_idempotency"
+        ),
+        Index("ix_retail_return_restocks_line", "tenant_id", "pharmacy_id", "return_line_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    return_line_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    movement_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    condition: Mapped[str] = mapped_column(String(120), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    approved_by_portal_user_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=False
     )

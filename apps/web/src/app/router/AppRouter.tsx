@@ -21,6 +21,7 @@ import { InstitutionalAnalyticsPage, InstitutionalCatalogPage, InstitutionalDash
 import { MarketAccountPage, MarketHomePage, MarketLayout, MarketLoginPage, MarketMedicinePage, MarketNotificationsPage, MarketRegisterPage, MarketRequestCreatePage, MarketRequestDetailPage, MarketRequestsPage, MarketReservationDetailPage, MarketReservationsPage, MarketSearchPage, MarketVerifyPage } from "../../features/market/MarketPages";
 import { PortalMarketplacePage } from "../../features/portal/PortalMarketplacePage";
 import { PharmacyPOSPage, PharmacyPOSSaleDetailPage, PharmacyPOSClosingPage, PharmacyPOSReportsPage, PharmacyPOSSettingsPage, PharmacyPOSSalesPage } from "../../features/portal/PharmacyPOSPages";
+import { PharmacyCountDetailPage, PharmacyCountsPage, PharmacyIntelligencePage, PharmacyReturnsPage } from "../../features/portal/PharmacyRetailIntelligencePages";
 import { MarketplaceAdminPage } from "../../features/admin/marketplace/MarketplaceAdminPage";
 import { SystemStatusPage } from "../../features/admin/system/SystemStatusPage";
 
@@ -159,6 +160,10 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="manage/expiry" element={<PharmacyExpiryPage />} />
       <Route path="manage/reorder" element={<PharmacyReorderPage />} />
       <Route path="manage/movements" element={<PharmacyMovementsPage />} />
+      <Route path="manage/intelligence" element={<PharmacyIntelligencePage />} />
+      <Route path="manage/counts" element={<PharmacyCountsPage />} />
+      <Route path="manage/counts/:countId" element={<PharmacyCountDetailPage />} />
+      <Route path="manage/returns" element={<PharmacyReturnsPage />} />
       <Route path="marketplace" element={<PortalMarketplacePage />} />
       <Route path="pos" element={<PharmacyPOSPage />} />
       <Route path="pos/sales" element={<PharmacyPOSSalesPage />} />

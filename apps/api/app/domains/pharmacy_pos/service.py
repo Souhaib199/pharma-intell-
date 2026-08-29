@@ -286,6 +286,95 @@ class PharmacyPOSService:
         )
         return sale
 
+    async def complete_marketplace_sale(
+        self,
+        tenant_id: UUID,
+        pharmacy_id: UUID,
+        reservation_id: UUID,
+        product_id: UUID,
+        quantity: int,
+        unit_price: Decimal,
+        idempotency_key: str,
+    ) -> RetailSale:
+        """Record marketplace revenue while allocating stock exactly once."""
+        existing = await self.session.scalar(
+            select(RetailSale)
+            .where(
+                RetailSale.tenant_id == tenant_id,
+                RetailSale.pharmacy_id == pharmacy_id,
+                RetailSale.marketplace_reservation_id == reservation_id,
+            )
+            .with_for_update()
+        )
+        if existing is not None:
+            return existing
+        if quantity < 1 or unit_price < 0:
+            raise PharmacyPOSValidation("Marketplace sale quantity and price are invalid.")
+        product = await self.session.scalar(
+            select(PharmacyProduct)
+            .where(
+                PharmacyProduct.tenant_id == tenant_id,
+                PharmacyProduct.pharmacy_id == pharmacy_id,
+                PharmacyProduct.id == product_id,
+                PharmacyProduct.active.is_(True),
+            )
+            .with_for_update()
+        )
+        if product is None:
+            raise PharmacyPOSNotFound("The marketplace product was not found.")
+        now = utc_now()
+        sale = RetailSale(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            sale_number=await self._next_sale_number(tenant_id, pharmacy_id, now.year),
+            source="marketplace",
+            status=RetailSaleStatus.DRAFT.value,
+            idempotency_key=idempotency_key,
+            marketplace_reservation_id=reservation_id,
+            created_by_portal_user_id=self.actor_user_id,
+        )
+        self.session.add(sale)
+        await self.session.flush()
+        line_total = money(unit_price * quantity)
+        line = RetailSaleLine(
+            tenant_id=tenant_id,
+            pharmacy_id=pharmacy_id,
+            sale_id=sale.id,
+            pharmacy_product_id=product.id,
+            product_name_snapshot=product.name,
+            barcode_snapshot=product.barcode_gtin,
+            quantity=quantity,
+            unit_price=unit_price,
+            discount=Decimal("0"),
+            line_total=line_total,
+        )
+        self.session.add(line)
+        await self.session.flush()
+        allocations = await self._allocate(
+            product, quantity, sale.id, line.id, tenant_id, pharmacy_id
+        )
+        if all(allocation.unit_cost_snapshot is not None for allocation in allocations):
+            line.cost_total_snapshot = sum(
+                allocation.unit_cost_snapshot * allocation.quantity for allocation in allocations
+            )
+            line.cost_complete = True
+        sale.subtotal = line_total
+        sale.total = line_total
+        sale.payment_status = "recorded"
+        sale.status = RetailSaleStatus.COMPLETED.value
+        sale.completed_at = now
+        self.session.add(
+            RetailSalePayment(
+                tenant_id=tenant_id,
+                pharmacy_id=pharmacy_id,
+                sale_id=sale.id,
+                method=RetailSalePaymentMethod.OTHER.value,
+                amount=line_total,
+            )
+        )
+        await self.session.flush()
+        return sale
+
     async def _next_sale_number(self, tenant_id: UUID, pharmacy_id: UUID, year: int) -> str:
         pharmacy = await self.session.scalar(
             select(Pharmacy)

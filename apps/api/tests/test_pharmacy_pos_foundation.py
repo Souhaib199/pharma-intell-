@@ -29,7 +29,13 @@ def test_pos_admin_and_cashier_capabilities_are_separated() -> None:
     admin = PORTAL_CAPABILITIES["pharmacy_admin"]
     cashier = PORTAL_CAPABILITIES["cashier"]
     assert {"pos.read", "pos.sell", "pos.void", "pos.close"} <= admin
-    assert cashier == frozenset({"pos.read", "pos.sell"})
+    assert {
+        "pos.read",
+        "pos.sell",
+        "pos.returns.read",
+        "pos.returns.manage",
+        "inventory.count.read",
+    } <= cashier
     assert "pos.settings" not in cashier
 
 

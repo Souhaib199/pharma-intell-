@@ -6,7 +6,7 @@ from app.domains.auth.models import AuthSession, UserCredential
 def test_alembic_head_is_authentication_migration() -> None:
     script = ScriptDirectory("alembic")
 
-    assert script.get_heads() == ["0032_pharmacy_pos_retail_sales"]
+    assert script.get_heads() == ["0033_pharmacy_retail_intelligence"]
 
 
 def test_authentication_migration_matches_model_tables() -> None:

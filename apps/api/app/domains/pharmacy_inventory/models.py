@@ -326,6 +326,36 @@ class PharmacyStockMovement(IDMixin, CreatedAtMixin, Base):
             name="fk_pharmacy_movements_batch",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "retail_return_id"],
+            [
+                "pharmacy_retail_returns.tenant_id",
+                "pharmacy_retail_returns.pharmacy_id",
+                "pharmacy_retail_returns.id",
+            ],
+            name="fk_pharmacy_movements_retail_return",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "retail_return_line_id"],
+            [
+                "pharmacy_retail_return_lines.tenant_id",
+                "pharmacy_retail_return_lines.pharmacy_id",
+                "pharmacy_retail_return_lines.id",
+            ],
+            name="fk_pharmacy_movements_retail_return_line",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "stock_count_line_id"],
+            [
+                "pharmacy_stock_count_lines.tenant_id",
+                "pharmacy_stock_count_lines.pharmacy_id",
+                "pharmacy_stock_count_lines.id",
+            ],
+            name="fk_pharmacy_movements_stock_count_line",
+            ondelete="RESTRICT",
+        ),
         Index("ix_pharmacy_movements_scope_created", "tenant_id", "pharmacy_id", "created_at"),
         Index(
             "ix_pharmacy_movements_scope_product", "tenant_id", "pharmacy_id", "pharmacy_product_id"
@@ -343,6 +373,15 @@ class PharmacyStockMovement(IDMixin, CreatedAtMixin, Base):
     actor_portal_user_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     retail_sale_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     retail_sale_line_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    retail_return_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    retail_return_line_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    stock_count_line_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True), nullable=True
     )
     occurred_at: Mapped[datetime] = mapped_column(
@@ -456,4 +495,131 @@ class PharmacyInventorySettings(IDMixin, TimestampMixin, Base):
     )
     market_visibility: Mapped[str] = mapped_column(
         String(32), nullable=False, default="private", server_default="private"
+    )
+    slow_moving_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=30, server_default="30"
+    )
+    dead_stock_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=90, server_default="90"
+    )
+    replenishment_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=14, server_default="14"
+    )
+
+
+class StockCountStatus(StrEnum):
+    DRAFT = "draft"
+    IN_PROGRESS = "in_progress"
+    REVIEW = "review"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class StockCountType(StrEnum):
+    FULL = "full"
+    CYCLE = "cycle"
+
+
+class PharmacyStockCount(IDMixin, TimestampMixin, Base):
+    __tablename__ = "pharmacy_stock_counts"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('draft', 'in_progress', 'review', 'completed', 'cancelled')",
+            name="ck_pharmacy_stock_counts_status",
+        ),
+        CheckConstraint("count_type in ('full', 'cycle')", name="ck_pharmacy_stock_counts_type"),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id"],
+            ["pharmacies.tenant_id", "pharmacies.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "tenant_id", "pharmacy_id", "id", name="uq_pharmacy_stock_counts_scope_id"
+        ),
+        Index("ix_pharmacy_stock_counts_scope_status", "tenant_id", "pharmacy_id", "status"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=StockCountStatus.DRAFT.value, server_default="draft"
+    )
+    count_type: Mapped[str] = mapped_column(
+        String(12), nullable=False, default=StockCountType.CYCLE.value, server_default="cycle"
+    )
+    created_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class PharmacyStockCountLine(IDMixin, TimestampMixin, Base):
+    __tablename__ = "pharmacy_stock_count_lines"
+    __table_args__ = (
+        CheckConstraint(
+            "system_quantity_snapshot >= 0", name="ck_stock_count_snapshot_nonnegative"
+        ),
+        CheckConstraint(
+            "counted_quantity is null or counted_quantity >= 0",
+            name="ck_stock_count_counted_nonnegative",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "count_id"],
+            [
+                "pharmacy_stock_counts.tenant_id",
+                "pharmacy_stock_counts.pharmacy_id",
+                "pharmacy_stock_counts.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "pharmacy_product_id"],
+            [
+                "pharmacy_products.tenant_id",
+                "pharmacy_products.pharmacy_id",
+                "pharmacy_products.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "pharmacy_id", "pharmacy_product_id", "batch_id"],
+            [
+                "pharmacy_inventory_batches.tenant_id",
+                "pharmacy_inventory_batches.pharmacy_id",
+                "pharmacy_inventory_batches.pharmacy_product_id",
+                "pharmacy_inventory_batches.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "adjustment_movement_id"],
+            ["pharmacy_stock_movements.tenant_id", "pharmacy_stock_movements.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_pharmacy_stock_count_lines_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "pharmacy_id",
+            "count_id",
+            "pharmacy_product_id",
+            "batch_id",
+            name="uq_pharmacy_stock_count_line_position",
+        ),
+        Index("ix_pharmacy_stock_count_lines_count", "tenant_id", "pharmacy_id", "count_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    count_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    pharmacy_product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    system_quantity_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    system_quantity_at_completion: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counted_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    variance: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    adjustment_movement_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
     )
