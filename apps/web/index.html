@@ -7,6 +7,7 @@
     <meta name="description" content="MedixOS pharmaceutical operations platform" />
     <link rel="icon" type="image/png" href="/medixos-icon.png" />
     <link rel="apple-touch-icon" href="/medixos-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>MedixOS</title>
     <script>
       (() => { try { const value = localStorage.getItem("pharma-intelligence-theme"); const dark = value === "dark" || (value !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();

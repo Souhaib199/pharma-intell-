@@ -357,5 +357,12 @@ th { background: var(--surface-alt); } .emptyState { border-radius: 16px; backgr
 /* MedixOS identity: the supplied mark is shared by every workspace shell. */
 .brandMark, .portalBrandMark, .professionalMark, .professionalAuthMark, .marketBrand > span { background-image: url("/medixos-icon.png") !important; background-position: center !important; background-size: cover !important; background-repeat: no-repeat !important; color: transparent !important; font-size: 0 !important; }
 .professionalMark svg, .professionalAuthMark svg { display: none; }
+.brandWordmark { display: block; width: 154px; height: 38px; flex: 0 0 auto; object-fit: cover; object-position: center; }
+[data-theme="dark"] .brandWordmark { content: url("/medixos-logo-dark.png"); }
 .brand strong, .loginBrand span, .portalBrand strong, .professionalBrand strong, .marketBrand strong { font-weight: 600; }
 .loginBrand .brandMark { background-color: #fff; }
+.portalBrand .brandWordmark, .professionalBrand .brandWordmark, .marketBrand .brandWordmark { width: 154px; height: 38px; }
+@media (max-width: 900px) { .marketHeader { gap: 12px; padding-inline: 18px; }.marketBrand .brandWordmark { width: 132px; height: 33px; }.marketBrand strong { display: none !important; } }
+@media (max-width: 760px) { .marketHeader { min-height: 64px; }.marketMenu { display: block !important; }.marketNav { position: absolute; z-index: 3; top: 64px; right: 18px; left: 18px; display: none !important; align-items: stretch; flex-direction: column; gap: 0; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }.marketNav.open { display: flex !important; }.marketNav a, .marketNav button { padding: 11px 9px; }.marketNavCta { margin: 4px 0; text-align: center; } }
+@media (max-width: 480px) { .brandWordmark { width: 140px; height: 35px; }.portalBrand .brandWordmark, .professionalBrand .brandWordmark, .marketBrand .brandWordmark { width: 140px; height: 35px; } }
+@media (max-width: 480px) { .marketHeaderTools .languageSwitcher > span { display: none !important; }.marketHeaderTools .languageSwitcher { gap: 0; } }
