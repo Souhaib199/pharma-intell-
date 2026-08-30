@@ -6,7 +6,7 @@ import { AppRouter } from "../app/router/AppRouter";
 import { AuthProvider } from "../auth/AuthContext";
 import { ToastProvider } from "../components/ui/ToastContext";
 
-const tenant = { id: "tenant-1", legal_name: "Pharma Intelligence SARL", display_name: "Pharma Intelligence", slug: "pharma-intelligence", status: "active", country_code: "DZ", default_currency_code: "DZD", default_timezone: "Africa/Algiers", created_at: "2026-08-27T08:00:00Z", updated_at: "2026-08-27T08:00:00Z" };
+const tenant = { id: "tenant-1", legal_name: "MedixOS SARL", display_name: "MedixOS", slug: "pharma-intelligence", status: "active", country_code: "DZ", default_currency_code: "DZD", default_timezone: "Africa/Algiers", created_at: "2026-08-27T08:00:00Z", updated_at: "2026-08-27T08:00:00Z" };
 const pharmacy = { id: "pharmacy-1", tenant_id: "tenant-1", legal_name: "Pharmacie El Bahja", trade_name: "El Bahja", customer_code: "PHA-000001", status: "active", country_code: "DZ", region_code: "16", region_name: "Alger", locality: "Bab Ezzouar", postal_address: "Business district", latitude: null, longitude: null, business_phone: "0550123456", business_email: "contact@elbahja.example", created_at: "2026-08-27T08:00:00Z", updated_at: "2026-08-27T08:00:00Z" };
 
 function response(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }); }

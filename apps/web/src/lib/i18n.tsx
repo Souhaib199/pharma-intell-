@@ -5,7 +5,7 @@ export type Language = "en" | "fr";
 const translations: Record<Language, Record<string, string>> = {
   en: {},
   fr: {
-    "Pharma Intelligence": "Pharma Intelligence",
+    "MedixOS": "MedixOS",
     "Workspace": "Espace de travail",
     "Overview": "Vue d’ensemble",
     "Dashboard": "Tableau de bord",

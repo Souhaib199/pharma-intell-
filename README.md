@@ -1,6 +1,6 @@
-# Pharma Intelligence
+# MedixOS
 
-Pharma Intelligence is an early-stage pharmaceutical distribution platform for Algeria, designed with room to expand across Africa.
+MedixOS is an early-stage pharmaceutical distribution platform for Algeria, designed with room to expand across Africa.
 
 ## Stack
 
