@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthContext";
 import { usePortalAuth } from "../../auth/PortalAuthContext";
@@ -14,6 +14,7 @@ import { ProfessionalLayout } from "../../features/professional/ProfessionalLayo
 import { ProfessionalWorkspacesPage } from "../../features/admin/professional/ProfessionalWorkspacesPage";
 import { InstitutionalCommercialPage } from "../../features/admin/institutional/InstitutionalCommercialPage";
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
+import { useI18n } from "../../lib/i18n";
 
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
@@ -180,8 +181,27 @@ function InstitutionalPublicRoute() { const { status } = useInstitutionalAuth();
 function MarketProtectedRoute() { const { status, error, refresh } = useMarketAuth(); if (status === "loading") return <PageLoader />; if (status === "error") return <main className="marketMain"><InlineError message={error?.message || "The marketplace session could not be restored."} onRetry={() => void refresh()} /></main>; if (status === "unauthenticated") return <Navigate to="/market/login" replace />; return <Outlet />; }
 function MarketPublicRoute({ register = false }: { register?: boolean }) { const { status } = useMarketAuth(); if (status === "loading") return <PageLoader />; if (status === "authenticated") return <Navigate to="/market/search" replace />; return register ? <MarketRegisterPage /> : <MarketLoginPage />; }
 
+function RouteTitle() {
+  const { pathname } = useLocation();
+  const { language } = useI18n();
+  useEffect(() => {
+    const french = language === "fr";
+    const titles: Record<string, [string, string]> = {
+      "/login": ["Sign in", "Se connecter"],
+      "/portal/login": ["Pharmacy portal", "Portail pharmacie"],
+      "/professional/login": ["Professional workspace", "Espace professionnel"],
+      "/institution/login": ["Institutional workspace", "Espace institutionnel"],
+      "/market/login": ["Marketplace", "Réseau pharmacie"],
+      "/market/register": ["Create account", "Créer un compte"],
+    };
+    const title = titles[pathname];
+    document.title = `MedixOS — ${title ? title[french ? 1 : 0] : "Healthcare operations"}`;
+  }, [language, pathname]);
+  return null;
+}
+
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
-  return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<Suspense fallback={<PageLoader />}><Routes>
+  return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<RouteTitle /><Suspense fallback={<PageLoader />}><Routes>
     <Route path="/login" element={<PublicRoute />} />
     <Route path="/portal/login" element={<PortalPublicRoute />} />
     <Route path="/portal/activate" element={<PortalActivationPage />} />
