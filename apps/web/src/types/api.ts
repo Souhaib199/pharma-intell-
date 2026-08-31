@@ -325,6 +325,10 @@ export type QualityCertificate = {
   size_bytes: number | null; has_document: boolean; created_at: string;
 };
 export type QualityBatchDetail = QualityBatch & { inspections: QualityInspection[]; certificates: QualityCertificate[] };
+export type SupplierReturnStatus = "draft" | "under_review" | "approved" | "ready_to_return" | "dispatched" | "supplier_received" | "reconciling" | "closed" | "cancelled";
+export type SupplierReturnLine = { id: string; disposition_id: string; receipt_line_id: string; product_id: string; batch_id: string; warehouse_id: string; location_id: string; rejected_quantity: number; returned_quantity: number; rejection_reason: string; original_acquisition_unit_cost: string | number | null; currency_code: string | null; created_at: string };
+export type SupplierReturn = { id: string; tenant_id: string; reference: string; status: SupplierReturnStatus; supplier_id: string; purchase_order_id: string; receipt_id: string; notes: string | null; created_by: string; approved_by: string | null; created_at: string; approved_at: string | null; dispatched_at: string | null; supplier_received_at: string | null; closed_at: string | null; lines: SupplierReturnLine[]; shipments: { id: string; shipment_reference: string; status: string; dispatched_at: string; supplier_received_at: string | null; lines: { return_line_id: string; quantity: number }[] }[] };
+export type SupplierClaim = { id: string; tenant_id: string; return_id: string; reference: string; status: string; claimed_quantity: number; claim_value: string | number | null; currency_code: string | null; resolution_type: string | null; resolution_reference: string | null; resolution_notes: string | null; replacement_expected_quantity: number; replacement_received_quantity: number; replacement_receipt_id: string | null; created_at: string; submitted_at: string | null; resolved_at: string | null };
 
 export type RecallStatus = "draft" | "under_review" | "active" | "closing" | "closed" | "cancelled";
 export type RecallRecipient = {

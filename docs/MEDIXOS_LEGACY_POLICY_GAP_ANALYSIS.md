@@ -59,7 +59,7 @@ Scope: comparison of the supplied legacy commercial, stock, payment, quality, go
 | Legacy rule | Classification | Current code / gap |
 | --- | --- | --- |
 | B2B returns only for delivery nonconformity, company preparation error, or transport damage within 48 hours | PARTIALLY IMPLEMENTED / POLICY / LEGAL REVIEW | Return records and controls exist, but the exact reason set, 48-hour clock, evidence, and customer segment enforcement need verification. |
-| Supplier return: received → quarantine → QC → accepted/rejected → supplier return → inventory adjustment/claim | PARTIALLY IMPLEMENTED | Receiving, quarantine, quality, and inventory foundations exist; an end-to-end supplier claim/return state machine is missing. |
+| Supplier return: received → quarantine → QC → accepted/rejected → supplier return → inventory adjustment/claim | IMPLEMENTED WITH REVIEW BOUNDARY | Phase 53 adds bounded dispositions, structured rejection reasons, approval-before-dispatch, distinct immutable supplier-return movements, partial shipments, supplier acknowledgement, supplier claims, and replacement linkage. Accounting settlement and supplier integrations remain external/reviewed. |
 | Recall notice | NOT IMPLEMENTED | No complete recall case root was found. |
 | Identify affected products and batches | PARTIALLY IMPLEMENTED | Product/batch records can support identification, but no recall case/query workflow exists. |
 | Block sale and allocation | PARTIALLY IMPLEMENTED | Quality/rejection/quarantine can block availability in relevant contexts; recall-specific blocking is missing. |

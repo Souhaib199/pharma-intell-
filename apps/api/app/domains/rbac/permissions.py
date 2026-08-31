@@ -57,6 +57,15 @@ class PermissionCode(StrEnum):
     QUALITY_RECALL_RECEIVE_RETURN = "quality.recall.receive_return"
     QUALITY_RECALL_FINANCE = "quality.recall.finance"
     QUALITY_RECALL_CLOSE = "quality.recall.close"
+    SUPPLIER_RETURN_READ = "quality.supplier_return.read"
+    SUPPLIER_RETURN_CREATE = "quality.supplier_return.create"
+    SUPPLIER_RETURN_REVIEW = "quality.supplier_return.review"
+    SUPPLIER_RETURN_APPROVE = "quality.supplier_return.approve"
+    SUPPLIER_RETURN_DISPATCH = "quality.supplier_return.dispatch"
+    SUPPLIER_CLAIM_READ = "quality.supplier_claim.read"
+    SUPPLIER_CLAIM_CREATE = "quality.supplier_claim.create"
+    SUPPLIER_CLAIM_MANAGE = "quality.supplier_claim.manage"
+    SUPPLIER_CLAIM_RESOLVE = "quality.supplier_claim.resolve"
     INTELLIGENCE_READ = "intelligence.read"
     NOTIFICATIONS_READ = "notifications.read"
     NOTIFICATIONS_MANAGE = "notifications.manage"
@@ -169,6 +178,19 @@ PERMISSION_DESCRIPTIONS = {
     ),
     PermissionCode.QUALITY_RECALL_FINANCE.value: "Link recall financial reconciliation records.",
     PermissionCode.QUALITY_RECALL_CLOSE.value: "Close recall cases with reconciliation evidence.",
+    PermissionCode.SUPPLIER_RETURN_READ.value: "Read supplier quality returns.",
+    PermissionCode.SUPPLIER_RETURN_CREATE.value: "Create bounded supplier quality returns.",
+    PermissionCode.SUPPLIER_RETURN_REVIEW.value: "Review supplier quality return evidence.",
+    PermissionCode.SUPPLIER_RETURN_APPROVE.value: (
+        "Approve supplier quality returns before dispatch."
+    ),
+    PermissionCode.SUPPLIER_RETURN_DISPATCH.value: "Dispatch approved supplier quality returns.",
+    PermissionCode.SUPPLIER_CLAIM_READ.value: "Read supplier quality claims.",
+    PermissionCode.SUPPLIER_CLAIM_CREATE.value: "Open supplier quality claims.",
+    PermissionCode.SUPPLIER_CLAIM_MANAGE.value: (
+        "Manage supplier claim acknowledgement and evidence."
+    ),
+    PermissionCode.SUPPLIER_CLAIM_RESOLVE.value: "Resolve supplier claims and link replacements.",
     PermissionCode.INTELLIGENCE_READ.value: "Read tenant-scoped management intelligence.",
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",

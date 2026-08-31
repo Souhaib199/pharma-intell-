@@ -136,7 +136,7 @@ The public header links Product, Solutions, pharmacy and healthcare anchors, Mar
 | Public website/login gateway | Added | Presentation only; no privilege changes |
 | Contact delivery | Deferred | Form explicitly does not claim delivery |
 | Complete medicine recall | Not implemented | High-priority safety/product gap |
-| Supplier quality returns | Partial | Receiving/quality pieces exist; end-to-end claims need completion |
+| Supplier quality returns | Added in Phase 53 | Bounded dispositions, partial supplier returns, shipment history, claims, and replacement linkage are available; finance settlement remains external/reviewed |
 | Route optimization | Deferred | Delivery foundation exists |
 | General ledger/accounting | Deferred | Operational finance is not a ledger |
 
@@ -183,3 +183,13 @@ Exact customer traceability is reconstructed from the existing distributor chain
 Customer acknowledgement is available through the pharmacy portal and institutional workspace routes. Staff can record phone/manual contact, customers report remaining quantity, returns require an active quarantine location, and returned units are represented by a return receipt movement plus quarantine balance. Financial reconciliation is a link to an existing credit note or external reference; the recall module does not invent settlement or general-ledger behavior.
 
 Recall actions are protected by dedicated `quality.recall.*` permissions, repeated tenant/customer scope checks, row locks for activation/acknowledgement/return/closure, and idempotency keys for acknowledgement, return, and finance operations. Timeline and audit records preserve operational decisions while normal logs remain privacy-safe. External communications, AI decisions, and regulatory submissions are deliberately deferred.
+
+## 32. Supplier Quality Returns and Claims
+
+Phase 53 adds a separate inbound quality workflow. The existing chain remains `supplier -> purchase order -> purchase receipt -> receipt line -> product/batch -> warehouse/location`; no parallel receipt entity is introduced. A tenant-scoped disposition records exact received, accepted, and rejected quantities, structured rejection reason, optional inspection/evidence references, and a historical acquisition-cost snapshot.
+
+Rejected quantities are not sellable. A supplier return is created from a rejected disposition, reviewed, approved before leaving the warehouse, and dispatched through immutable `supplier_quality_return` stock movements. Shipment lines support bounded partial dispatches such as 6 + 4 and idempotent retry; a further quantity beyond the rejected amount is rejected. Supplier acknowledgement is explicit and precedes claim reconciliation.
+
+`SupplierClaim` is intentionally separate from customer/institutional credit notes. Claim value is `rejected quantity x historical acquisition unit cost`; missing cost is represented as incomplete rather than zero. Credit, refund, replacement, partial resolution, and other outcomes are recorded as reviewed supplier resolutions. Replacement receipts are linked only to an existing normal purchase receipt and remain subject to the standard quarantine and quality flow.
+
+Routes are protected by dedicated `quality.supplier_return.*` and `quality.supplier_claim.*` permissions, tenant-scoped service checks, CSRF protection, row locks, idempotency keys, and audit actions. The workflow does not claim automated accounting settlement, supplier API integration, regulatory compliance, or external attachment storage.

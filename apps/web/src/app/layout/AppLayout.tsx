@@ -29,6 +29,8 @@ const secondaryNavigation = [
   { label: "Vehicles", section: "Operations", to: "/app/vehicles", icon: Route },
   { label: "Warehouses", section: "Operations", to: "/app/warehouses", icon: Building2 },
   { label: "Medicine recalls", section: "Quality", to: "/app/quality/recalls", icon: ShieldAlert },
+  { label: "Supplier returns", section: "Quality", to: "/app/quality/supplier-returns", icon: PackageCheck },
+  { label: "Supplier claims", section: "Quality", to: "/app/quality/supplier-claims", icon: Banknote },
 ];
 
 const administrationNavigation = [

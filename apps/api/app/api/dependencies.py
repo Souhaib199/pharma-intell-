@@ -44,6 +44,7 @@ from app.domains.rbac.schemas import validate_permission_code
 from app.domains.recalls.service import RecallService
 from app.domains.receivables.service import ReceivablesService
 from app.domains.returns.service import ReturnsService
+from app.domains.supplier_quality.service import SupplierQualityService
 from app.services.administration import AdministrationService
 from app.services.audit import AuditService
 from app.services.authentication import AuthenticatedContext, AuthenticationService
@@ -251,6 +252,16 @@ def get_recall_service(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,
+    )
+
+
+def get_supplier_quality_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> SupplierQualityService:
+    return SupplierQualityService(
+        session, actor_user_id=actor.user_id, request_id=request.state.request_id
     )
 
 

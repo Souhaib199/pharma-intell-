@@ -178,6 +178,14 @@ Domain modules may later own their own models, schemas, and services if that str
 - Product identity is separate from inventory, batches, pricing, purchasing, orders, and regulatory certificates, which belong to later modules.
 - Catalog reads and writes are scoped to the authenticated tenant in both routes and services.
 - Controlled values such as category, dosage form, storage class, and lifecycle are explicit contracts backed by database constraints and reviewed migrations.
+
+## Supplier Quality Returns
+
+- Supplier quality returns are a separate inbound procurement/quality workflow, not a customer return or medicine recall.
+- Existing purchase receipts remain the single inbound source of truth. A tenant-scoped quality disposition links one receipt line to its product, batch, warehouse, location, inspection, accepted quantity, rejected quantity, rejection reason, evidence reference, and historical acquisition cost.
+- Quantities must reconcile exactly. Rejected units remain non-sellable until an approved return dispatch records a distinct `supplier_quality_return` stock movement; multiple idempotent partial shipments are supported.
+- Supplier claims are separate from customer and institutional credit notes. Claim values use the captured acquisition cost, remain incomplete when cost is missing, and never invent tax or automatic settlement. Replacement stock must enter through normal receiving and quality control before it is considered usable.
+- Return approval, dispatch, supplier acknowledgement, claim submission, resolution, replacement linkage, and closure are tenant-scoped, permission-protected, audited, and row-locked. No hard deletion is available after approval or dispatch.
 - Product and supplier codes are tenant-scoped stable operational references; product codes are immutable after creation.
 - Catalog mutations are audited with stable action codes and request correlation. Audit metadata remains minimal and contains no copied business payloads.
 

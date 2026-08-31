@@ -56,6 +56,10 @@ const QualityPage = lazy(() => import("../../features/quality/QualityPage").then
 const RecallPages = () => import("../../features/quality/RecallPages");
 const RecallListPage = lazy(() => RecallPages().then(({ RecallListPage }) => ({ default: RecallListPage })));
 const RecallDetailPage = lazy(() => RecallPages().then(({ RecallDetailPage }) => ({ default: RecallDetailPage })));
+const SupplierQualityPages = () => import("../../features/quality/SupplierQualityPages");
+const SupplierReturnListPage = lazy(() => SupplierQualityPages().then(({ SupplierReturnListPage }) => ({ default: SupplierReturnListPage })));
+const SupplierReturnDetailPage = lazy(() => SupplierQualityPages().then(({ SupplierReturnDetailPage }) => ({ default: SupplierReturnDetailPage })));
+const SupplierClaimsPage = lazy(() => SupplierQualityPages().then(({ SupplierClaimsPage }) => ({ default: SupplierClaimsPage })));
 const CustomerRecallPage = lazy(() => RecallPages().then(({ CustomerRecallPage }) => ({ default: CustomerRecallPage })));
 const IntelligencePage = lazy(() => import("../../features/intelligence/IntelligencePage").then(({ IntelligencePage }) => ({ default: IntelligencePage })));
 const NotificationsPage = lazy(() => import("../../features/notifications/NotificationsPage").then(({ NotificationsPage }) => ({ default: NotificationsPage })));
@@ -325,6 +329,9 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="quality" element={<QualityPage />} />
       <Route path="quality/recalls" element={<RecallListPage />} />
       <Route path="quality/recalls/:caseId" element={<RecallDetailPage />} />
+      <Route path="quality/supplier-returns" element={<SupplierReturnListPage />} />
+      <Route path="quality/supplier-returns/:returnId" element={<SupplierReturnDetailPage />} />
+      <Route path="quality/supplier-claims" element={<SupplierClaimsPage />} />
       <Route path="intelligence" element={<IntelligencePage />} />
       <Route path="notifications" element={<NotificationsPage />} />
       <Route path="warehouses" element={<WarehousePage />} />

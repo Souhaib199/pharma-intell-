@@ -370,4 +370,13 @@ def test_foundational_permissions_are_bounded() -> None:
         "marketplace.read",
         "marketplace.manage",
         "marketplace.policy.manage",
+        "quality.supplier_return.read",
+        "quality.supplier_return.create",
+        "quality.supplier_return.review",
+        "quality.supplier_return.approve",
+        "quality.supplier_return.dispatch",
+        "quality.supplier_claim.read",
+        "quality.supplier_claim.create",
+        "quality.supplier_claim.manage",
+        "quality.supplier_claim.resolve",
     }
