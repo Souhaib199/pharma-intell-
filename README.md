@@ -31,6 +31,8 @@ AI providers must remain replaceable. Business logic should depend on an interna
 
 Architecture docs and ADRs live in `docs/architecture/` and `docs/adr/`.
 
+The public MedixOS website is available at `/` with workspace access at `/login`. The current product map and policy audit are documented in `docs/MEDIXOS_PLATFORM_RECON_REPORT.md` and `docs/MEDIXOS_LEGACY_POLICY_GAP_ANALYSIS.md`.
+
 ## Development Status
 
 Early product foundation. The authenticated Administration Console, pharmacy/customer network, product catalog, warehouse inventory, ordering, fulfillment, delivery planning, vehicle foundation, core finance workflows, and a separate pharmacy customer portal with private inventory management are available. Supplier purchasing and AI remain future phases.

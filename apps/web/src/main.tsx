@@ -11,6 +11,7 @@ import "./styles.css";
 import "./features/professional/professional.css";
 import "./features/institutional/institutional.css";
 import "./features/market/market.css";
+import "./features/public/public.css";
 
 const rootElement = document.getElementById("root");
 

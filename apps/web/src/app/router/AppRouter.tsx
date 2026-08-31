@@ -16,6 +16,9 @@ import { InstitutionalCommercialPage } from "../../features/admin/institutional/
 import { InstitutionalLayout } from "../../features/institutional/InstitutionalLayout";
 import { useI18n } from "../../lib/i18n";
 
+const LandingPage = lazy(() => import("../../features/public/PublicPages").then(({ LandingPage }) => ({ default: LandingPage })));
+const ContactPage = lazy(() => import("../../features/public/PublicPages").then(({ ContactPage }) => ({ default: ContactPage })));
+const LoginGatewayPage = lazy(() => import("../../features/public/PublicPages").then(({ LoginGatewayPage }) => ({ default: LoginGatewayPage })));
 const AuditPage = lazy(() => import("../../features/admin/audit/AuditPage").then(({ AuditPage }) => ({ default: AuditPage })));
 const OrganizationPage = lazy(() => import("../../features/admin/tenant/OrganizationPage").then(({ OrganizationPage }) => ({ default: OrganizationPage })));
 const UsersPage = lazy(() => import("../../features/admin/users/UsersPage").then(({ UsersPage }) => ({ default: UsersPage })));
@@ -135,11 +138,11 @@ function ProtectedRoute() {
   const { status, error, refresh } = useAuth();
   if (status === "loading") return <PageLoader />;
   if (status === "error") return <main className="pageLoader"><InlineError message={error?.message || "The session could not be restored."} onRetry={() => void refresh()} /></main>;
-  if (status === "unauthenticated") return <Navigate to="/login" replace />;
+  if (status === "unauthenticated") return <Navigate to="/app/login" replace />;
   return <AppLayout />;
 }
 
-function PublicRoute() {
+function StaffLoginRoute() {
   const { status } = useAuth();
   if (status === "loading") return <PageLoader />;
   if (status === "authenticated") return <Navigate to="/app/admin" replace />;
@@ -187,7 +190,9 @@ function RouteTitle() {
   useEffect(() => {
     const french = language === "fr";
     const titles: Record<string, [string, string]> = {
-      "/login": ["Sign in", "Se connecter"],
+      "/": ["Healthcare operations, made clear", "La gestion de santé, en toute clarté"],
+      "/login": ["Choose a workspace", "Choisir un espace"],
+      "/app/login": ["Staff sign in", "Connexion équipe"],
       "/portal/login": ["Pharmacy portal", "Portail pharmacie"],
       "/professional/login": ["Professional workspace", "Espace professionnel"],
       "/institution/login": ["Institutional workspace", "Espace institutionnel"],
@@ -202,7 +207,10 @@ function RouteTitle() {
 
 export function AppRouter({ enableNavigationGuard = false }: { enableNavigationGuard?: boolean }) {
   return <UnsavedChangesProvider>{enableNavigationGuard ? <NavigationBlocker /> : null}<RouteTitle /><Suspense fallback={<PageLoader />}><Routes>
-    <Route path="/login" element={<PublicRoute />} />
+    <Route path="/" element={<LandingPage />} />
+    <Route path="/contact" element={<ContactPage />} />
+    <Route path="/login" element={<LoginGatewayPage />} />
+    <Route path="/app/login" element={<StaffLoginRoute />} />
     <Route path="/portal/login" element={<PortalPublicRoute />} />
     <Route path="/portal/activate" element={<PortalActivationPage />} />
     <Route path="/portal/reset-password" element={<PortalResetPasswordPage />} />

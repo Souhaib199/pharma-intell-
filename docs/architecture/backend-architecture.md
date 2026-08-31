@@ -361,3 +361,11 @@ The first protected tenant administration APIs expose tenant settings, tenant-sc
 - Returns are immutable records linked to the original sale and line. Medicines enter quarantine first; only an authorized restock action against an active, non-expired batch creates an adjustment-in movement. Stock counts preserve a start snapshot and complete under row locks by applying adjustment movements against the locked live balance, without rewriting history.
 - `/api/v1/portal/manage/intelligence`, `/counts`, and `/returns` are capability-gated pharmacy routes. Date windows are server-bounded, reorder suggestions are deterministic and review-only, and distributor cart actions re-enter the authoritative catalog workflow rather than placing an order automatically.
 - Audit events record retail lifecycle actions with minimal identifiers. Request logs, notifications, receipts, and portal DTOs must not expose acquisition costs, margin, customer PII, or health data.
+
+## Product surface boundaries
+
+MedixOS is a modular monolith with separate public, internal distributor, pharmacy, professional, institutional, and consumer marketplace surfaces. The public website at `/` and access gateway at `/login` are presentation routes only. `/app/login` is the internal staff sign-in surface; `/market/register` is the only public self-registration path and creates a consumer marketplace identity.
+
+Routes must use React Router navigation for internal destinations so a click does not perform a document reload. `Link`/`NavLink` targets must resolve to a route that is intentionally public or protected. A pharmacy business record, a user, a consumer, a tenant, and a workspace are distinct concepts and should not be collapsed in copy or authorization.
+
+Contact forms must not claim delivery without a configured persistence/delivery endpoint. The current public contact form records no message and explicitly reports that no message was sent. Future contact delivery must be reviewed for retention, privacy, abuse controls, and operator ownership.

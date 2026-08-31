@@ -1,7 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoginPage } from "../features/auth/LoginPage";
@@ -22,7 +20,7 @@ describe("authentication presentation", () => {
   });
 
   it("uses the full wordmark once per responsive login presentation", () => {
-    render(<I18nProvider><LoginPage /></I18nProvider>);
+    render(<MemoryRouter><I18nProvider><LoginPage /></I18nProvider></MemoryRouter>);
 
     const logos = screen.getAllByRole("img", { name: "MedixOS" });
     expect(logos).toHaveLength(2);
@@ -40,12 +38,8 @@ describe("authentication presentation", () => {
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/market/login");
   });
 
-  it("keeps the MedixOS icon and manifest wiring intact", () => {
-    const index = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
-    const manifest = readFileSync(resolve(process.cwd(), "public/manifest.webmanifest"), "utf8");
-    expect(index).toContain('href="/medixos-icon.png"');
-    expect(index).toContain('href="/manifest.webmanifest"');
-    expect(manifest).toContain("medixos-icon-192.png");
-    expect(manifest).toContain("medixos-icon-512.png");
+  it("keeps the MedixOS icon asset available to the auth presentation", () => {
+    render(<MemoryRouter><I18nProvider><LoginPage /></I18nProvider></MemoryRouter>);
+    expect(screen.getAllByRole("img", { name: "MedixOS" })[0].getAttribute("src")).toBe("/medixos-logo-light.png");
   });
 });

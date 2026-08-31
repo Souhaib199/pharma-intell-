@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, Boxes, CircleDollarSign, ClipboardCheck, PackageSearch, Pill, RefreshCw, Truck, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { getIntelligenceFinance, getIntelligenceInventory, getIntelligenceOverview, getIntelligencePharmacies, getIntelligenceProducts, getIntelligenceQuality } from "../../api/admin";
 import { ApiClientError } from "../../api/client";
@@ -63,5 +64,5 @@ export function IntelligencePage() {
   </PageFrame>;
 }
 
-function PanelHeading({ icon, title, link }: { icon: ReactNode; title: string; link?: string }) { const { t } = useI18n(); return <div className="panelHeading"><div className="panelHeadingWithIcon">{icon}<h2>{t(title)}</h2></div>{link ? <a className="quietLink" href={link}>{t("Open")} <ArrowUpRight size={14} /></a> : null}</div>; }
+export function PanelHeading({ icon, title, link }: { icon: ReactNode; title: string; link?: string }) { const { t } = useI18n(); return <div className="panelHeading"><div className="panelHeadingWithIcon">{icon}<h2>{t(title)}</h2></div>{link ? <Link className="quietLink" to={link}>{t("Open")} <ArrowUpRight size={14} /></Link> : null}</div>; }
 function MetricRow({ label, value }: { label: string; value: string }) { const { t } = useI18n(); return <div className="intelligenceMetricRow"><span>{t(label)}</span><strong>{value}</strong></div>; }
