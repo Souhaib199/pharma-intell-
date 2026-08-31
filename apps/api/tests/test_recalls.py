@@ -17,6 +17,7 @@ from app.domains.recalls.models import (
     MedicineRecallCase,
     MedicineRecallRecipient,
     RecallAcknowledgementStatus,
+    RecallFinancialStatus,
     RecallStatus,
 )
 from app.domains.recalls.schemas import RecallAcknowledgeRequest
@@ -54,6 +55,7 @@ def test_recall_states_and_timestamps_are_safe_defaults() -> None:
     assert MedicineRecallRecipient.__table__.c.id.type.as_uuid is True
     assert RecallStatus.ACTIVE.value == "active"
     assert RecallAcknowledgementStatus.PENDING.value == "pending"
+    assert RecallFinancialStatus.CREDIT_NOTE_PENDING.value == "credit_note_pending"
 
 
 def test_order_allocation_only_considers_active_batches() -> None:

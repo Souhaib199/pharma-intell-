@@ -35,6 +35,7 @@ from app.domains.recalls.models import (
     RecallAcknowledgementStatus,
     RecallBatchStatus,
     RecallContactStatus,
+    RecallFinancialStatus,
     RecallStatus,
 )
 from app.domains.recalls.schemas import (
@@ -600,6 +601,11 @@ class RecallService:
             or recipient.reported_remaining is None
             or recipient.quantity_returned < recipient.reported_remaining
         ]
+        if case.financial_status in {
+            RecallFinancialStatus.PENDING_REVIEW.value,
+            RecallFinancialStatus.CREDIT_NOTE_PENDING.value,
+        }:
+            unresolved.append(case.id)
         if unresolved and not data.override:
             case.status = RecallStatus.CLOSING.value
             await self.session.flush()
