@@ -42,7 +42,7 @@ const translations: Record<Language, Record<string, string>> = {
     "Medical professionals": "Professionnels de santé",
     "Keep practice workflows and authorized clinical records in a dedicated professional workspace.": "Conservez les processus du cabinet et les dossiers cliniques autorisés dans un espace professionnel dédié.",
     "Hospitals and clinics": "Hôpitaux et cliniques",
-    "Coordinate departments, care scope, stock, procurement, and institutional commercial work.": "Coordonnez services, périmètre de soins, stock, achats et opérations commerciales institutionnelles.",
+    "Coordinate departments, care scope, stock, procurement, and facility operations.": "Coordonnez services, périmètre de soins, stock, achats et opérations de l’établissement.",
     "POS and retail intelligence": "Caisse et intelligence de détail",
     "Support pharmacy counter sales, daily closing, stock awareness, and retail reporting.": "Gérez les ventes au comptoir, la clôture journalière, le stock et les rapports de détail.",
     "Medicine marketplace": "Marché des médicaments",

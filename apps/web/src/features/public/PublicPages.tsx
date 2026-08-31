@@ -10,7 +10,7 @@ const solutionItems = [
   { icon: Building2, title: "Distribution operations", copy: "Coordinate catalog, inventory, orders, finance, quality, and delivery work in one operational view.", to: "/app/login" },
   { icon: Store, title: "Pharmacy management", copy: "Give pharmacy teams a private workspace for supply, stock control, retail POS, and intelligence.", to: "/portal/login" },
   { icon: Stethoscope, title: "Medical professionals", copy: "Keep practice workflows and authorized clinical records in a dedicated professional workspace.", to: "/professional/login" },
-  { icon: Hospital, title: "Hospitals and clinics", copy: "Coordinate departments, care scope, stock, procurement, and institutional commercial work.", to: "/institution/login" },
+  { icon: Hospital, title: "Hospitals and clinics", copy: "Coordinate departments, care scope, stock, procurement, and facility operations.", to: "/institution/login" },
   { icon: Pill, title: "POS and retail intelligence", copy: "Support pharmacy counter sales, daily closing, stock awareness, and retail reporting.", to: "/portal/login" },
   { icon: UsersRound, title: "Medicine marketplace", copy: "Connect consumers with participating pharmacies through a separate marketplace identity.", to: "/market" },
 ] as const;
