@@ -53,6 +53,10 @@ const PurchaseOrdersPage = lazy(() => import("../../features/purchasing/Purchase
 const PurchaseOrderDetailPage = lazy(() => import("../../features/purchasing/PurchaseOrdersPage").then(({ PurchaseOrderDetailPage }) => ({ default: PurchaseOrderDetailPage })));
 const ReceivingPage = lazy(() => import("../../features/purchasing/ReceivingPage").then(({ ReceivingPage }) => ({ default: ReceivingPage })));
 const QualityPage = lazy(() => import("../../features/quality/QualityPage").then(({ QualityPage }) => ({ default: QualityPage })));
+const RecallPages = () => import("../../features/quality/RecallPages");
+const RecallListPage = lazy(() => RecallPages().then(({ RecallListPage }) => ({ default: RecallListPage })));
+const RecallDetailPage = lazy(() => RecallPages().then(({ RecallDetailPage }) => ({ default: RecallDetailPage })));
+const CustomerRecallPage = lazy(() => RecallPages().then(({ CustomerRecallPage }) => ({ default: CustomerRecallPage })));
 const IntelligencePage = lazy(() => import("../../features/intelligence/IntelligencePage").then(({ IntelligencePage }) => ({ default: IntelligencePage })));
 const NotificationsPage = lazy(() => import("../../features/notifications/NotificationsPage").then(({ NotificationsPage }) => ({ default: NotificationsPage })));
 const PortalPages = () => import("../../features/portal/PortalPages");
@@ -248,6 +252,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="invoices" element={<PortalInvoicesPage />} />
       <Route path="invoices/:invoiceId" element={<PortalInvoiceDetailPage />} />
       <Route path="notifications" element={<PortalNotificationsPage />} />
+      <Route path="recalls" element={<CustomerRecallPage />} />
       <Route path="account" element={<PortalAccountPage />} />
       <Route path="account/password" element={<PortalPasswordPage />} />
       <Route path="manage" element={<PharmacyManagementHomePage />} />
@@ -293,6 +298,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="orders" element={<InstitutionalOrdersPage />} />
       <Route path="orders/:orderId" element={<InstitutionalOrderDetailPage />} />
       <Route path="returns" element={<InstitutionalReturnsPage />} />
+      <Route path="recalls" element={<CustomerRecallPage institutional />} />
       <Route path="finance" element={<InstitutionalFinancePage />} />
     </Route>
     <Route path="/app" element={<ProtectedRoute />}>
@@ -317,6 +323,8 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="inventory/batches" element={<BatchesPage />} />
       <Route path="inventory/batches/:batchId" element={<BatchDetailPage />} />
       <Route path="quality" element={<QualityPage />} />
+      <Route path="quality/recalls" element={<RecallListPage />} />
+      <Route path="quality/recalls/:caseId" element={<RecallDetailPage />} />
       <Route path="intelligence" element={<IntelligencePage />} />
       <Route path="notifications" element={<NotificationsPage />} />
       <Route path="warehouses" element={<WarehousePage />} />

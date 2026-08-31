@@ -218,6 +218,16 @@ Domain modules may later own their own models, schemas, and services if that str
 ## Institutional Commercial Operations
 
 - Institutional orders reuse the shared ordering, fulfillment, logistics, and receivables services, while customer-facing routes remain workspace-scoped and internal commercial administration uses a separate permission boundary.
+
+## Medicine Recall and Batch Traceability
+
+- `domains/recalls/` owns recall cases, affected-batch scope, delivered-recipient projections, acknowledgements, returns, financial links, and the recall timeline.
+- Recall scope is additive and tenant-owned. Activation records lot snapshots, blocks affected batches from new allocation, and preserves existing reservations, fulfillment, delivery, and stock history.
+- Recipient rows are derived only from distributor-managed fulfillment lines and delivered deliveries that retain an exact `batch_id`. They are not a substitute for pharmacy-local inventory records that lack distributor lot linkage.
+- Staff routes use quality recall permissions. Pharmacy and institutional routes use their existing authenticated workspace contexts and enforce customer ownership again in the service before acknowledgement writes.
+- Returns require an affected recipient, a bounded quantity, an active quarantine location, and an idempotency key. Returned units are recorded in the immutable movement ledger and a quarantine balance projection; they are never made sellable automatically.
+- Closure is blocked while recipients lack acknowledgement, remaining-quantity reporting, or return reconciliation. An authorized override requires an explicit reason and is retained in the timeline and audit trail.
+- Recall endpoints expose only tenant-scoped records. AI, external communications, legal/regulatory status, and automatic financial settlement are outside this foundation.
 - Institutional returns reuse the Returns domain. A return is eligible only after a delivered order line, and the server enforces delivered-minus-previously-returned quantity under an order lock. Equipment returns remain outside this medicine-return workflow.
 - Returned institutional medicine is first removed from institutional usable stock and placed in distributor return quarantine with zero sellable quantity. Only the existing quality-approved restock transition creates new sellable stock movements; original movements remain immutable.
 - Credit notes are immutable receivables records linked to an issued invoice and return. Issuing a credit note reduces outstanding exposure through `invoice total - allocated payments - issued credit notes`; it never rewrites an invoice or represents a cash refund.

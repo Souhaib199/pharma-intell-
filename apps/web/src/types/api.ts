@@ -326,6 +326,35 @@ export type QualityCertificate = {
 };
 export type QualityBatchDetail = QualityBatch & { inspections: QualityInspection[]; certificates: QualityCertificate[] };
 
+export type RecallStatus = "draft" | "under_review" | "active" | "closing" | "closed" | "cancelled";
+export type RecallRecipient = {
+  id: string; pharmacy_id: string | null; workspace_id: string | null; customer_name: string;
+  customer_type: string; order_id: string; delivery_id: string; batch_id: string; product_name: string;
+  lot_number: string; quantity_delivered: number; reported_remaining: number | null; quantity_returned: number;
+  contact_status: string; acknowledgement_status: string; acknowledged_at: string | null;
+  first_notified_at: string | null;
+};
+export type RecallCase = {
+  id: string; tenant_id: string; reference: string; status: RecallStatus; source_authority: string;
+  official_reference: string; notice_received_at: string; effective_at: string | null;
+  target_action_deadline: string | null; reason: string; instructions: string; activated_at: string | null;
+  closed_at: string | null; closure_notes: string | null; financial_status: string;
+  affected_customers: number; acknowledged_customers: number; units_delivered: number;
+  units_reported_remaining: number; units_returned: number;
+  batches: Array<{ id: string; batch_id: string; product_id: string; product_code: string; product_name: string; lot_number: string; expiry_date: string; quantity_on_hand_at_activation: number | null; status: string }>;
+  recipients: RecallRecipient[];
+  returns: Array<{ id: string; recipient_id: string; batch_id: string; quantity: number; location_id: string; status: string; received_by: string; received_at: string }>;
+  financial_links: Array<{ id: string; recipient_id: string | null; credit_note_id: string | null; status: string; amount: string | number; currency_code: string; external_reference: string | null; linked_by: string; created_at: string }>;
+  timeline: Array<{ id: string; event_type: string; actor_user_id: string | null; details: Record<string, unknown>; created_at: string }>;
+};
+export type BatchTrace = {
+  batch_id: string; product_id: string; product_code: string; product_name: string; lot_number: string;
+  expiry_date: string; current_physical_quantity: number; current_quarantine_quantity: number;
+  supplier_receipts: Array<Record<string, unknown>>; allocated_orders: Array<Record<string, unknown>>;
+  deliveries: Array<Record<string, unknown>>; customers: Array<Record<string, unknown>>;
+  returns: Array<Record<string, unknown>>;
+};
+
 export type FulfillmentStatus = "pending" | "prepared" | "dispatched" | "delivered" | "cancelled";
 export type FulfillmentLine = { id: string; reservation_id: string; order_line_id: string; product_id: string; product_code: string; product_name: string; batch_id: string; batch_number: string; location_id: string; location_code: string; quantity: number; created_at: string };
 export type Fulfillment = { id: string; tenant_id: string; order_id: string; order_number: string; pharmacy_id: string; pharmacy_code: string; pharmacy_name: string; warehouse_id: string; warehouse_name: string; status: FulfillmentStatus; created_by: string; prepared_by: string | null; prepared_at: string | null; dispatched_at: string | null; delivered_at: string | null; created_at: string; updated_at: string; lines: FulfillmentLine[] };

@@ -28,6 +28,7 @@ from app.api.v1.portal_marketplace import router as portal_marketplace_router
 from app.api.v1.professional import router as professional_router
 from app.api.v1.purchasing import router as purchasing_router
 from app.api.v1.quality import router as quality_router
+from app.api.v1.recalls import router as recalls_router
 from app.api.v1.receivables import router as receivables_router
 from app.api.v1.returns import router as returns_router
 from app.core.config import get_settings
@@ -104,6 +105,7 @@ def create_app() -> FastAPI:
     app.include_router(returns_router, prefix=API_V1_PREFIX)
     app.include_router(purchasing_router, prefix=API_V1_PREFIX)
     app.include_router(quality_router, prefix=API_V1_PREFIX)
+    app.include_router(recalls_router, prefix=API_V1_PREFIX)
     app.include_router(intelligence_router, prefix=API_V1_PREFIX)
     app.include_router(institutional_router, prefix=API_V1_PREFIX)
     app.include_router(institutional_commercial_router, prefix=API_V1_PREFIX)

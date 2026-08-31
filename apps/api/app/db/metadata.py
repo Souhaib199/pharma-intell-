@@ -21,6 +21,7 @@ from app.domains.professional import models as professional_models  # noqa: F401
 from app.domains.purchasing import models as purchasing_models  # noqa: F401
 from app.domains.quality import models as quality_models  # noqa: F401
 from app.domains.rbac import models as rbac_models  # noqa: F401
+from app.domains.recalls import models as recall_models  # noqa: F401
 from app.domains.receivables import models as receivables_models  # noqa: F401
 from app.domains.returns import models as return_models  # noqa: F401
 from app.domains.tenants import models as tenant_models  # noqa: F401

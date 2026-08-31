@@ -49,6 +49,14 @@ class PermissionCode(StrEnum):
     QUALITY_READ = "quality.read"
     QUALITY_MANAGE = "quality.manage"
     QUALITY_RELEASE = "quality.release"
+    QUALITY_RECALL_READ = "quality.recall.read"
+    QUALITY_RECALL_CREATE = "quality.recall.create"
+    QUALITY_RECALL_REVIEW = "quality.recall.review"
+    QUALITY_RECALL_ACTIVATE = "quality.recall.activate"
+    QUALITY_RECALL_CONTACT = "quality.recall.contact"
+    QUALITY_RECALL_RECEIVE_RETURN = "quality.recall.receive_return"
+    QUALITY_RECALL_FINANCE = "quality.recall.finance"
+    QUALITY_RECALL_CLOSE = "quality.recall.close"
     INTELLIGENCE_READ = "intelligence.read"
     NOTIFICATIONS_READ = "notifications.read"
     NOTIFICATIONS_MANAGE = "notifications.manage"
@@ -151,6 +159,16 @@ PERMISSION_DESCRIPTIONS = {
         "Create and complete quality inspections and manage certificate metadata."
     ),
     PermissionCode.QUALITY_RELEASE.value: "Release or reject batches after quality review.",
+    PermissionCode.QUALITY_RECALL_READ.value: "Read medicine recall cases and batch traceability.",
+    PermissionCode.QUALITY_RECALL_CREATE.value: "Create recall cases and scope affected batches.",
+    PermissionCode.QUALITY_RECALL_REVIEW.value: "Review recall scope before activation.",
+    PermissionCode.QUALITY_RECALL_ACTIVATE.value: "Activate recalls and block affected batches.",
+    PermissionCode.QUALITY_RECALL_CONTACT.value: "Record recall contact and acknowledgement.",
+    PermissionCode.QUALITY_RECALL_RECEIVE_RETURN.value: (
+        "Receive recalled medicine into quarantine."
+    ),
+    PermissionCode.QUALITY_RECALL_FINANCE.value: "Link recall financial reconciliation records.",
+    PermissionCode.QUALITY_RECALL_CLOSE.value: "Close recall cases with reconciliation evidence.",
     PermissionCode.INTELLIGENCE_READ.value: "Read tenant-scoped management intelligence.",
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",

@@ -41,6 +41,7 @@ from app.domains.professional.service import (
 from app.domains.purchasing.service import PurchasingService
 from app.domains.quality.service import QualityService
 from app.domains.rbac.schemas import validate_permission_code
+from app.domains.recalls.service import RecallService
 from app.domains.receivables.service import ReceivablesService
 from app.domains.returns.service import ReturnsService
 from app.services.administration import AdministrationService
@@ -238,6 +239,18 @@ def get_quality_service(
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,
         settings=settings,
+    )
+
+
+def get_recall_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> RecallService:
+    return RecallService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
     )
 
 

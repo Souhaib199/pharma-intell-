@@ -367,6 +367,39 @@ th { background: var(--surface-alt); } .emptyState { border-radius: 16px; backgr
 @media (max-width: 480px) { .brandWordmark { width: 140px; height: 35px; }.portalBrand .brandWordmark, .professionalBrand .brandWordmark, .marketBrand .brandWordmark { width: 140px; height: 35px; } }
 @media (max-width: 480px) { .marketHeaderTools .languageSwitcher > span { display: none !important; }.marketHeaderTools .languageSwitcher { gap: 0; } }
 
+/* Recall operations stay scannable while remaining usable on narrow portals. */
+.recallPageHeader, .recallOverview, .recallState, .recallActions, .recallStats, .recallBatchRow, .recallRecipientRow, .customerRecallRow { display: flex; align-items: center; gap: 16px; }
+.recallPageHeader, .recallOverview { justify-content: space-between; }
+.recallHeaderSignal { display: flex; align-items: center; gap: 8px; color: var(--blue); font-size: .8rem; font-weight: 700; }
+.recallCaseList, .recallRecipients, .recallBatchList, .recallTimeline, .recallTrace { overflow: hidden; }
+.recallCaseRow, .recallBatchRow, .recallRecipientRow, .customerRecallRow, .recallTimelineRow { border-bottom: 1px solid var(--line); }
+.recallCaseRow:last-child, .recallBatchRow:last-child, .recallRecipientRow:last-child, .customerRecallRow:last-child, .recallTimelineRow:last-child { border-bottom: 0; }
+.recallCaseRow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 18px; padding: 18px 20px; color: inherit; text-decoration: none; }
+.recallCaseRow:hover { background: var(--brand-soft); }
+.recallCaseMain, .recallCaseMetric, .recallBatchRow > span:first-child, .recallRecipientRow > span:first-child, .customerRecallRow > span:first-child, .recallTimelineRow > span { display: grid; gap: 4px; min-width: 0; }
+.recallCaseMain small, .recallCaseMetric small, .recallBatchRow small, .recallRecipientRow small, .customerRecallRow small, .recallTimelineRow small { color: var(--muted); font-size: .75rem; }
+.recallCaseMetric { min-width: 74px; text-align: right; }
+.recallCaseMetric strong { font-size: 1.05rem; }
+.recallStats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.recallMetric { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-alt); }
+.recallMetric span { color: var(--muted); font-size: .75rem; }
+.recallMetric strong { font-size: 1.4rem; }
+.recallForm, .recallInlineForm, .recallOperationForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.recallForm .sectionHeader, .recallInlineForm > div, .recallOperationForm > h2, .recallOperationForm > p { grid-column: 1 / -1; }
+.recallBatchRow, .recallRecipientRow, .customerRecallRow { justify-content: space-between; padding: 16px 0; }
+.recallBatchRow > span:last-child, .recallRecipientRow > .recallAckControl, .customerRecallRow > .recallAckControl { display: flex; align-items: center; gap: 10px; }
+.recallAckControl .textInput { width: 124px; }
+.recallTraceRows { display: grid; gap: 0; }
+.recallTraceRows > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: .82rem; }
+.recallTraceRows > div:last-child { border-bottom: 0; }
+.recallOperationsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.recallTimelineRow { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.recallTimelineRow > svg { flex: 0 0 auto; color: var(--blue); }
+.customerRecallPage { display: grid; gap: 20px; }
+.customerRecallCard { display: grid; gap: 4px; }
+.customerRecallCard .panelHeader { align-items: flex-start; }
+@media (max-width: 760px) { .recallPageHeader, .recallOverview { align-items: flex-start; flex-direction: column; }.recallCaseRow { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }.recallCaseMetric { text-align: left; }.recallCaseRow > .statusBadge { grid-column: 2; grid-row: 1; }.recallStats, .recallOperationsGrid, .recallForm, .recallInlineForm { grid-template-columns: 1fr; }.recallBatchRow, .recallRecipientRow, .customerRecallRow { align-items: flex-start; flex-direction: column; }.recallBatchRow > span:last-child, .recallRecipientRow > .recallAckControl, .customerRecallRow > .recallAckControl { width: 100%; }.recallAckControl .textInput { flex: 1; width: auto; }.recallTraceRows > div { align-items: flex-start; flex-direction: column; gap: 4px; } }
+
 /* Auth surfaces use the full wordmark and a quiet clinical canvas. */
 .authWordmark { display: block; width: min(390px, 100%); height: auto; flex: 0 0 auto; object-fit: contain; }
 [data-theme="dark"] .authWordmark { content: url("/medixos-logo-dark.png"); }

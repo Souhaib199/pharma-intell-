@@ -1,4 +1,4 @@
-import { Banknote, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, PackageSearch, RotateCcw, ShoppingCart, Stethoscope, Warehouse, X } from "lucide-react";
+import { Banknote, Bell, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, PackageSearch, RotateCcw, ShoppingCart, Stethoscope, Warehouse, X } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useInstitutionalAuth } from "../../auth/InstitutionalAuthContext";
@@ -9,7 +9,7 @@ export function InstitutionalLayout() {
   const { user, logout, refresh } = useInstitutionalAuth(); const { t } = useI18n(); const [open, setOpen] = useState(false); const [workspaces, setWorkspaces] = useState<Array<{ id: string; display_name: string }>>([]);
   useEffect(() => { void institutionalWorkspaces().then(setWorkspaces).catch(() => setWorkspaces([])); }, []);
   const primaryLinks = [["/institution/dashboard", "Dashboard", LayoutDashboard], ["/institution/patients", "Patients", Stethoscope], ["/institution/departments", "Departments", Building2], ["/institution/inventory", "Stock", Warehouse], ["/institution/procurement", "Procurement", ClipboardList], ["/institution/orders", "Orders", ShoppingCart], ["/institution/finance", "Finance", Banknote]] as const;
-  const secondaryLinks = [["/institution/catalog", "Catalog", PackageSearch], ["/institution/returns", "Returns", RotateCcw]] as const;
+  const secondaryLinks = [["/institution/catalog", "Catalog", PackageSearch], ["/institution/returns", "Returns", RotateCcw], ["/institution/recalls", "Medicine recalls", Bell]] as const;
   const canFinance = user?.workspace.capabilities.includes("institution.commercial.finance.read");
   const canReturns = user?.workspace.capabilities.includes("institution.returns.read") || user?.workspace.capabilities.includes("institution.returns.create");
   const visiblePrimaryLinks = primaryLinks.filter(([to]) => to !== "/institution/finance" || canFinance);

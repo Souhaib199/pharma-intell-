@@ -173,3 +173,13 @@ Before real customers: complete recall controls, supplier claims, durable commun
 5. Treat quarantine, returns, recalls, payments, and restrictions as reviewed operational actions.
 6. Review audit and notification signals, then record the human decision where the workflow requires it.
 7. Before rollout, close the deferred production requirements and validate each route with an authenticated test account in a controlled environment.
+
+## 31. Medicine Recall and Traceability
+
+Phase 52 adds a tenant-scoped recall foundation without claiming regulatory compliance. A recall case moves through `draft`, `under_review`, `active`, `closing`, and `closed`; activation requires an explicit affected-batch scope and blocks those lots from new order allocation without changing historical reservations, fulfillments, deliveries, or ledger movements.
+
+Exact customer traceability is reconstructed from the existing distributor chain: `batch -> fulfillment line -> delivered delivery -> pharmacy or institutional workspace`. Each recipient stores the delivered quantity and delivery/batch identifiers. This supports both batch-to-customer and customer-to-batch views for distributor-managed deliveries. Pharmacy-local stock that was received outside the distributor fulfillment chain remains a known limitation until a validated lot-linking workflow exists.
+
+Customer acknowledgement is available through the pharmacy portal and institutional workspace routes. Staff can record phone/manual contact, customers report remaining quantity, returns require an active quarantine location, and returned units are represented by a return receipt movement plus quarantine balance. Financial reconciliation is a link to an existing credit note or external reference; the recall module does not invent settlement or general-ledger behavior.
+
+Recall actions are protected by dedicated `quality.recall.*` permissions, repeated tenant/customer scope checks, row locks for activation/acknowledgement/return/closure, and idempotency keys for acknowledgement, return, and finance operations. Timeline and audit records preserve operational decisions while normal logs remain privacy-safe. External communications, AI decisions, and regulatory submissions are deliberately deferred.

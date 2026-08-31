@@ -73,7 +73,7 @@ const primaryNavigation = [
   ["Home", "/portal", PackageSearch], ["Orders", "/portal/orders", ClipboardList], ["Stock", "/portal/manage/inventory", PackageSearch], ["POS", "/portal/pos", ScanLine], ["Reorder", "/portal/manage/reorder", ShoppingCart], ["Marketplace", "/portal/marketplace", Store], ["Reports", "/portal/pos/reports", FileText],
 ] as const;
 const secondaryNavigation = [
-  ["Catalog", "/portal/catalog", PackageSearch], ["Deliveries", "/portal/deliveries", ShoppingCart], ["Invoices", "/portal/invoices", FileText], ["Pharmacy management", "/portal/manage", Settings2], ["Notifications", "/portal/notifications", Bell], ["Account", "/portal/account", UserRound], ["Security", "/portal/account/password", KeyRound],
+  ["Catalog", "/portal/catalog", PackageSearch], ["Deliveries", "/portal/deliveries", ShoppingCart], ["Invoices", "/portal/invoices", FileText], ["Pharmacy management", "/portal/manage", Settings2], ["Medicine recalls", "/portal/recalls", Bell], ["Notifications", "/portal/notifications", Bell], ["Account", "/portal/account", UserRound], ["Security", "/portal/account/password", KeyRound],
 ] as const;
 export function PortalLayout() {
   const { user, logout } = usePortalAuth(); const { t } = useI18n(); const [open, setOpen] = useState(false); const location = useLocation();
