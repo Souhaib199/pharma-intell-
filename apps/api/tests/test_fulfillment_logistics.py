@@ -109,6 +109,7 @@ async def test_fulfillment_consumes_reservation_decrements_balance_and_writes_mo
         product_id=product_id,
         batch_id=batch_id,
         quantity=8,
+        available_quantity=8,
     )
     session = MagicMock()
     session.scalar = AsyncMock(side_effect=[order, None, warehouse, balance])

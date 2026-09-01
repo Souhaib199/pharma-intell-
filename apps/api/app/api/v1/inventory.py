@@ -121,7 +121,7 @@ def _batch_read(record: BatchRecord) -> BatchRead:
 
 def _inventory_read(record: InventoryRecord) -> InventoryRead:
     expiry_days, expiry_bucket = _expiry_details(record.batch.expiry_date)
-    if record.balance.quantity == 0:
+    if record.balance.available_quantity == 0:
         status = InventoryStatus.OUT_OF_STOCK
     elif expiry_days < 0:
         status = InventoryStatus.EXPIRED
@@ -144,6 +144,7 @@ def _inventory_read(record: InventoryRecord) -> InventoryRead:
         batch_number=record.batch.batch_number,
         expiry_date=record.batch.expiry_date,
         quantity=record.balance.quantity,
+        available_quantity=record.balance.available_quantity,
         status=status,
         quality_status=record.batch.quality_status or "released",
         expiry_days=expiry_days,

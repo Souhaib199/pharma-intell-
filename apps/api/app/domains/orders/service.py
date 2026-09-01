@@ -493,13 +493,15 @@ class OrderService:
             )
             remaining = line_record.line.requested_quantity
             total_available = sum(
-                max(balance.quantity - reserved.get((batch.id, location.id), 0), 0)
+                max(balance.available_quantity - reserved.get((batch.id, location.id), 0), 0)
                 for balance, batch, location in candidates
             )
             if total_available < remaining:
                 raise InsufficientStock(line_record.line.requested_quantity, total_available)
             for balance, batch, location in candidates:
-                available = max(balance.quantity - reserved.get((batch.id, location.id), 0), 0)
+                available = max(
+                    balance.available_quantity - reserved.get((batch.id, location.id), 0), 0
+                )
                 if available <= 0:
                     continue
                 quantity = min(remaining, available)
@@ -669,7 +671,11 @@ class OrderService:
         )
         quarantined = int(
             await self.session.scalar(
-                select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+                select(
+                    func.coalesce(
+                        func.sum(InventoryBalance.quantity - InventoryBalance.available_quantity), 0
+                    )
+                )
                 .join(
                     Batch,
                     and_(
@@ -699,7 +705,7 @@ class OrderService:
         )
         released_usable = int(
             await self.session.scalar(
-                select(func.coalesce(func.sum(InventoryBalance.quantity), 0))
+                select(func.coalesce(func.sum(InventoryBalance.available_quantity), 0))
                 .join(
                     Batch,
                     and_(
@@ -716,9 +722,11 @@ class OrderService:
                     ),
                 )
                 .where(
-                    *physical_filters,
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.product_id == product_id,
+                    InventoryBalance.available_quantity > 0,
+                    StockLocation.status == LocationStatus.ACTIVE.value,
                     Batch.status == BatchStatus.ACTIVE.value,
-                    Batch.quality_status == BatchQualityStatus.RELEASED.value,
                     Batch.expiry_date >= date.today(),
                 )
             )
@@ -888,9 +896,8 @@ class OrderService:
             .where(
                 InventoryBalance.tenant_id == tenant_id,
                 InventoryBalance.product_id == product_id,
-                InventoryBalance.quantity > 0,
+                InventoryBalance.available_quantity > 0,
                 Batch.status == BatchStatus.ACTIVE.value,
-                Batch.quality_status == BatchQualityStatus.RELEASED.value,
                 Batch.expiry_date >= today,
                 StockLocation.status == LocationStatus.ACTIVE.value,
                 StockLocation.location_type.not_in(

@@ -195,6 +195,10 @@ class InventoryBalance(Base):
     __tablename__ = "inventory_balances"
     __table_args__ = (
         CheckConstraint("quantity >= 0", name="ck_inventory_balances_quantity_nonnegative"),
+        CheckConstraint(
+            "available_quantity >= 0 and available_quantity <= quantity",
+            name="ck_inventory_balances_available_quantity_valid",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "location_id"],
             ["stock_locations.tenant_id", "stock_locations.id"],
@@ -228,6 +232,9 @@ class InventoryBalance(Base):
     product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    available_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )

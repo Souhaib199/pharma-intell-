@@ -185,9 +185,10 @@ class FulfillmentService:
                 )
                 .with_for_update()
             )
-            if balance is None or balance.quantity < reservation.quantity:
+            if balance is None or balance.available_quantity < reservation.quantity:
                 raise FulfillmentConflict("Physical stock no longer covers this reservation.")
             balance.quantity -= reservation.quantity
+            balance.available_quantity -= reservation.quantity
             reservation.status = ReservationStatus.CONSUMED.value
             reservation.consumed_at = utc_now()
             movement = StockMovement(

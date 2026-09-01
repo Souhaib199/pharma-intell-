@@ -651,7 +651,16 @@ class InventoryService:
             raise InventoryConflict("Stock cannot be received for a rejected batch.")
         if batch.expiry_date < _today():
             raise InventoryConflict("Expired batches cannot receive available stock.")
-        await self._increment_balance(tenant_id, location.id, product.id, batch.id, data.quantity)
+        await self._increment_balance(
+            tenant_id,
+            location.id,
+            product.id,
+            batch.id,
+            data.quantity,
+            available_quantity=(
+                data.quantity if batch.quality_status == BatchQualityStatus.RELEASED.value else 0
+            ),
+        )
         movement = self._movement(
             tenant_id,
             product.id,
@@ -702,7 +711,16 @@ class InventoryService:
         )
         if data.direction == AdjustmentDirection.IN:
             await self._increment_balance(
-                tenant_id, location.id, product.id, batch.id, data.quantity
+                tenant_id,
+                location.id,
+                product.id,
+                batch.id,
+                data.quantity,
+                available_quantity=(
+                    data.quantity
+                    if batch.quality_status == BatchQualityStatus.RELEASED.value
+                    else 0
+                ),
             )
         else:
             await self._decrement_balance(
@@ -758,8 +776,11 @@ class InventoryService:
         destination_balance = balances[destination.id]
         if source_balance.quantity < data.quantity:
             raise InventoryConflict("Insufficient stock for this transfer.")
+        transferred_available = min(source_balance.available_quantity, data.quantity)
         source_balance.quantity -= data.quantity
+        source_balance.available_quantity -= transferred_available
         destination_balance.quantity += data.quantity
+        destination_balance.available_quantity += transferred_available
         group_id = uuid4()
         outgoing = self._movement(
             tenant_id,
@@ -845,7 +866,14 @@ class InventoryService:
             raise InventoryConflict("Stock operations require an active location.")
 
     async def _increment_balance(
-        self, tenant_id: UUID, location_id: UUID, product_id: UUID, batch_id: UUID, quantity: int
+        self,
+        tenant_id: UUID,
+        location_id: UUID,
+        product_id: UUID,
+        batch_id: UUID,
+        quantity: int,
+        *,
+        available_quantity: int = 0,
     ) -> None:
         statement = (
             insert(InventoryBalance)
@@ -855,10 +883,15 @@ class InventoryService:
                 product_id=product_id,
                 batch_id=batch_id,
                 quantity=quantity,
+                available_quantity=available_quantity,
             )
             .on_conflict_do_update(
                 index_elements=["tenant_id", "location_id", "product_id", "batch_id"],
-                set_={"quantity": InventoryBalance.quantity + quantity, "updated_at": func.now()},
+                set_={
+                    "quantity": InventoryBalance.quantity + quantity,
+                    "available_quantity": InventoryBalance.available_quantity + available_quantity,
+                    "updated_at": func.now(),
+                },
             )
         )
         await self.session.execute(statement)
@@ -874,6 +907,7 @@ class InventoryService:
                 product_id=product_id,
                 batch_id=batch_id,
                 quantity=0,
+                available_quantity=0,
             )
             .on_conflict_do_nothing(
                 index_elements=["tenant_id", "location_id", "product_id", "batch_id"]
@@ -893,7 +927,11 @@ class InventoryService:
                 InventoryBalance.batch_id == batch_id,
                 InventoryBalance.quantity >= quantity,
             )
-            .values(quantity=InventoryBalance.quantity - quantity, updated_at=func.now())
+            .values(
+                quantity=InventoryBalance.quantity - quantity,
+                available_quantity=func.greatest(InventoryBalance.available_quantity - quantity, 0),
+                updated_at=func.now(),
+            )
         )
         if result.rowcount != 1:
             raise InventoryConflict("Insufficient stock for this operation.")
@@ -1002,7 +1040,7 @@ def _expiry_filter(column, bucket: ExpiryBucket, today: date):
 
 def _inventory_status_filter(status: InventoryStatus, today: date):
     if status == InventoryStatus.OUT_OF_STOCK:
-        return InventoryBalance.quantity == 0
+        return InventoryBalance.available_quantity == 0
     if status == InventoryStatus.EXPIRED:
         return and_(InventoryBalance.quantity > 0, Batch.expiry_date < today)
     if status == InventoryStatus.NEAR_EXPIRY:
@@ -1012,8 +1050,7 @@ def _inventory_status_filter(status: InventoryStatus, today: date):
             Batch.expiry_date <= today + timedelta(days=EXPIRY_NEAR_DAYS),
         )
     return and_(
-        InventoryBalance.quantity > 0,
+        InventoryBalance.available_quantity > 0,
         Batch.status == BatchStatus.ACTIVE.value,
-        Batch.quality_status == BatchQualityStatus.RELEASED.value,
         Batch.expiry_date > today + timedelta(days=EXPIRY_NEAR_DAYS),
     )

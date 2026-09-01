@@ -428,6 +428,7 @@ class SupplierClaim(IDMixin, TimestampMixin, Base):
         ),
         UniqueConstraint("tenant_id", "return_id", name="uq_supplier_claims_return"),
         UniqueConstraint("tenant_id", "reference", name="uq_supplier_claims_reference"),
+        Index("ix_supplier_claims_tenant_status", "tenant_id", "status"),
         CheckConstraint(
             "status in ('open','submitted','supplier_acknowledged','under_review',"
             "'resolution_agreed','resolved','rejected','cancelled')",

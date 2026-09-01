@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.api.v1.supplier_quality import router
 from app.db.metadata import target_metadata
-from app.domains.inventory.models import MovementType
+from app.domains.inventory.models import InventoryBalance, MovementType
 from app.domains.rbac.permissions import PermissionCode
 from app.domains.supplier_quality.models import (
     ClaimResolution,
@@ -36,6 +36,10 @@ def test_supplier_quality_metadata_and_route_surface_are_registered() -> None:
     assert "/quality/supplier-returns/{return_id}/dispatch" in paths
     assert "/quality/supplier-claims/{claim_id}/replacement-receipt" in paths
     assert MovementType.SUPPLIER_QUALITY_RETURN.value == "supplier_quality_return"
+    assert "available_quantity" in InventoryBalance.__table__.columns
+    assert "ck_inventory_balances_available_quantity_valid" in {
+        constraint.name for constraint in InventoryBalance.__table__.constraints
+    }
 
 
 def test_partial_quality_disposition_reconciles_and_requires_structured_reason() -> None:

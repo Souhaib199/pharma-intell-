@@ -118,6 +118,21 @@ class SupplierQualityService:
             or receipt_line.product_id != order_line.product_id
         ):
             raise SupplierQualityConflict("The receipt traceability chain is inconsistent.")
+        balance = await self.session.scalar(
+            select(InventoryBalance)
+            .where(
+                InventoryBalance.tenant_id == tenant_id,
+                InventoryBalance.location_id == receipt.location_id,
+                InventoryBalance.product_id == receipt_line.product_id,
+                InventoryBalance.batch_id == receipt_line.batch_id,
+            )
+            .with_for_update()
+        )
+        if balance is None or balance.quantity < receipt_line.quantity:
+            raise SupplierQualityConflict("The received stock balance is unavailable.")
+        if balance.available_quantity + data.accepted_quantity > balance.quantity:
+            raise SupplierQualityConflict("The accepted quantity exceeds the received balance.")
+        balance.available_quantity += data.accepted_quantity
         if data.inspection_id is not None:
             inspection = await self.session.scalar(
                 select(QualityInspection).where(
@@ -420,6 +435,10 @@ class SupplierQualityService:
             if balance is None or balance.quantity < item.quantity:
                 raise SupplierQualityConflict(
                     "Rejected stock is no longer available at its recorded location."
+                )
+            if balance.quantity - balance.available_quantity < item.quantity:
+                raise SupplierQualityConflict(
+                    "Only rejected or held stock can be dispatched in this return."
                 )
             balance.quantity -= item.quantity
             movement = StockMovement(

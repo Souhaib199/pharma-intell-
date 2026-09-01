@@ -274,6 +274,7 @@ class InventoryRead(BaseModel):
     batch_number: str
     expiry_date: date
     quantity: int
+    available_quantity: int
     status: InventoryStatus
     quality_status: BatchQualityStatus = BatchQualityStatus.RELEASED
     expiry_days: int
