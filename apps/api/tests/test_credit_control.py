@@ -15,7 +15,7 @@ from app.domains.credit_control.models import (
     ReceivableGracePeriod,
 )
 from app.domains.credit_control.schemas import PaymentTermsUpdate
-from app.domains.credit_control.service import CreditControlNotFound, aging_state
+from app.domains.credit_control.service import CreditControlNotFound, aging_state, collection_state
 from app.main import create_app
 from app.services.authentication import AuthenticatedContext, hash_session_token
 from app.services.authorization import CurrentActor
@@ -31,6 +31,12 @@ def test_aging_is_decimal_and_read_time_derived() -> None:
     assert aging_state(date(2026, 8, 1), Decimal("100.00"), as_of) == ("overdue", 31, "31_60")
     assert aging_state(date(2026, 9, 2), Decimal("100.00"), as_of) == ("not_due", 0, "current")
     assert aging_state(date(2026, 8, 1), Decimal("0.00"), as_of) == ("paid", 0, "current")
+
+
+def test_collection_state_surfaces_expired_grace_for_escalation_review() -> None:
+    as_of = date(2026, 9, 1)
+    assert collection_state("overdue", date(2026, 9, 2), as_of) == "grace_period"
+    assert collection_state("overdue", date(2026, 8, 31), as_of) == "escalation_review"
 
 
 def test_payment_terms_are_bounded_and_optional_for_customer_inheritance() -> None:

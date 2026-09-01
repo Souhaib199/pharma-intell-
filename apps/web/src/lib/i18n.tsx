@@ -744,6 +744,7 @@ const translations: Record<Language, Record<string, string>> = {
     "Contact + grace": "Contact + délai de grâce",
     "Place hold": "Placer un blocage",
     "Release hold": "Lever le blocage",
+    "review eligible": "éligible à l’examen",
     "No open receivables": "Aucune créance ouverte",
     "Issued invoices with an outstanding balance will appear here.": "Les factures émises avec un solde impayé apparaîtront ici.",
   },

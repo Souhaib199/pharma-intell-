@@ -65,6 +65,7 @@ class ReceivableRead(BaseModel):
     state: str
     active_grace_until: date | None = None
     hold_active: bool = False
+    hold_eligible_for_review: bool = False
 
 
 class ReceivablePage(BaseModel):

@@ -43,6 +43,12 @@ def aging_state(due_date: date, outstanding: Decimal, as_of: date) -> tuple[str,
     return state, days, bucket
 
 
+def collection_state(state: str, grace_until: date | None, as_of: date) -> str:
+    if state != "overdue" or grace_until is None:
+        return state
+    return "grace_period" if grace_until >= as_of else "escalation_review"
+
+
 class CreditControlNotFound(Exception):
     pass
 
@@ -194,18 +200,16 @@ class CreditControlService:
             outstanding = max(invoice.grand_total - paid, ZERO)
             state, days, bucket = aging_state(invoice.due_date, outstanding, as_of)
             grace = await self.session.scalar(
-                select(ReceivableGracePeriod.grace_until)
+                select(ReceivableGracePeriod)
                 .where(
                     ReceivableGracePeriod.tenant_id == tenant_id,
                     ReceivableGracePeriod.invoice_id == invoice.id,
-                    ReceivableGracePeriod.grace_until >= as_of,
                 )
                 .order_by(ReceivableGracePeriod.grace_until.desc())
                 .limit(1)
             )
             hold = await self.active_hold(tenant_id, pharmacy.id)
-            if grace and state == "overdue":
-                state = "grace_period"
+            state = collection_state(state, grace.grace_until if grace else None, as_of)
             result.append(
                 {
                     "invoice_id": invoice.id,
@@ -221,8 +225,11 @@ class CreditControlService:
                     "days_overdue": days,
                     "aging_bucket": bucket,
                     "state": state,
-                    "active_grace_until": grace,
+                    "active_grace_until": grace.grace_until
+                    if grace and grace.grace_until >= as_of
+                    else None,
                     "hold_active": hold is not None,
+                    "hold_eligible_for_review": hold is not None and outstanding <= ZERO,
                 }
             )
         total = len(result)
@@ -236,7 +243,10 @@ class CreditControlService:
             )
             or "",
             "outstanding": sum((i["outstanding"] for i in items), ZERO),
-            "overdue": sum((i["outstanding"] for i in items if i["state"] == "overdue"), ZERO),
+            "overdue": sum(
+                (i["outstanding"] for i in items if i["state"] in {"overdue", "escalation_review"}),
+                ZERO,
+            ),
             "grace_amount": sum(
                 (i["outstanding"] for i in items if i["state"] == "grace_period"), ZERO
             ),
