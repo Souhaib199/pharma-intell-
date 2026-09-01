@@ -349,6 +349,7 @@ export function AppRouter({ enableNavigationGuard = false }: { enableNavigationG
       <Route path="invoices/:invoiceId" element={<InvoiceDetailPage />} />
       <Route path="payments" element={<PaymentsPage />} />
       <Route path="receivables" element={<ReceivablesPage />} />
+      <Route path="finance/receivables" element={<ReceivablesPage />} />
       <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
       <Route path="purchase-orders/:orderId" element={<PurchaseOrderDetailPage />} />
       <Route path="receiving" element={<ReceivingPage />} />

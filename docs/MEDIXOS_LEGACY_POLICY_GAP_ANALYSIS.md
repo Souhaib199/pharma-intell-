@@ -48,8 +48,8 @@ Scope: comparison of the supplied legacy commercial, stock, payment, quality, go
 | --- | --- | --- |
 | General Director → Commercial Branch Manager → Accountant hierarchy | PARTIALLY IMPLEMENTED | Roles/permissions and approval fields exist, but this exact organizational hierarchy is not a universal enforced chain. |
 | Payment by bank or cash | PARTIALLY IMPLEMENTED | Payment methods include operational methods, but accounting evidence/reconciliation policy is incomplete. |
-| Payment term 45 days | NOT IMPLEMENTED | No universal payment-term default matching this rule was found. |
-| Ten-day grace period after contact | NOT IMPLEMENTED / POLICY / LEGAL REVIEW | Contact attempt, clock, and exception evidence need explicit design. |
+| Payment term 45 days | IMPLEMENTED WITH REVIEW BOUNDARY | Phase 54 provides configurable tenant default and pharmacy override, with an invoice-time snapshot and immutable historical due date. |
+| Ten-day grace period after contact | IMPLEMENTED WITH REVIEW BOUNDARY | Phase 54 provides append-only contact evidence and explicit, permissioned grace; legal recovery and policy ownership remain outside the platform. |
 | Legal recovery after non-payment | NOT IMPLEMENTED / POLICY / LEGAL REVIEW | Requires jurisdictional process, authorization, and audit; never autonomous. |
 | Customer restrictions/suspension for cancellation, late payment, disputes, or abuse | PARTIALLY IMPLEMENTED | Status/restriction concepts exist in some domains; a single cross-domain policy is not complete. |
 | No autonomous punishment | ALREADY IMPLEMENTED AS DESIGN RULE | Current authorization and service boundaries do not grant AI autonomous sanction authority; preserve human approval and appeal/audit paths. |

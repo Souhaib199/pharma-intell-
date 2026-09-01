@@ -13,6 +13,7 @@ from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.domains.catalog.service import CatalogService
+from app.domains.credit_control.service import CreditControlService
 from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.equipment.service import EquipmentService
 from app.domains.fulfillment.service import FulfillmentService
@@ -202,6 +203,19 @@ def get_receivables_service(
         session,
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,
+    )
+
+
+def get_credit_control_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    request: Request,
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> CreditControlService:
+    return CreditControlService(
+        session,
+        actor_user_id=actor.user_id,
+        request_id=request.state.request_id,
+        permissions=actor.permissions,
     )
 
 

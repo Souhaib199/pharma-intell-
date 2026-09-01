@@ -2,7 +2,16 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -45,6 +54,14 @@ class Pharmacy(IDMixin, TimestampMixin, Base):
             "longitude between -180 and 180",
             name="ck_pharmacies_longitude_range",
         ),
+        CheckConstraint(
+            "payment_term_days is null or payment_term_days >= 0",
+            name="ck_pharmacies_payment_term_nonnegative",
+        ),
+        CheckConstraint(
+            "grace_period_days is null or grace_period_days >= 0",
+            name="ck_pharmacies_grace_period_nonnegative",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_pharmacies_tenant_id_id"),
         UniqueConstraint(
             "tenant_id", "customer_code", name="uq_pharmacies_tenant_id_customer_code"
@@ -83,5 +100,8 @@ class Pharmacy(IDMixin, TimestampMixin, Base):
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     business_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     business_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    payment_term_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grace_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payment_terms_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     tenant: Mapped[Tenant] = relationship()

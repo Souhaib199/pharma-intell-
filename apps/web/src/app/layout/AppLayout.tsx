@@ -17,7 +17,7 @@ const primaryNavigation = [
   { label: "Inventory", section: "Workspace", to: "/app/inventory", icon: Boxes },
   { label: "Purchasing", section: "Workspace", to: "/app/purchase-orders", icon: FilePlus2 },
   { label: "Deliveries", section: "Workspace", to: "/app/deliveries", icon: Truck },
-  { label: "Finance", section: "Workspace", to: "/app/receivables", icon: DollarSign },
+  { label: "Finance", section: "Workspace", to: "/app/finance/receivables", icon: DollarSign },
   { label: "Quality", section: "Workspace", to: "/app/quality", icon: FlaskConical },
   { label: "Analytics", section: "Workspace", to: "/app/intelligence", icon: ChartNoAxesCombined },
 ];

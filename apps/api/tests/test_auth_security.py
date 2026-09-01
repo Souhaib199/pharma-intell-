@@ -379,4 +379,13 @@ def test_foundational_permissions_are_bounded() -> None:
         "quality.supplier_claim.create",
         "quality.supplier_claim.manage",
         "quality.supplier_claim.resolve",
+        "finance.receivables.read",
+        "finance.credit_control.read",
+        "finance.credit_control.contact",
+        "finance.credit_control.grace",
+        "finance.credit_control.grace_extend",
+        "finance.credit_control.hold",
+        "finance.credit_control.release",
+        "finance.credit_control.override",
+        "finance.credit_control.terms",
     }

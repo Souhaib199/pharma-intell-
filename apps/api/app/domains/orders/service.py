@@ -13,6 +13,7 @@ from app.db.mixins import utc_now
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus
+from app.domains.credit_control.models import CreditOrderOverride, CustomerCreditHold
 from app.domains.fulfillment.models import Fulfillment
 from app.domains.inventory.models import (
     Batch,
@@ -55,6 +56,10 @@ class OrdersNotFound(Exception):
 
 class OrdersConflict(Exception):
     """An ordering operation conflicts with the current state."""
+
+
+class CustomerCreditHoldConflict(OrdersConflict):
+    """A new order is blocked by a manually placed customer credit hold."""
 
 
 class InsufficientStock(OrdersConflict):
@@ -423,6 +428,8 @@ class OrderService:
         record = await self.get_order(tenant_id, order_id)
         if record.order.status != OrderStatus.DRAFT.value or not record.lines:
             raise OrdersConflict("Only non-empty draft orders can be submitted.")
+        if await self._credit_hold_blocks(tenant_id, record.order.id, record.pharmacy.id):
+            raise CustomerCreditHoldConflict
         record.order.status = OrderStatus.SUBMITTED.value
         record.order.submitted_at = utc_now()
         await self.session.flush()
@@ -451,6 +458,8 @@ class OrderService:
         record = await self.get_order(tenant_id, order_id)
         if record.order.status != OrderStatus.SUBMITTED.value:
             raise OrdersConflict("Only submitted orders can be confirmed.")
+        if await self._credit_hold_blocks(tenant_id, record.order.id, record.pharmacy.id):
+            raise CustomerCreditHoldConflict
         record.order.status = OrderStatus.CONFIRMED.value
         record.order.confirmed_at = utc_now()
         await self.session.flush()
@@ -474,6 +483,21 @@ class OrderService:
             NotificationSeverity.SUCCESS,
         )
         return await self.get_order(tenant_id, order_id)
+
+    async def _credit_hold_blocks(self, tenant_id: UUID, order_id: UUID, pharmacy_id: UUID) -> bool:
+        hold = await self.session.scalar(
+            select(CustomerCreditHold.id).where(
+                CustomerCreditHold.tenant_id == tenant_id,
+                CustomerCreditHold.pharmacy_id == pharmacy_id,
+                CustomerCreditHold.status == "active",
+            )
+        )
+        override = await self.session.scalar(
+            select(CreditOrderOverride.id).where(
+                CreditOrderOverride.tenant_id == tenant_id, CreditOrderOverride.order_id == order_id
+            )
+        )
+        return hold is not None and override is None
 
     async def allocate_order(self, tenant_id: UUID, order_id: UUID) -> OrderRecord:
         await self._lock_order(tenant_id, order_id)

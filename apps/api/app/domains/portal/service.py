@@ -30,7 +30,7 @@ from app.domains.orders.models import (
     SalesOrder,
 )
 from app.domains.orders.schemas import OrderCreate, OrderLineCreate
-from app.domains.orders.service import OrderService
+from app.domains.orders.service import CustomerCreditHoldConflict, OrderService
 from app.domains.pharmacies.models import Pharmacy, PharmacyStatus
 from app.domains.portal.models import (
     PharmacyMembership,
@@ -726,7 +726,13 @@ class PortalService:
                 customer_reference=data.customer_reference,
             ),
         )
-        order = await order_service.submit_order(context.membership.tenant_id, order.order.id)
+        try:
+            order = await order_service.submit_order(context.membership.tenant_id, order.order.id)
+        except CustomerCreditHoldConflict as exc:
+            raise PortalConflict(
+                "Ordering is temporarily unavailable for this account. "
+                "Please contact your supplier."
+            ) from exc
         audit = AuditService(self.session)
         for action_code in (
             AuditActionCode.PORTAL_ORDER_CREATED,

@@ -184,6 +184,14 @@ Customer acknowledgement is available through the pharmacy portal and institutio
 
 Recall actions are protected by dedicated `quality.recall.*` permissions, repeated tenant/customer scope checks, row locks for activation/acknowledgement/return/closure, and idempotency keys for acknowledgement, return, and finance operations. Timeline and audit records preserve operational decisions while normal logs remain privacy-safe. External communications, AI decisions, and regulatory submissions are deliberately deferred.
 
+## 33. Customer Credit Control and Receivables
+
+Phase 54 adds bounded B2B credit governance for distributor invoices owned by pharmacy customer records. Tenant defaults are 45 payment-term days and 10 grace days, both configurable; pharmacy overrides are nullable and inherit centrally. At invoice issuance the effective payment term is snapshotted and the due date is derived from the tenant-local issue date. Existing invoices retain their historical due dates and receive a migration-safe snapshot where possible.
+
+Receivable outstanding is `invoice grand total - valid payment allocations`, calculated with PostgreSQL `NUMERIC`/Python `Decimal`; the current pharmacy path has no separate customer credit-note source, so institutional credit notes remain in their existing domain rather than being conflated. Aging is derived at read time into current, 1–30, 31–60, 61–90, and 90+ buckets. An append-only contact attempt may support an explicitly granted grace period; repeated grace requires the elevated extension permission. Grace expiry is a review signal, not an automatic sanction.
+
+Manual customer credit holds are tenant-scoped history records and do not suspend login or portal access. New pharmacy orders are blocked at central submission and confirmation with `customer_credit_hold`; an authorized per-order override is idempotent, audited, and does not release the global hold. Payments update invoice balances through existing allocation controls; a paid invoice does not automatically release a hold. The finance screen is internal only, and customer-facing surfaces receive neutral ordering messages without collection notes or internal balances beyond their existing invoice view.
+
 ## 32. Supplier Quality Returns and Claims
 
 Phase 53 adds a separate inbound quality workflow. The existing chain remains `supplier -> purchase order -> purchase receipt -> receipt line -> product/batch -> warehouse/location`; no parallel receipt entity is introduced. A tenant-scoped disposition records exact received, accepted, and rejected quantities, structured rejection reason, optional inspection/evidence references, and a historical acquisition-cost snapshot.

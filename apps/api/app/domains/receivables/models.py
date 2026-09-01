@@ -127,6 +127,7 @@ class Invoice(IDMixin, TimestampMixin, Base):
     grand_total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     issue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payment_term_days_snapshot: Mapped[int | None] = mapped_column(Integer, nullable=True)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)

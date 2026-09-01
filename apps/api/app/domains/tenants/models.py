@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Index, String
+from sqlalchemy import Boolean, CheckConstraint, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -32,6 +32,12 @@ class Tenant(IDMixin, TimestampMixin, Base):
             "and length(default_currency_code) = 3",
             name="ck_tenants_currency_code_format",
         ),
+        CheckConstraint(
+            "default_payment_term_days >= 0", name="ck_tenants_payment_term_nonnegative"
+        ),
+        CheckConstraint(
+            "default_grace_period_days >= 0", name="ck_tenants_grace_period_nonnegative"
+        ),
         Index("ix_tenants_slug", "slug", unique=True),
         Index("ix_tenants_status", "status"),
     )
@@ -62,4 +68,13 @@ class Tenant(IDMixin, TimestampMixin, Base):
         nullable=False,
         default="Africa/Algiers",
         server_default="Africa/Algiers",
+    )
+    default_payment_term_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=45, server_default="45"
+    )
+    default_grace_period_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=10, server_default="10"
+    )
+    payment_terms_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
     )

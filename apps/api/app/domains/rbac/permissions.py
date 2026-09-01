@@ -42,6 +42,15 @@ class PermissionCode(StrEnum):
     PAYMENTS_READ = "payments.read"
     PAYMENTS_MANAGE = "payments.manage"
     RECEIVABLES_READ = "receivables.read"
+    FINANCE_RECEIVABLES_READ = "finance.receivables.read"
+    FINANCE_CREDIT_CONTROL_READ = "finance.credit_control.read"
+    FINANCE_CREDIT_CONTROL_CONTACT = "finance.credit_control.contact"
+    FINANCE_CREDIT_CONTROL_GRACE = "finance.credit_control.grace"
+    FINANCE_CREDIT_CONTROL_GRACE_EXTEND = "finance.credit_control.grace_extend"
+    FINANCE_CREDIT_CONTROL_HOLD = "finance.credit_control.hold"
+    FINANCE_CREDIT_CONTROL_RELEASE = "finance.credit_control.release"
+    FINANCE_CREDIT_CONTROL_OVERRIDE = "finance.credit_control.override"
+    FINANCE_CREDIT_CONTROL_TERMS = "finance.credit_control.terms"
     PURCHASING_READ = "purchasing.read"
     PURCHASING_MANAGE = "purchasing.manage"
     PURCHASING_APPROVE = "purchasing.approve"
@@ -157,6 +166,19 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.PAYMENTS_READ.value: "Read tenant payments and allocations.",
     PermissionCode.PAYMENTS_MANAGE.value: "Record payments and allocate them to invoices.",
     PermissionCode.RECEIVABLES_READ.value: "Read tenant receivables summaries and balances.",
+    PermissionCode.FINANCE_RECEIVABLES_READ.value: "Read finance receivables and aging.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_READ.value: "Read customer credit-control state.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_CONTACT.value: "Record customer payment contacts.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_GRACE.value: "Grant customer payment grace periods.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_GRACE_EXTEND.value: (
+        "Extend an existing payment grace period."
+    ),
+    PermissionCode.FINANCE_CREDIT_CONTROL_HOLD.value: "Place manual customer credit holds.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_RELEASE.value: "Release manual customer credit holds.",
+    PermissionCode.FINANCE_CREDIT_CONTROL_OVERRIDE.value: (
+        "Authorize an order override during a credit hold."
+    ),
+    PermissionCode.FINANCE_CREDIT_CONTROL_TERMS.value: "Manage customer and tenant payment terms.",
     PermissionCode.PURCHASING_READ.value: "Read tenant purchase orders and inbound receipts.",
     PermissionCode.PURCHASING_MANAGE.value: "Create purchase orders and receive stock.",
     PermissionCode.PURCHASING_APPROVE.value: "Approve submitted purchase orders.",

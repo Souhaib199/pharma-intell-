@@ -182,6 +182,11 @@ class ReceivablesService:
         )
         if pharmacy is None:
             raise ReceivablesNotFound
+        payment_term_days = (
+            pharmacy.payment_term_days
+            if pharmacy.payment_term_days is not None
+            else tenant.default_payment_term_days
+        )
         lines_result = await self.session.execute(
             select(SalesOrderLine, Product)
             .join(
@@ -210,7 +215,9 @@ class ReceivablesService:
             currency_code=order.currency_code,
             subtotal=order.subtotal,
             grand_total=order.grand_total,
-            due_date=data.due_date,
+            due_date=data.due_date
+            or date.today().fromordinal(date.today().toordinal() + payment_term_days),
+            payment_term_days_snapshot=payment_term_days,
             created_by=actor,
         )
         self.session.add(invoice)
@@ -243,8 +250,25 @@ class ReceivablesService:
         invoice = await self._lock_invoice(tenant_id, invoice_id)
         if invoice.status != InvoiceStatus.DRAFT.value:
             raise ReceivablesConflict("Only draft invoices can be issued.")
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == tenant_id, Pharmacy.id == invoice.pharmacy_id
+            )
+        )
+        tenant = await self.session.scalar(select(Tenant).where(Tenant.id == tenant_id))
+        if pharmacy is None or tenant is None:
+            raise ReceivablesNotFound
+        payment_term_days = (
+            pharmacy.payment_term_days
+            if pharmacy.payment_term_days is not None
+            else tenant.default_payment_term_days
+        )
         invoice.status = InvoiceStatus.ISSUED.value
         invoice.issue_date = date.today()
+        invoice.payment_term_days_snapshot = payment_term_days
+        invoice.due_date = invoice.issue_date.fromordinal(
+            invoice.issue_date.toordinal() + payment_term_days
+        )
         invoice.issued_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.INVOICE_ISSUED, invoice.id)

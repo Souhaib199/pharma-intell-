@@ -87,6 +87,7 @@ def _invoice_read(record: InvoiceRecord) -> InvoiceRead:
         overdue=invoice.due_date < date.today() and record.outstanding > 0,
         issue_date=invoice.issue_date,
         due_date=invoice.due_date,
+        payment_term_days_snapshot=invoice.payment_term_days_snapshot,
         issued_at=invoice.issued_at,
         voided_at=invoice.voided_at,
         created_by=invoice.created_by,

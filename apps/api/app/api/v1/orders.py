@@ -27,6 +27,7 @@ from app.domains.orders.schemas import (
     ReservationRead,
 )
 from app.domains.orders.service import (
+    CustomerCreditHoldConflict,
     InsufficientStock,
     OrderLineRecord,
     OrderRecord,
@@ -55,6 +56,15 @@ def _raise_order_error(exc: Exception) -> None:
             message="There is not enough available stock to allocate this order.",
             status_code=HTTPStatus.CONFLICT,
             details={"requested": str(exc.requested), "available": str(exc.available)},
+        ) from exc
+    if isinstance(exc, CustomerCreditHoldConflict):
+        raise ApplicationError(
+            code="customer_credit_hold",
+            message=(
+                "Ordering is temporarily unavailable for this customer. "
+                "Please contact the supplier."
+            ),
+            status_code=HTTPStatus.CONFLICT,
         ) from exc
     if isinstance(exc, OrdersConflict):
         raise ApplicationError(

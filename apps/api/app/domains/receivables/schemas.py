@@ -22,7 +22,7 @@ def _currency(value: str) -> str:
 
 
 class InvoiceCreate(BaseModel):
-    due_date: date
+    due_date: date | None = None
 
 
 class InvoiceLineRead(BaseModel):
@@ -64,6 +64,7 @@ class InvoiceRead(BaseModel):
     overdue: bool
     issue_date: date | None
     due_date: date
+    payment_term_days_snapshot: int | None
     issued_at: datetime | None
     voided_at: datetime | None
     created_by: UUID
