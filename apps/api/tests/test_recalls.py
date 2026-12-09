@@ -111,4 +111,3 @@ async def test_recall_routes_are_protected_and_health_still_works() -> None:
     assert recalls.status_code in {401, 403}
     assert "/api/v1/quality/recalls/batches/{batch_id}/trace" in app.openapi()["paths"]
     assert "/api/v1/portal/recalls" in app.openapi()["paths"]
-    assert "/api/v1/institution/recalls" in app.openapi()["paths"]

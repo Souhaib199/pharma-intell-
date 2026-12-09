@@ -29,7 +29,7 @@ class SalesTrendRead(BaseModel):
 class SalesAnalyticsRead(BaseModel):
     from_date: date
     to_date: date
-    source: Literal["all", "walk_in", "marketplace"]
+    source: Literal["all", "walk_in"]
     completed_sales: int
     gross_sales: Decimal
     voids: Decimal

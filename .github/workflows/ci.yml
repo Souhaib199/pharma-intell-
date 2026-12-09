@@ -22,6 +22,24 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: medix
+          POSTGRES_PASSWORD: medix
+          POSTGRES_DB: medixos_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      REDIS_URL: ""
+      DATABASE_URL: postgresql+asyncpg://medix:medix@localhost:5432/medixos_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,6 +55,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools
           python -m pip install -e ".[dev]"
+          python -m pip install asyncpg
 
       - name: Run Ruff lint
         run: ruff check app tests alembic
@@ -49,6 +68,22 @@ jobs:
 
       - name: Run tests
         run: python -m pytest
+
+      # Gate: the schema must build from nothing. The original 40-migration
+      # chain could not — migration 0030 put CREATE FUNCTION and CREATE TRIGGER
+      # in one prepared statement, which asyncpg rejects. CI never ran
+      # migrations, so nobody found out.
+      - name: Migrate a fresh database
+        run: python -m alembic upgrade head
+
+      # Gate: models and migrations must not drift apart.
+      - name: Check for schema drift
+        run: python -m alembic check
+
+      - name: Verify migrations are reversible
+        run: |
+          python -m alembic downgrade base
+          python -m alembic upgrade head
 
   frontend:
     name: Frontend
@@ -70,6 +105,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The four gates the frontend never had. The old code reached 222 lines
+      # over 500 characters because CI only ran `npm run build`.
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
       - name: Build
         run: npm run build
 
@@ -81,7 +130,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Compose configuration
-        run: docker compose --project-name pharma-intelligence config
+        run: docker compose --project-name medixos config
 
   repository-safety:
     name: Repository Safety

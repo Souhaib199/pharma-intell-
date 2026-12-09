@@ -135,15 +135,6 @@ class Delivery(IDMixin, TimestampMixin, Base):
             name="fk_deliveries_tenant_vehicle",
             ondelete="RESTRICT",
         ),
-        ForeignKeyConstraint(
-            ["tenant_id", "delivery_destination_id"],
-            [
-                "institutional_delivery_destinations.tenant_id",
-                "institutional_delivery_destinations.id",
-            ],
-            name="fk_deliveries_tenant_institution_destination",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint("tenant_id", "id", name="uq_deliveries_tenant_id_id"),
         UniqueConstraint("tenant_id", "fulfillment_id", name="uq_deliveries_tenant_fulfillment"),
         Index("ix_deliveries_tenant_status", "tenant_id", "status"),
@@ -167,9 +158,6 @@ class Delivery(IDMixin, TimestampMixin, Base):
     order_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     customer_workspace_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True), nullable=True
-    )
-    delivery_destination_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True), nullable=True
     )
     vehicle_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)

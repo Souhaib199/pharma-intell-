@@ -1,1 +1,0 @@
-"""Consumer marketplace domain."""

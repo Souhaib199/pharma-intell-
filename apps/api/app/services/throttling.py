@@ -88,7 +88,7 @@ class LoginThrottleService:
             self._log_degraded("redis_unavailable_on_success_reset")
 
     async def record_action(self, action: str, identity: str, source: str) -> ThrottleDecision:
-        """Throttle marketplace actions without sharing authentication buckets."""
+        """Throttle named actions without sharing authentication buckets."""
         if not self.settings.auth_throttle_enabled or self.redis is None:
             if self.settings.auth_throttle_enabled and self.redis is None:
                 self._log_degraded("redis_not_configured")

@@ -90,7 +90,7 @@ class PharmacyIntelligenceService:
         pharmacy_id: UUID,
         from_date: date,
         to_date: date,
-        source: Literal["all", "walk_in", "marketplace"] = "all",
+        source: Literal["all", "walk_in"] = "all",
     ) -> SalesAnalyticsRead:
         from_dt, to_dt = _bounds(from_date, to_date)
         filters = self._sale_filter(tenant_id, pharmacy_id, from_dt, to_dt, source)

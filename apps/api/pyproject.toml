@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pharma-intelligence-api"
+name = "medixos-api"
 version = "0.1.0"
 description = "FastAPI backend for the Pharma Intelligence platform."
 requires-python = ">=3.12"
@@ -51,6 +51,11 @@ select = [
     "I",
     "UP",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Alembic revisions carry generated SQL whose lines cannot be meaningfully
+# wrapped. Everything else in the repo stays at the 100-char limit.
+"alembic/versions/*.py" = ["E501"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

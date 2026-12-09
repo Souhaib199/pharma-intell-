@@ -14,12 +14,7 @@ from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
 from app.domains.auth.models import AuthSession
 from app.domains.communications.models import CommunicationDelivery
-from app.domains.marketplace.models import (
-    MarketplaceConsumerEmailVerificationToken,
-    MarketplaceConsumerSession,
-)
 from app.domains.portal.models import PortalInvitation, PortalPasswordResetToken, PortalSession
-from app.domains.professional.models import ProfessionalInvitation
 from app.domains.tenants.schemas import TenantCreate
 from app.domains.users.schemas import UserCreate
 from app.services.provisioning import ProvisioningConflict, TenantAdminProvisioningService
@@ -92,7 +87,7 @@ async def _cleanup(args: argparse.Namespace) -> int:
         async with session_factory() as session:
             removed = 0
             if args.command == "cleanup-sessions":
-                for model in (AuthSession, PortalSession, MarketplaceConsumerSession):
+                for model in (AuthSession, PortalSession):
                     result = await session.execute(
                         delete(model).where(
                             or_(
@@ -107,8 +102,6 @@ async def _cleanup(args: argparse.Namespace) -> int:
                 for model in (
                     PortalInvitation,
                     PortalPasswordResetToken,
-                    MarketplaceConsumerEmailVerificationToken,
-                    ProfessionalInvitation,
                 ):
                     result = await session.execute(
                         delete(model).where(

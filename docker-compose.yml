@@ -1,4 +1,4 @@
-name: pharma-intelligence
+name: medixos
 
 services:
   postgres:

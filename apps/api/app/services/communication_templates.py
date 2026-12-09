@@ -18,11 +18,6 @@ def render_email(template_key: str, payload: dict[str, str], settings: Settings)
     token = quote(_required(payload, "token"), safe="")
     base_url = settings.frontend_public_base_url.rstrip("/")
     links = {
-        "consumer_email_verification": (
-            "Verify your Pharma Intelligence account",
-            f"{base_url}/market/verify?token={token}",
-            "Verify your email address to activate marketplace access.",
-        ),
         "portal_password_reset": (
             "Reset your Pharma Intelligence password",
             f"{base_url}/portal/reset?token={token}",
@@ -32,11 +27,6 @@ def render_email(template_key: str, payload: dict[str, str], settings: Settings)
             "Your Pharma Intelligence portal invitation",
             f"{base_url}/portal/activate?token={token}",
             "Use this one-time link to activate your pharmacy portal access.",
-        ),
-        "professional_invitation": (
-            "Your Pharma Intelligence workspace invitation",
-            f"{base_url}/professional/activate?token={token}",
-            "Use this one-time link to activate your professional workspace access.",
         ),
     }
     try:

@@ -19,7 +19,6 @@ from app.domains.pharmacy_pos.models import (
     RetailReturn,
     RetailReturnLine,
     RetailReturnRestock,
-    RetailSale,
     RetailSaleLine,
 )
 from app.main import create_app
@@ -34,7 +33,6 @@ def test_phase45_tables_and_links_are_registered() -> None:
         RetailReturnRestock.__tablename__,
     }
     assert expected <= set(target_metadata.tables)
-    assert "marketplace_reservation_id" in RetailSale.__table__.columns
     assert "retail_return_id" in PharmacyStockMovement.__table__.columns
 
 
@@ -80,7 +78,6 @@ def test_cost_and_return_fields_preserve_unknown_cost_as_incomplete() -> None:
     assert sale_line.cost_complete.type.python_type is bool
     assert return_line.cost_total_snapshot.type.python_type is Decimal
     assert return_line.cost_complete.nullable is False
-    assert RetailSale.__table__.c.marketplace_reservation_id.nullable is True
 
 
 def test_intelligence_service_does_not_require_a_database_at_construction() -> None:

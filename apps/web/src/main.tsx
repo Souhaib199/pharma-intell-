@@ -1,26 +1,36 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
+/**
+ * Placeholder entry point.
+ *
+ * The previous frontend was deleted wholesale in Stage 0: it had no shared
+ * component layer, no data or form library, and 222 lines over 500 characters.
+ * Rebuilding page by page would have let those patterns spread into the new
+ * code, so the slate is clean on purpose.
+ *
+ * Stage 1 replaces this file with the real foundation: Tailwind + shadcn/ui,
+ * TanStack Query and Table, react-hook-form + zod, an API client generated
+ * from the backend OpenAPI schema, AR/FR/EN with RTL, and a scanner primitive.
+ *
+ * The old screens remain in git history and are the specification for what
+ * each page must contain:
+ *   git show 2e51631:apps/web/src/features/quality/QualityPage.tsx
+ */
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 
-import "@fontsource/outfit/400.css";
-import "@fontsource/outfit/500.css";
-import "@fontsource/outfit/600.css";
-import "@fontsource/outfit/700.css";
-
-import App from "./App";
-import "./styles.css";
-import "./features/professional/professional.css";
-import "./features/institutional/institutional.css";
-import "./features/market/market.css";
-import "./features/public/public.css";
-
-const rootElement = document.getElementById("root");
-
-if (!rootElement) {
-  throw new Error("Root element not found");
+function App() {
+  return (
+    <main>
+      <h1>MedixOS</h1>
+      <p>Frontend foundation lands in Stage 1.</p>
+    </main>
+  );
 }
 
-createRoot(rootElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

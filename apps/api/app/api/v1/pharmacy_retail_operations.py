@@ -105,7 +105,7 @@ async def sales(
     service: Annotated[PharmacyIntelligenceService, Depends(get_pharmacy_intelligence_service)],
     from_date: date | None = None,
     to_date: date | None = None,
-    source: Literal["all", "walk_in", "marketplace"] = Query("all"),
+    source: Literal["all", "walk_in"] = Query("all"),
 ) -> SalesAnalyticsRead:
     start, end = _dates(from_date, to_date)
     try:
@@ -122,7 +122,7 @@ async def margin(
     service: Annotated[PharmacyIntelligenceService, Depends(get_pharmacy_intelligence_service)],
     from_date: date | None = None,
     to_date: date | None = None,
-    source: Literal["all", "walk_in", "marketplace"] = Query("all"),
+    source: Literal["all", "walk_in"] = Query("all"),
 ) -> SalesAnalyticsRead:
     start, end = _dates(from_date, to_date)
     try:

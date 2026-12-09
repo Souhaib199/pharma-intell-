@@ -10,7 +10,17 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>MedixOS</title>
     <script>
-      (() => { try { const value = localStorage.getItem("pharma-intelligence-theme"); const dark = value === "dark" || (value !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();
+      (() => {
+        try {
+          const value = localStorage.getItem('pharma-intelligence-theme');
+          const dark =
+            value === 'dark' ||
+            (value !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (_) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
     </script>
   </head>
   <body>

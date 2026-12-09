@@ -200,36 +200,8 @@ class ReturnReceipt(IDMixin, TimestampMixin, Base):
             name="fk_return_receipts_location",
             ondelete="RESTRICT",
         ),
-        ForeignKeyConstraint(
-            ["tenant_id", "institution_workspace_id", "institution_inventory_location_id"],
-            [
-                "institution_inventory_locations.tenant_id",
-                "institution_inventory_locations.workspace_id",
-                "institution_inventory_locations.id",
-            ],
-            name="fk_return_receipts_institution_location",
-            ondelete="RESTRICT",
-        ),
-        ForeignKeyConstraint(
-            ["tenant_id", "institution_workspace_id", "institution_inventory_batch_id"],
-            [
-                "institution_inventory_batches.tenant_id",
-                "institution_inventory_batches.workspace_id",
-                "institution_inventory_batches.id",
-            ],
-            name="fk_return_receipts_institution_batch",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint(
             "tenant_id", "return_id", "idempotency_key", name="uq_return_receipts_idempotency"
-        ),
-        CheckConstraint(
-            "(institution_workspace_id is null and institution_inventory_location_id is null "
-            "and institution_inventory_batch_id is null) or "
-            "(institution_workspace_id is not null and "
-            "institution_inventory_location_id is not null "
-            "and institution_inventory_batch_id is not null)",
-            name="ck_return_receipts_institution_source",
         ),
         UniqueConstraint("tenant_id", "id", name="uq_return_receipts_tenant_id_id"),
         Index("ix_return_receipts_tenant_return", "tenant_id", "return_id"),
@@ -241,15 +213,6 @@ class ReturnReceipt(IDMixin, TimestampMixin, Base):
     product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     location_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
-    institution_workspace_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True), nullable=True
-    )
-    institution_inventory_location_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True), nullable=True
-    )
-    institution_inventory_batch_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True), nullable=True
-    )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     quality_status: Mapped[str] = mapped_column(

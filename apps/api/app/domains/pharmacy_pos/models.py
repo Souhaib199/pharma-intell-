@@ -54,7 +54,7 @@ class RetailSale(IDMixin, CreatedAtMixin, Base):
         CheckConstraint(
             "status in ('draft', 'completed', 'voided')", name="ck_retail_sales_status"
         ),
-        CheckConstraint("source in ('walk_in', 'marketplace')", name="ck_retail_sales_source"),
+        CheckConstraint("source in ('walk_in')", name="ck_retail_sales_source"),
         CheckConstraint(
             "subtotal >= 0 and discount_total >= 0 and total >= 0",
             name="ck_retail_sales_amounts",
@@ -69,12 +69,6 @@ class RetailSale(IDMixin, CreatedAtMixin, Base):
         UniqueConstraint("tenant_id", "pharmacy_id", "sale_number", name="uq_retail_sales_number"),
         UniqueConstraint(
             "tenant_id", "pharmacy_id", "idempotency_key", name="uq_retail_sales_idempotency"
-        ),
-        UniqueConstraint(
-            "tenant_id",
-            "pharmacy_id",
-            "marketplace_reservation_id",
-            name="uq_retail_sales_market_reservation",
         ),
         Index("ix_retail_sales_scope_created", "tenant_id", "pharmacy_id", "created_at"),
     )
@@ -103,11 +97,6 @@ class RetailSale(IDMixin, CreatedAtMixin, Base):
         String(16), nullable=False, default="unpaid", server_default="unpaid"
     )
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
-    marketplace_reservation_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True),
-        ForeignKey("marketplace_reservations.id", ondelete="RESTRICT"),
-        nullable=True,
-    )
     created_by_portal_user_id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True), nullable=False
     )

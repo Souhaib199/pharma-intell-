@@ -83,8 +83,6 @@ class PermissionCode(StrEnum):
     ENTITLEMENTS_MANAGE = "entitlements.manage"
     RETURNS_READ = "returns.read"
     RETURNS_MANAGE = "returns.manage"
-    PROFESSIONAL_WORKSPACES_MANAGE = "professional.workspaces.manage"
-    EQUIPMENT_MANAGE = "equipment.manage"
     COMMERCIAL_ACCOUNTS_READ = "commercial.accounts.read"
     COMMERCIAL_ACCOUNTS_MANAGE = "commercial.accounts.manage"
     COMMERCIAL_PRICING_READ = "commercial.pricing.read"
@@ -96,9 +94,6 @@ class PermissionCode(StrEnum):
     COMMERCIAL_RETURNS_MANAGE = "commercial.returns.manage"
     COMMERCIAL_CREDIT_NOTES_READ = "commercial.credit_notes.read"
     COMMERCIAL_CREDIT_NOTES_MANAGE = "commercial.credit_notes.manage"
-    MARKETPLACE_READ = "marketplace.read"
-    MARKETPLACE_MANAGE = "marketplace.manage"
-    MARKETPLACE_POLICY_MANAGE = "marketplace.policy.manage"
 
 
 FOUNDATIONAL_PERMISSION_CODES = frozenset(permission.value for permission in PermissionCode)
@@ -217,32 +212,6 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",
     PermissionCode.PORTAL_ACCESS_MANAGE.value: "Manage pharmacy customer portal access.",
-    PermissionCode.PROFESSIONAL_WORKSPACES_MANAGE.value: (
-        "Create and manage professional workspaces and invitations."
-    ),
-    PermissionCode.EQUIPMENT_MANAGE.value: (
-        "Manage the customer-safe medical equipment catalog and service workflow."
-    ),
-    PermissionCode.COMMERCIAL_ACCOUNTS_READ.value: "Read institutional commercial accounts.",
-    PermissionCode.COMMERCIAL_ACCOUNTS_MANAGE.value: "Manage institutional commercial accounts.",
-    PermissionCode.COMMERCIAL_PRICING_READ.value: "Read institutional pricing assignments.",
-    PermissionCode.COMMERCIAL_PRICING_MANAGE.value: "Manage institutional pricing assignments.",
-    PermissionCode.COMMERCIAL_CREDIT_READ.value: "Read institutional credit exposure.",
-    PermissionCode.COMMERCIAL_CREDIT_MANAGE.value: "Manage institutional credit controls.",
-    PermissionCode.COMMERCIAL_ORDERS_MANAGE.value: "Manage institutional commercial orders.",
-    PermissionCode.COMMERCIAL_RETURNS_READ.value: "Read institutional commercial returns.",
-    PermissionCode.COMMERCIAL_RETURNS_MANAGE.value: "Manage institutional commercial returns.",
-    PermissionCode.COMMERCIAL_CREDIT_NOTES_READ.value: "Read institutional credit notes.",
-    PermissionCode.COMMERCIAL_CREDIT_NOTES_MANAGE.value: "Manage institutional credit notes.",
-    PermissionCode.MARKETPLACE_READ.value: (
-        "Read marketplace participation and pharmacy settings."
-    ),
-    PermissionCode.MARKETPLACE_MANAGE.value: (
-        "Manage marketplace participation and administration."
-    ),
-    PermissionCode.MARKETPLACE_POLICY_MANAGE.value: (
-        "Manage marketplace product visibility and policy."
-    ),
 }
 
 TENANT_ADMIN_REQUIRED_PERMISSION_CODES = frozenset(

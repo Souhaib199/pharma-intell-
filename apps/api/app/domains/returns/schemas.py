@@ -29,14 +29,6 @@ class ReturnReceiptCreate(BaseModel):
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=120)
 
 
-class InstitutionalReturnReceiptCreate(BaseModel):
-    return_line_id: UUID
-    distributor_batch_id: UUID
-    quarantine_location_id: UUID
-    quantity: int = Field(gt=0, le=1_000_000)
-    idempotency_key: str = Field(min_length=8, max_length=120)
-
-
 class ReturnRejectRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 

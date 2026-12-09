@@ -107,7 +107,7 @@ async def test_worker_delivers_encrypted_payload_without_persisting_raw_token(mo
     token = "verification-secret"
     delivery = SimpleNamespace(
         id=uuid4(),
-        template_key="consumer_email_verification",
+        template_key="portal_invitation",
         encrypted_payload=encrypt_payload({"recipient": "user@example.test", "token": token}, key),
         attempt_count=0,
         status=CommunicationStatus.PENDING.value,

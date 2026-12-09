@@ -7,7 +7,7 @@ def test_alembic_head_is_user_migration() -> None:
     script = ScriptDirectory("alembic")
     revisions = [revision.revision for revision in script.walk_revisions()]
 
-    assert "0002_create_users" in revisions
+    assert "0001_baseline" in revisions
 
 
 def test_user_migration_matches_model_table_structure() -> None:

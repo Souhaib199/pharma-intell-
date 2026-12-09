@@ -53,7 +53,6 @@ class Settings(BaseSettings):
     communication_worker_batch_size: int = 25
     communication_retention_days: int = 90
     communication_dead_letter_retention_days: int = 365
-    consumer_email_verification_required_for_marketplace: bool = False
     consumer_email_verification_ttl_seconds: int = 86400
     market_session_ttl_seconds: int = 28800
     market_session_cookie_name: str = "pharma_market_session"

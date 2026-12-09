@@ -85,10 +85,6 @@ PORTAL_CAPABILITIES = {
             "reorder.read",
             "reorder.manage",
             "settings.manage",
-            "marketplace.requests.read",
-            "marketplace.requests.manage",
-            "marketplace.reservations.manage",
-            "marketplace.settings.manage",
             "pos.read",
             "pos.sell",
             "pos.discount",
@@ -128,9 +124,6 @@ PORTAL_CAPABILITIES = {
             "inventory.read",
             "reorder.read",
             "reorder.manage",
-            "marketplace.requests.read",
-            "marketplace.requests.manage",
-            "marketplace.reservations.manage",
         }
     ),
     PortalMembershipRole.VIEWER.value: frozenset(

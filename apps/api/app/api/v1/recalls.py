@@ -5,7 +5,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.dependencies import (
-    get_current_institutional_context,
     get_current_portal_context,
     get_db_session,
     get_recall_service,
@@ -16,7 +15,6 @@ from app.api.dependencies import (
 from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id
 from app.core.errors import ApplicationError
 from app.db.session import AsyncSession
-from app.domains.institutional.authorization import InstitutionalContext
 from app.domains.portal.service import PortalContext
 from app.domains.rbac.permissions import PermissionCode
 from app.domains.recalls.schemas import (
@@ -402,49 +400,6 @@ async def portal_acknowledge_recall(
             data.model_copy(update={"channel": "portal"}),
             portal_user_id=context.user.id,
             expected_pharmacy_id=context.membership.pharmacy_id,
-        )
-        await commit_or_raise(session)
-        return _recipient_read(result)
-    except Exception as exc:
-        _raise_error(exc)
-
-
-@router.get("/institution/recalls", response_model=list[RecallCaseRead])
-async def institution_recalls(
-    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-) -> list[RecallCaseRead]:
-    service = RecallService(session, actor_user_id=context.user_id)
-    try:
-        return [
-            _case_read(item)
-            for item in await service.portal_cases(
-                context.tenant_id, workspace_id=context.workspace.id
-            )
-        ]
-    except Exception as exc:
-        _raise_error(exc)
-
-
-@router.post("/institution/recalls/{recipient_id}/acknowledge", response_model=RecallRecipientRead)
-async def institution_acknowledge_recall(
-    recipient_id: UUID,
-    data: RecallAcknowledgeRequest,
-    request: Request,
-    context: Annotated[InstitutionalContext, Depends(get_current_institutional_context)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    _: Annotated[None, Depends(require_portal_csrf_token)],
-) -> RecallRecipientRead:
-    service = RecallService(
-        session, actor_user_id=context.user_id, request_id=request.state.request_id
-    )
-    try:
-        result = await service.acknowledge(
-            context.tenant_id,
-            recipient_id,
-            data.model_copy(update={"channel": "portal"}),
-            portal_user_id=context.user_id,
-            expected_workspace_id=context.workspace.id,
         )
         await commit_or_raise(session)
         return _recipient_read(result)
