@@ -1,0 +1,78 @@
+{
+  "app": {
+    "name": "MedixOS",
+    "tagline": "Pharmaceutical Commerce Intelligence"
+  },
+  "nav": {
+    "receiving": "Receiving",
+    "quality": "Quality control",
+    "inventory": "Inventory",
+    "orders": "Orders",
+    "pharmacies": "Pharmacies",
+    "finance": "Finance",
+    "logistics": "Logistics",
+    "section_operations": "Operations",
+    "section_commerce": "Commerce"
+  },
+  "common": {
+    "search": "Search",
+    "scan": "Scan",
+    "loading": "Loading",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "all": "All",
+    "none": "None",
+    "of": "of",
+    "page": "Page",
+    "results": "results",
+    "required": "Required",
+    "error_title": "Could not load",
+    "empty_title": "No results",
+    "empty_hint": "Change the filters, or scan a batch."
+  },
+  "receiving": {
+    "title": "Receiving and quality control",
+    "subtitle": "Three gates before a medicine becomes sellable",
+    "gate1": "Gate 1 — Invoice and receipt",
+    "gate2": "Gate 2 — Quality control",
+    "gate3": "Gate 3 — Storage and scan",
+    "gate1_hint": "Supplier, batch, expiry, quantity",
+    "gate2_hint": "Inspection, certificate, authorised release",
+    "gate3_hint": "Scan, location, storage conditions",
+    "scan_placeholder": "Scan barcode or DataMatrix…",
+    "batch": "Batch number",
+    "product": "Product",
+    "expiry": "Expiry",
+    "quantity": "Quantity",
+    "supplier": "Supplier",
+    "status": "Status",
+    "inspections": "Inspections",
+    "certificates": "Certificates",
+    "days_left": "{{count}} days left",
+    "expired": "Expired",
+    "release": "Release batch",
+    "reject": "Reject batch",
+    "start_review": "Start review",
+    "blocked_notice": "This batch cannot be sold before authorised release."
+  },
+  "status": {
+    "quarantined": "Quarantined",
+    "under_review": "Under review",
+    "released": "Released",
+    "rejected": "Rejected",
+    "available": "Available",
+    "blocked": "Blocked",
+    "expired": "Expired",
+    "pending": "Pending",
+    "passed": "Passed",
+    "failed": "Failed"
+  },
+  "summary": {
+    "quarantined": "In quarantine",
+    "under_review": "Under review",
+    "released": "Released",
+    "rejected": "Rejected"
+  }
+}
