@@ -42,6 +42,8 @@ GLOBAL_TABLES: frozenset[str] = frozenset(
         "role_permissions",  # permissions attached to roles, scoped via roles
         "auth_sessions",  # keyed by user; the user carries the tenant
         "user_credentials",  # keyed by user
+        "user_mfa_secrets",  # keyed by user; the user carries the tenant
+        "user_mfa_recovery_codes",  # keyed by user
     }
 )
 
