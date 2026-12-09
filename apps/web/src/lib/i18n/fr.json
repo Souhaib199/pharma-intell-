@@ -1,5 +1,8 @@
 {
-  "app": { "name": "MedixOS", "tagline": "Pharmaceutical Commerce Intelligence" },
+  "app": {
+    "name": "MedixOS",
+    "tagline": "Pharmaceutical Commerce Intelligence"
+  },
   "nav": {
     "receiving": "Réception",
     "quality": "Contrôle qualité",
@@ -71,5 +74,39 @@
     "under_review": "En revue",
     "released": "Libérés",
     "rejected": "Rejetés"
+  },
+  "portal": {
+    "greeting": "Bonsoir",
+    "pharmacy": "Pharmacie El Amel",
+    "outstanding": "Commandes en cours",
+    "ready": "{{count}} prêtes à livrer",
+    "quick": "Actions rapides",
+    "new_order": "Nouvelle commande",
+    "new_order_hint": "Parcourir les médicaments",
+    "my_orders": "Mes commandes",
+    "my_orders_hint": "Suivre les livraisons",
+    "invoices": "Factures",
+    "invoices_hint": "Paiements et relevés",
+    "support": "Assistance",
+    "support_hint": "Contacter le distributeur",
+    "recent": "Commandes récentes",
+    "see_all": "Tout voir",
+    "products_count": "{{count}} produits",
+    "search_placeholder": "Rechercher un médicament…",
+    "in_stock": "En stock",
+    "low_stock": "Stock limité",
+    "out_of_stock": "Épuisé",
+    "cart_items": "{{count}} articles",
+    "home": "Accueil",
+    "search": "Recherche",
+    "orders": "Commandes",
+    "more": "Plus",
+    "cat_all": "Tous",
+    "cat_cardio": "Cardiologie",
+    "cat_antibio": "Antibiotiques",
+    "cat_pain": "Antalgiques",
+    "status_delivered": "Livrée",
+    "status_processing": "En préparation",
+    "status_dispatched": "En route"
   }
 }

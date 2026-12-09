@@ -1,5 +1,8 @@
 {
-  "app": { "name": "ميديكس أو إس", "tagline": "ذكاء التجارة الصيدلانية" },
+  "app": {
+    "name": "ميديكس أو إس",
+    "tagline": "ذكاء التجارة الصيدلانية"
+  },
   "nav": {
     "receiving": "الاستلام",
     "quality": "مراقبة الجودة",
@@ -71,5 +74,39 @@
     "under_review": "قيد المراجعة",
     "released": "مُفرج عنه",
     "rejected": "مرفوض"
+  },
+  "portal": {
+    "greeting": "مساء الخير",
+    "pharmacy": "صيدلية الأمل",
+    "outstanding": "الطلبيات الجارية",
+    "ready": "{{count}} جاهزة للتوصيل",
+    "quick": "إجراءات سريعة",
+    "new_order": "طلبية جديدة",
+    "new_order_hint": "تصفّح الأدوية",
+    "my_orders": "طلبياتي",
+    "my_orders_hint": "تتبّع التوصيل",
+    "invoices": "الفواتير",
+    "invoices_hint": "المدفوعات والحسابات",
+    "support": "الدعم",
+    "support_hint": "تواصل مع الموزّع",
+    "recent": "الطلبيات الأخيرة",
+    "see_all": "عرض الكل",
+    "products_count": "{{count}} منتج",
+    "search_placeholder": "ابحث عن دواء…",
+    "in_stock": "متوفر",
+    "low_stock": "كمية محدودة",
+    "out_of_stock": "نفد",
+    "cart_items": "{{count}} منتج",
+    "home": "الرئيسية",
+    "search": "بحث",
+    "orders": "الطلبيات",
+    "more": "المزيد",
+    "cat_all": "الكل",
+    "cat_cardio": "القلب",
+    "cat_antibio": "مضادات حيوية",
+    "cat_pain": "مسكنات",
+    "status_delivered": "تم التسليم",
+    "status_processing": "قيد التحضير",
+    "status_dispatched": "في الطريق"
   }
 }
