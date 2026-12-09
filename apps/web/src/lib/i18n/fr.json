@@ -146,6 +146,7 @@
     "sort_default": "Par défaut",
     "sort_price_asc": "Prix croissant",
     "sort_price_desc": "Prix décroissant",
-    "sort_name": "Nom"
+    "sort_name": "Nom",
+    "no_max": "Sans maximum"
   }
 }

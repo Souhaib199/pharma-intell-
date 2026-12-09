@@ -146,6 +146,7 @@
     "sort_default": "Default",
     "sort_price_asc": "Price low to high",
     "sort_price_desc": "Price high to low",
-    "sort_name": "Name"
+    "sort_name": "Name",
+    "no_max": "No maximum"
   }
 }

@@ -243,7 +243,65 @@ export const CATALOGUE: CatalogueProduct[] = [
 ];
 
 export const PRICE_MIN = 0;
-export const PRICE_MAX = 3500;
+/**
+ * The top of the range means "no maximum", not 100 000 DZD. Real catalogue
+ * prices run past 90 000 for some specialities, and the ceiling should never
+ * quietly hide a product.
+ */
+export const PRICE_MAX = 100_000;
+
+/**
+ * Prices are not evenly spread: most of the catalogue sits under 2 000 DZD
+ * while a handful of specialities run past 90 000. A linear slider puts
+ * nearly everything in the first three percent of the track and is useless.
+ *
+ * The track is piecewise, so the dense region gets most of the travel:
+ *   first  half of the track  ->      0 to  2 000 DZD
+ *   next   30%                ->  2 000 to 10 000 DZD
+ *   last   20%                -> 10 000 to 100 000 DZD (top = open)
+ */
+const BANDS: { at: number; price: number }[] = [
+  { at: 0, price: 0 },
+  { at: 0.5, price: 2_000 },
+  { at: 0.8, price: 10_000 },
+  { at: 1, price: PRICE_MAX },
+];
+
+export function sliderToPrice(position: number): number {
+  const t = Math.min(Math.max(position, 0), 1);
+  for (let i = 1; i < BANDS.length; i += 1) {
+    const lo = BANDS[i - 1];
+    const hi = BANDS[i];
+    if (t <= hi.at) {
+      const span = hi.at - lo.at;
+      const ratio = span === 0 ? 0 : (t - lo.at) / span;
+      const value = lo.price + ratio * (hi.price - lo.price);
+      // round to something a person would type
+      const step = value < 2_000 ? 10 : value < 10_000 ? 100 : 1_000;
+      return Math.round(value / step) * step;
+    }
+  }
+  return PRICE_MAX;
+}
+
+export function priceToSlider(price: number): number {
+  const value = Math.min(Math.max(price, 0), PRICE_MAX);
+  for (let i = 1; i < BANDS.length; i += 1) {
+    const lo = BANDS[i - 1];
+    const hi = BANDS[i];
+    if (value <= hi.price) {
+      const span = hi.price - lo.price;
+      const ratio = span === 0 ? 0 : (value - lo.price) / span;
+      return lo.at + ratio * (hi.at - lo.at);
+    }
+  }
+  return 1;
+}
+
+/** At the top of the range the filter is open-ended, not capped. */
+export function isOpenMax(price: number): boolean {
+  return price >= PRICE_MAX;
+}
 
 export interface Filters {
   therapeutic: Set<Therapeutic>;

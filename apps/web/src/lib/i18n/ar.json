@@ -146,6 +146,7 @@
     "sort_default": "افتراضي",
     "sort_price_asc": "السعر تصاعدياً",
     "sort_price_desc": "السعر تنازلياً",
-    "sort_name": "الاسم"
+    "sort_name": "الاسم",
+    "no_max": "بلا حد أقصى"
   }
 }

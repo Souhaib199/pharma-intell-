@@ -11,6 +11,9 @@ import {
   type Form,
   PRICE_MAX,
   PRICE_MIN,
+  isOpenMax,
+  priceToSlider,
+  sliderToPrice,
   type Therapeutic,
   applyFilters,
   countActive,
@@ -90,7 +93,11 @@ function CheckRow({
   );
 }
 
-/** Two overlapping range inputs. The lower thumb sits above only where it can be grabbed. */
+/**
+ * Dual range over a piecewise scale, with the top of the track meaning
+ * "no maximum". Typed inputs sit beside it, because a pharmacist who wants
+ * everything under 1 500 should not have to aim at a thumb.
+ */
 function PriceRange({
   min,
   max,
@@ -101,50 +108,74 @@ function PriceRange({
   onChange: (min: number, max: number) => void;
 }) {
   const { t } = useTranslation();
-  const left = ((min - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100;
-  const right = ((max - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100;
+  const left = priceToSlider(min) * 100;
+  const right = priceToSlider(max) * 100;
+  const STEPS = 1000;
 
   return (
     <div>
-      <div className="flex items-end justify-between" dir="ltr">
-        <div>
-          <p className="text-[0.6875rem] text-ink-500">{t('filter.min')}</p>
-          <p className="text-sm font-semibold text-ink-900 tabular-nums">
-            <bdi>{money(min)}</bdi>
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-[0.6875rem] text-ink-500">{t('filter.max')}</p>
-          <p className="text-sm font-semibold text-ink-900 tabular-nums">
-            <bdi>{money(max)}</bdi>
-          </p>
-        </div>
+      <div className="flex items-end justify-between gap-2" dir="ltr">
+        <label className="min-w-0 flex-1">
+          <span className="block text-[0.6875rem] text-ink-500">{t('filter.min')}</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={PRICE_MIN}
+            max={PRICE_MAX}
+            value={min}
+            onChange={(e) => onChange(Math.min(Number(e.target.value) || 0, max), max)}
+            className="mt-0.5 w-full rounded-lg bg-ink-100 px-2 py-1.5 text-sm font-semibold text-ink-900 tabular-nums focus:outline-none"
+          />
+        </label>
+        <span className="pb-2 text-ink-300">—</span>
+        <label className="min-w-0 flex-1">
+          <span className="block text-[0.6875rem] text-ink-500">{t('filter.max')}</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={PRICE_MIN}
+            max={PRICE_MAX}
+            value={max}
+            onChange={(e) => onChange(min, Math.max(Number(e.target.value) || 0, min))}
+            className="mt-0.5 w-full rounded-lg bg-ink-100 px-2 py-1.5 text-sm font-semibold text-ink-900 tabular-nums focus:outline-none"
+          />
+        </label>
       </div>
+
+      <p className="mt-1.5 text-[0.6875rem] text-ink-500">
+        <bdi>{money(min)}</bdi>
+        {' — '}
+        <bdi>{isOpenMax(max) ? t('filter.no_max') : money(max)}</bdi>
+      </p>
 
       <div className="relative mt-3 h-5" dir="ltr">
         <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink-200" />
         <div
           className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-brand-600"
-          style={{ insetInlineStart: `${left}%`, width: `${Math.max(right - left, 0)}%` }}
+          style={{ left: `${left}%`, width: `${Math.max(right - left, 0)}%` }}
         />
         <input
           type="range"
           aria-label={t('filter.min')}
-          min={PRICE_MIN}
-          max={PRICE_MAX}
-          step={10}
-          value={min}
-          onChange={(e) => onChange(Math.min(Number(e.target.value), max - 10), max)}
+          min={0}
+          max={STEPS}
+          value={Math.round(priceToSlider(min) * STEPS)}
+          onChange={(e) => {
+            const next = sliderToPrice(Number(e.target.value) / STEPS);
+            onChange(Math.min(next, max), max);
+          }}
           className="pointer-events-none absolute inset-0 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-brand-600 [&::-webkit-slider-thumb]:bg-white"
         />
         <input
           type="range"
           aria-label={t('filter.max')}
-          min={PRICE_MIN}
-          max={PRICE_MAX}
-          step={10}
-          value={max}
-          onChange={(e) => onChange(min, Math.max(Number(e.target.value), min + 10))}
+          min={0}
+          max={STEPS}
+          value={Math.round(priceToSlider(max) * STEPS)}
+          onChange={(e) => {
+            const next = sliderToPrice(Number(e.target.value) / STEPS);
+            onChange(min, Math.max(next, min));
+          }}
           className="pointer-events-none absolute inset-0 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-brand-600 [&::-webkit-slider-thumb]:bg-white"
         />
       </div>
