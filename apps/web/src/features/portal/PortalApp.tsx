@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
@@ -13,11 +13,24 @@ import {
   ScanLine,
   Search,
   ShoppingCart,
+  SlidersHorizontal,
+  Snowflake,
+  X,
 } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
 import { money } from '../../lib/format';
 import { Badge } from '../../components/ui/primitives';
+import {
+  CATALOGUE,
+  type CatalogueProduct,
+  type Filters,
+  applyFilters,
+  countActive,
+  effectivePrice,
+  emptyFilters,
+} from './catalogue-data';
+import { FilterPanel } from './FilterPanel';
 
 /**
  * Pharmacy portal — interface #5.
@@ -31,54 +44,9 @@ import { Badge } from '../../components/ui/primitives';
  * permissions, so these screens cannot reach warehouse or finance data.
  */
 
-type Product = {
-  code: string;
-  name: string;
-  strength: string;
-  maker: string;
-  price: string;
-  stock: 'in' | 'low' | 'out';
-  accent: string;
-};
+type Product = CatalogueProduct;
 
-const PRODUCTS: Product[] = [
-  {
-    code: 'TACHI1G',
-    name: 'Tachipirine',
-    strength: '1000 mg · 16 comprimés',
-    maker: 'Sanofi',
-    price: '850',
-    stock: 'in',
-    accent: '#dbe7fe',
-  },
-  {
-    code: 'DOLI500',
-    name: 'Doliprane',
-    strength: '500 mg · 16 comprimés',
-    maker: 'Sanofi',
-    price: '720',
-    stock: 'in',
-    accent: '#fde9c8',
-  },
-  {
-    code: 'AMOX1G',
-    name: 'Amoxicilline EG',
-    strength: '1 g · 12 gélules',
-    maker: 'EG Labo',
-    price: '1250',
-    stock: 'low',
-    accent: '#d9f2e4',
-  },
-  {
-    code: 'ESOME40',
-    name: 'Esoméprazole',
-    strength: '40 mg · 14 gélules',
-    maker: 'Arrow',
-    price: '1480',
-    stock: 'in',
-    accent: '#e5dcf7',
-  },
-];
+const PRODUCTS = CATALOGUE;
 
 const RECENT = [
   { ref: '2048', products: 12, total: '24500', status: 'delivered' as const },
@@ -230,110 +198,251 @@ function PortalHome() {
 function PortalCatalogue() {
   const { t } = useTranslation();
   const [cart, setCart] = useState<Record<string, number>>({ TACHI1G: 1 });
+  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'default' | 'price_asc' | 'price_desc' | 'name'>('default');
+  const [panelOpen, setPanelOpen] = useState(false);
+
+  const active = countActive(filters);
+
+  const results = useMemo(() => {
+    const list = applyFilters(CATALOGUE, filters, query);
+    const sorted = [...list];
+    if (sort === 'price_asc') sorted.sort((a, b) => effectivePrice(a) - effectivePrice(b));
+    if (sort === 'price_desc') sorted.sort((a, b) => effectivePrice(b) - effectivePrice(a));
+    if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted;
+  }, [filters, query, sort]);
+
   const count = Object.values(cart).reduce((sum, n) => sum + n, 0);
   const total = Object.entries(cart).reduce((sum, [code, n]) => {
-    const product = PRODUCTS.find((p) => p.code === code);
-    return sum + (product ? Number(product.price) * n : 0);
+    const product = CATALOGUE.find((p) => p.code === code);
+    return sum + (product ? effectivePrice(product) * n : 0);
   }, 0);
+
+  // Active filters as removable chips, so one can be dropped without
+  // reopening the panel.
+  const chips: { key: string; label: string; clear: () => void }[] = [];
+  filters.therapeutic.forEach((value) =>
+    chips.push({
+      key: `th-${value}`,
+      label: t(`filter.th_${value}`),
+      clear: () => {
+        const next = new Set(filters.therapeutic);
+        next.delete(value);
+        setFilters({ ...filters, therapeutic: next });
+      },
+    }),
+  );
+  filters.maker.forEach((value) =>
+    chips.push({
+      key: `mk-${value}`,
+      label: value,
+      clear: () => {
+        const next = new Set(filters.maker);
+        next.delete(value);
+        setFilters({ ...filters, maker: next });
+      },
+    }),
+  );
+  filters.form.forEach((value) =>
+    chips.push({
+      key: `fm-${value}`,
+      label: t(`filter.f_${value}`),
+      clear: () => {
+        const next = new Set(filters.form);
+        next.delete(value);
+        setFilters({ ...filters, form: next });
+      },
+    }),
+  );
+  (['generic', 'reimbursable', 'coldChain', 'promo'] as const).forEach((key) => {
+    if (!filters[key]) return;
+    chips.push({
+      key,
+      label: t(`filter.pr_${key === 'coldChain' ? 'cold' : key}`),
+      clear: () => setFilters({ ...filters, [key]: false }),
+    });
+  });
 
   return (
     <div className="flex min-h-full flex-col bg-ink-50 pb-28">
       <div className="bg-white px-5 pt-5 pb-3">
-        <div className="flex items-center gap-2 rounded-xl bg-ink-100 px-3 py-2.5">
-          <Search className="size-4 shrink-0 text-ink-400" aria-hidden />
-          <input
-            placeholder={t('portal.search_placeholder')}
-            aria-label={t('portal.search_placeholder')}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none"
-          />
-          <ScanLine className="size-4 shrink-0 text-brand-600" aria-hidden />
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-ink-100 px-3 py-2.5">
+            <Search className="size-4 shrink-0 text-ink-400" aria-hidden />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('portal.search_placeholder')}
+              aria-label={t('portal.search_placeholder')}
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none"
+            />
+            <ScanLine className="size-4 shrink-0 text-brand-600" aria-hidden />
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelOpen(true)}
+            aria-label={t('filter.title')}
+            className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-brand-600 text-white"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            {active > 0 ? (
+              <span className="absolute -top-1 -end-1 grid size-5 place-items-center rounded-full bg-accent-500 text-[0.625rem] font-bold text-white">
+                {active}
+              </span>
+            ) : null}
+          </button>
         </div>
 
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {['cat_all', 'cat_cardio', 'cat_antibio', 'cat_pain'].map((key, index) => (
+        {chips.length > 0 ? (
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {chips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.clear}
+                className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand-50 py-1.5 ps-3 pe-2 text-xs font-medium text-brand-700"
+              >
+                {chip.label}
+                <X className="size-3" aria-hidden />
+              </button>
+            ))}
             <button
-              key={key}
               type="button"
-              className={cn(
-                'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium',
-                index === 0 ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600',
-              )}
+              onClick={() => setFilters(emptyFilters())}
+              className="shrink-0 rounded-full px-2 py-1.5 text-xs font-medium text-ink-500 underline"
             >
-              {t(`portal.${key}`)}
+              {t('filter.clear')}
             </button>
-          ))}
+          </div>
+        ) : null}
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs text-ink-500">
+            {t('portal.products_count', { count: results.length })}
+          </p>
+          <label className="flex items-center gap-1.5 text-xs text-ink-500">
+            {t('filter.sort')}
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as typeof sort)}
+              className="rounded-lg bg-ink-100 px-2 py-1 text-xs font-medium text-ink-700 focus:outline-none"
+            >
+              <option value="default">{t('filter.sort_default')}</option>
+              <option value="price_asc">{t('filter.sort_price_asc')}</option>
+              <option value="price_desc">{t('filter.sort_price_desc')}</option>
+              <option value="name">{t('filter.sort_name')}</option>
+            </select>
+          </label>
         </div>
       </div>
 
-      <ul className="flex-1 space-y-2 px-5 pt-3">
-        {PRODUCTS.map((product) => (
-          <li
-            key={product.code}
-            className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-(--shadow-card)"
+      {results.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-8 py-16 text-center">
+          <Search className="size-7 text-ink-300" aria-hidden />
+          <p className="mt-3 text-sm font-medium text-ink-700">{t('filter.no_results')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setFilters(emptyFilters());
+              setQuery('');
+            }}
+            className="mt-4 rounded-xl bg-ink-100 px-4 py-2 text-xs font-medium text-ink-700"
           >
-            <PackShot product={product} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-ink-900">
-                <bdi>{product.name}®</bdi>
-              </p>
-              <p className="truncate text-xs text-ink-600">
-                <bdi>{product.strength}</bdi>
-              </p>
-              <p className="truncate text-xs text-ink-400">
-                <bdi>{product.maker}</bdi>
-              </p>
-              <div className="mt-1.5 flex items-center gap-3">
-                <StockDot stock={product.stock} />
+            {t('filter.clear')}
+          </button>
+        </div>
+      ) : (
+        <ul className="flex-1 space-y-2 px-5 pt-3">
+          {results.map((product) => (
+            <li
+              key={product.code}
+              className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-(--shadow-card)"
+            >
+              <PackShot product={product} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink-900">
+                  <bdi>{product.name}</bdi>
+                  {product.generic ? null : <span className="text-ink-400">®</span>}
+                </p>
+                <p className="truncate text-xs text-ink-600">
+                  <bdi>{product.strength}</bdi>
+                </p>
+                <p className="truncate text-xs text-ink-400">
+                  <bdi>{product.maker}</bdi>
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <StockDot stock={product.stock} />
+                  {product.coldChain ? (
+                    <Badge tone="brand">
+                      <Snowflake className="size-2.5" aria-hidden />
+                      {t('filter.pr_cold')}
+                    </Badge>
+                  ) : null}
+                  {product.promo ? (
+                    <Badge tone="success">
+                      <bdi>−{product.promo}%</bdi>
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="mt-1 flex items-baseline gap-2">
+                  <span className="text-base font-bold text-ink-900">
+                    <bdi>{money(effectivePrice(product))}</bdi>
+                  </span>
+                  {product.promo ? (
+                    <span className="text-xs text-ink-400 line-through">
+                      <bdi>{money(product.price)}</bdi>
+                    </span>
+                  ) : null}
+                </p>
               </div>
-              <p className="mt-1 text-base font-bold text-ink-900">
-                <bdi>{money(product.price)}</bdi>
-              </p>
-            </div>
-            {cart[product.code] ? (
-              <div className="flex shrink-0 items-center gap-2 rounded-full bg-ink-100 p-1">
+              {cart[product.code] ? (
+                <div className="flex shrink-0 items-center gap-2 rounded-full bg-ink-100 p-1">
+                  <button
+                    type="button"
+                    aria-label="decrease"
+                    onClick={() =>
+                      setCart((c) => {
+                        const next = { ...c };
+                        if (next[product.code] <= 1) delete next[product.code];
+                        else next[product.code] -= 1;
+                        return next;
+                      })
+                    }
+                    className="grid size-7 place-items-center rounded-full bg-white text-ink-600"
+                  >
+                    −
+                  </button>
+                  <span className="w-4 text-center text-sm font-semibold tabular-nums">
+                    {cart[product.code]}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="increase"
+                    onClick={() =>
+                      setCart((c) => ({ ...c, [product.code]: (c[product.code] ?? 0) + 1 }))
+                    }
+                    className="grid size-7 place-items-center rounded-full bg-white text-ink-600"
+                  >
+                    +
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  aria-label="decrease"
-                  onClick={() =>
-                    setCart((c) => {
-                      const next = { ...c };
-                      if (next[product.code] <= 1) delete next[product.code];
-                      else next[product.code] -= 1;
-                      return next;
-                    })
-                  }
-                  className="grid size-7 place-items-center rounded-full bg-white text-ink-600"
+                  aria-label={`add ${product.name}`}
+                  disabled={product.stock === 'out'}
+                  onClick={() => setCart((c) => ({ ...c, [product.code]: 1 }))}
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white disabled:bg-ink-200"
                 >
-                  −
+                  <Plus className="size-4" aria-hidden />
                 </button>
-                <span className="w-4 text-center text-sm font-semibold tabular-nums">
-                  {cart[product.code]}
-                </span>
-                <button
-                  type="button"
-                  aria-label="increase"
-                  onClick={() =>
-                    setCart((c) => ({ ...c, [product.code]: (c[product.code] ?? 0) + 1 }))
-                  }
-                  className="grid size-7 place-items-center rounded-full bg-white text-ink-600"
-                >
-                  +
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-label={`add ${product.name}`}
-                disabled={product.stock === 'out'}
-                onClick={() => setCart((c) => ({ ...c, [product.code]: 1 }))}
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white disabled:bg-ink-200"
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {count > 0 ? (
         <div className="sticky bottom-20 mx-5 mt-3">
@@ -353,6 +462,14 @@ function PortalCatalogue() {
           </button>
         </div>
       ) : null}
+
+      <FilterPanel
+        open={panelOpen}
+        filters={filters}
+        query={query}
+        onChange={setFilters}
+        onClose={() => setPanelOpen(false)}
+      />
     </div>
   );
 }
