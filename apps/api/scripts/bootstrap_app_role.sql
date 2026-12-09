@@ -1,0 +1,41 @@
+-- Application database role.
+--
+-- Row-level security is bypassed entirely by a superuser, and by any role
+-- holding BYPASSRLS, regardless of ENABLE or FORCE on the table. An
+-- application that connects as the bootstrap superuser has no tenant
+-- isolation at all, however many policies exist.
+--
+-- So the application gets its own role: it can read and write every table,
+-- and it is subject to every policy. Migrations keep using the owner.
+--
+-- Run once per database, as the owner:
+--   psql "$ADMIN_DATABASE_URL" -v app_password="'...'" -f bootstrap_app_role.sql
+--
+-- tests/test_rls.py asserts at runtime that the connected role is neither a
+-- superuser nor BYPASSRLS, so a misconfigured deployment fails loudly
+-- rather than quietly serving every tenant's data to everyone.
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'medixos_app') THEN
+        CREATE ROLE medixos_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    END IF;
+END
+$$;
+
+-- Never let this drift: an ALTER elsewhere must not hand the app a bypass.
+ALTER ROLE medixos_app NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+
+GRANT USAGE ON SCHEMA public TO medixos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO medixos_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO medixos_app;
+
+-- Tables created by future migrations are covered automatically.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO medixos_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO medixos_app;
+
+-- The audit trail is append-only. The trigger blocks UPDATE and DELETE, but
+-- the grant should not suggest otherwise in the first place.
+REVOKE UPDATE, DELETE ON audit_events FROM medixos_app;

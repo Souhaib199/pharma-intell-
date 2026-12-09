@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
+from app.db.tenancy import bind_request_tenant, platform_scope
 from app.domains.catalog.service import CatalogService
 from app.domains.credit_control.service import CreditControlService
 from app.domains.customer_segments.service import CustomerSegmentService
@@ -65,7 +66,13 @@ async def get_current_authentication(
         )
 
     async with get_async_session_factory()() as session:
-        context = await AuthenticationService(session, settings).resolve_session(raw_session_token)
+        # The session->user lookup decides which tenant this request belongs
+        # to, so it cannot itself be tenant-scoped. auth_sessions and
+        # user_credentials are global; users is not, hence platform scope.
+        async with platform_scope(session):
+            context = await AuthenticationService(session, settings).resolve_session(
+                raw_session_token
+            )
 
     if context is None:
         raise ApplicationError(
@@ -75,6 +82,10 @@ async def get_current_authentication(
         )
 
     request.state.auth_session_id = context.session.id
+    # Publish the tenant for this request. Any transaction opened from here
+    # on binds itself to it; see app.db.tenancy.
+    if context.actor.tenant_id is not None:
+        bind_request_tenant(context.actor.tenant_id)
     return context
 
 

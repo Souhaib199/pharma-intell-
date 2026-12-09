@@ -76,9 +76,28 @@ jobs:
       - name: Migrate a fresh database
         run: python -m alembic upgrade head
 
+      # The application must NOT connect as a superuser: superusers bypass
+      # row-level security entirely, whatever the policies say. Tests run as
+      # the same restricted role production uses.
+      - name: Provision the application database role
+        env:
+          PGPASSWORD: medix
+        run: |
+          psql -h localhost -U medix -d medixos_ci -v ON_ERROR_STOP=1 \
+            -f scripts/bootstrap_app_role.sql
+          psql -h localhost -U medix -d medixos_ci -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE medixos_app PASSWORD 'ci-app-password'"
+
       # Gate: models and migrations must not drift apart.
       - name: Check for schema drift
         run: python -m alembic check
+
+      # Gate: tenant isolation, proved against PostgreSQL as the restricted
+      # role rather than asserted in a docstring.
+      - name: Tenant isolation tests
+        env:
+          DATABASE_URL: postgresql+asyncpg://medixos_app:ci-app-password@localhost:5432/medixos_ci
+        run: python -m pytest tests/test_rls.py -q
 
       - name: Verify migrations are reversible
         run: |

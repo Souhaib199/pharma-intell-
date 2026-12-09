@@ -3,11 +3,14 @@ from alembic.script import ScriptDirectory
 from app.domains.rbac.models import Permission, Role, RolePermission, UserRole
 
 
-def test_alembic_head_is_rbac_migration() -> None:
+def test_alembic_chain_has_a_single_head() -> None:
     script = ScriptDirectory("alembic")
-    heads = script.get_heads()
 
-    assert heads == ["0001_baseline"]
+    # Assert the invariant, not the current revision id: pinning the head
+    # means every migration breaks an unrelated test.
+    heads = script.get_heads()
+    assert len(heads) == 1, f"the migration chain has branched: {heads}"
+    assert "0001_baseline" in {r.revision for r in script.walk_revisions()}
 
 
 def test_rbac_migration_matches_model_tables() -> None:
