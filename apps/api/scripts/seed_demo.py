@@ -414,10 +414,63 @@ async def _seed_actions(session: AsyncSession, tenant_id: UUID, actor: UUID) -> 
 
 # ------------------------------------------------------ pharmacy and prices
 
+
 #: One pharmacy that can actually sign in, so the portal has a customer.
-PHARMACY_CODE = "PH-0442"
-PHARMACY_NAME = "Pharmacie El Nour"
-PORTAL_EMAIL = "pharmacie@elnour.dz"
+@dataclass(frozen=True, slots=True)
+class PharmacyPlan:
+    """A customer, with the papers an invoice to it has to carry."""
+
+    code: str
+    name: str
+    email: str
+    address: str
+    phone: str
+    licence: str
+    #: None means a cash customer: no terms, so credit control treats it
+    #: differently from the two on account.
+    payment_term_days: int | None
+
+
+# Three, not one. A single customer leaves the order queue, the catalogue
+# and credit control with nothing to tell apart, and the first thing anyone
+# wants to know is what the desk looks like with several pharmacies on it.
+#
+# Every identifier is deliberately fake. A real NIF is fifteen digits
+# belonging to a real company, and typing a plausible one into a demo risks
+# printing somebody else's on an invoice.
+PHARMACIES = (
+    PharmacyPlan(
+        "PH-0442",
+        "Pharmacie El Nour",
+        "pharmacie@elnour.dz",
+        "12 rue Didouche Mourad, Alger Centre, Alger",
+        "+213 21 00 00 00",
+        "AGR-0000-00",
+        45,
+    ),
+    PharmacyPlan(
+        "PH-0518",
+        "Pharmacie Ibn Sina",
+        "pharmacie@ibnsina.dz",
+        "7 boulevard Krim Belkacem, Bab El Oued, Alger",
+        "+213 21 00 00 02",
+        "AGR-0000-01",
+        30,
+    ),
+    PharmacyPlan(
+        "PH-0603",
+        "Pharmacie Es Salam",
+        "pharmacie@essalam.dz",
+        "24 rue de Tripoli, Hussein Dey, Alger",
+        "+213 21 00 00 03",
+        "AGR-0000-02",
+        None,
+    ),
+)
+
+PHARMACY_CODE = PHARMACIES[0].code
+PHARMACY_NAME = PHARMACIES[0].name
+PORTAL_EMAIL = PHARMACIES[0].email
 PORTAL_PASSWORD = "Demo!Passw0rd2026"
 
 #: A price per product code, so the catalogue has something to show. These
@@ -447,68 +500,175 @@ async def _pharmacy_and_portal_user(session: AsyncSession, tenant_id: UUID, sett
     )
     from app.services.passwords import PasswordHasherService
 
-    lines = []
-    pharmacy = await session.scalar(
-        select(Pharmacy).where(
-            Pharmacy.tenant_id == tenant_id, Pharmacy.customer_code == PHARMACY_CODE
-        )
+    lines: list[str] = []
+    hasher = PasswordHasherService(
+        time_cost=settings.password_hash_time_cost,
+        memory_cost=settings.password_hash_memory_cost,
+        parallelism=settings.password_hash_parallelism,
     )
-    if pharmacy is None:
-        pharmacy = Pharmacy(
-            tenant_id=tenant_id,
-            legal_name=PHARMACY_NAME,
-            customer_code=PHARMACY_CODE,
-            status="active",
-            country_code="DZ",
-            postal_address="12 rue Didouche Mourad, Alger Centre, Alger",
-            business_phone="+213 21 00 00 00",
-            legal_form="Officine",
-            # Placeholders, and deliberately unmistakable: a real NIF is
-            # fifteen digits belonging to a real company, and typing a
-            # plausible one into a demo risks printing somebody else's.
-            # Every customer's real papers go in before the first invoice.
-            register_number="00/00-0000000X00",
-            tax_id="000000000000000",
-            statistical_id="000000000000000",
-            taxation_article="00000000000",
-            pharmacist_licence_number="AGR-0000-00",
-        )
-        session.add(pharmacy)
-        await session.flush()
-        lines.append(f"{PHARMACY_CODE:<12} pharmacy       {PHARMACY_NAME}")
 
-    portal_user = await session.scalar(
-        select(PortalUser).where(
-            PortalUser.tenant_id == tenant_id, PortalUser.normalized_email == PORTAL_EMAIL
-        )
-    )
-    if portal_user is None:
-        hasher = PasswordHasherService(
-            time_cost=settings.password_hash_time_cost,
-            memory_cost=settings.password_hash_memory_cost,
-            parallelism=settings.password_hash_parallelism,
-        )
-        portal_user = PortalUser(
-            tenant_id=tenant_id,
-            email=PORTAL_EMAIL,
-            normalized_email=PORTAL_EMAIL,
-            password_hash=hasher.hash_password(PORTAL_PASSWORD),
-            status=PortalUserStatus.ACTIVE.value,
-        )
-        session.add(portal_user)
-        await session.flush()
-        session.add(
-            PharmacyMembership(
-                tenant_id=tenant_id,
-                pharmacy_id=pharmacy.id,
-                portal_user_id=portal_user.id,
-                role=PortalMembershipRole.PHARMACY_ADMIN.value,
-                status=PortalMembershipStatus.ACTIVE.value,
+    for plan in PHARMACIES:
+        pharmacy = await session.scalar(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == tenant_id, Pharmacy.customer_code == plan.code
             )
         )
-        await session.flush()
-        lines.append(f"{PORTAL_EMAIL:<22} portal login")
+        if pharmacy is None:
+            pharmacy = Pharmacy(
+                tenant_id=tenant_id,
+                legal_name=plan.name,
+                customer_code=plan.code,
+                status="active",
+                country_code="DZ",
+                postal_address=plan.address,
+                business_phone=plan.phone,
+                legal_form="Officine",
+                payment_term_days=plan.payment_term_days,
+                payment_terms_enabled=plan.payment_term_days is not None,
+                register_number="00/00-0000000X00",
+                tax_id="000000000000000",
+                statistical_id="000000000000000",
+                taxation_article="00000000000",
+                pharmacist_licence_number=plan.licence,
+            )
+            session.add(pharmacy)
+            await session.flush()
+            lines.append(f"{plan.code:<12} pharmacy       {plan.name}")
 
+        portal_user = await session.scalar(
+            select(PortalUser).where(
+                PortalUser.tenant_id == tenant_id, PortalUser.normalized_email == plan.email
+            )
+        )
+        if portal_user is None:
+            portal_user = PortalUser(
+                tenant_id=tenant_id,
+                email=plan.email,
+                normalized_email=plan.email,
+                password_hash=hasher.hash_password(PORTAL_PASSWORD),
+                status=PortalUserStatus.ACTIVE.value,
+            )
+            session.add(portal_user)
+            await session.flush()
+            session.add(
+                PharmacyMembership(
+                    tenant_id=tenant_id,
+                    pharmacy_id=pharmacy.id,
+                    portal_user_id=portal_user.id,
+                    role=PortalMembershipRole.PHARMACY_ADMIN.value,
+                    status=PortalMembershipStatus.ACTIVE.value,
+                )
+            )
+            await session.flush()
+            lines.append(f"{plan.email:<22} portal login")
+
+    return lines
+
+
+@dataclass(frozen=True, slots=True)
+class OrderPlan:
+    """An order, and how far through the desk it has been pushed."""
+
+    pharmacy_code: str
+    reference: str
+    #: (product code, quantity)
+    lines: tuple[tuple[str, int], ...]
+    #: submitted | confirmed | allocated
+    stage: str
+    note: str
+
+
+# An empty queue teaches nothing. Three orders, each stopped at a different
+# link in the chain, so the desk opens with one of every button to press.
+#
+# The first is deliberately short: 400 ampoules of céfazoline against 120 on
+# the shelf. That is the case the desk exists for — the red banner naming
+# the line to telephone about — and it only appears with real numbers
+# behind it. A pharmacy could not order that through the portal, where the
+# catalogue caps what it offers; this is the order that came in by phone.
+ORDERS = (
+    OrderPlan(
+        "PH-0442",
+        "CMD-ELNOUR-212",
+        (("SAI-CEF-1G", 400), ("SAI-PAR-1000", 50)),
+        "submitted",
+        "Commande téléphonique, à rappeler pour la céfazoline.",
+    ),
+    OrderPlan(
+        "PH-0518",
+        "CMD-IBNSINA-087",
+        (("SAI-AMX-500", 60), ("SAI-PAR-1000", 120)),
+        "confirmed",
+        "",
+    ),
+    OrderPlan(
+        "PH-0603",
+        "CMD-ESSALAM-034",
+        (("SAI-AMX-500", 80), ("SAI-CEF-1G", 40)),
+        "allocated",
+        "",
+    ),
+)
+
+
+async def _orders(session: AsyncSession, tenant_id: UUID, actor: UUID) -> list[str]:
+    """Push each planned order as far down the chain as its stage says."""
+    from app.domains.catalog.models import Product
+    from app.domains.orders.models import SalesOrder
+    from app.domains.orders.schemas import OrderCreate, OrderLineCreate
+    from app.domains.orders.service import OrderService
+    from app.domains.pharmacies.models import Pharmacy
+
+    service = OrderService(session, actor_user_id=actor)
+    lines: list[str] = []
+    for plan in ORDERS:
+        existing = await session.scalar(
+            select(SalesOrder.id).where(
+                SalesOrder.tenant_id == tenant_id,
+                SalesOrder.customer_reference == plan.reference,
+            )
+        )
+        if existing is not None:
+            lines.append(f"{plan.reference:<18} already there, left alone")
+            continue
+
+        pharmacy_id = await session.scalar(
+            select(Pharmacy.id).where(
+                Pharmacy.tenant_id == tenant_id, Pharmacy.customer_code == plan.pharmacy_code
+            )
+        )
+        if pharmacy_id is None:
+            continue
+        product_ids = []
+        for code, quantity in plan.lines:
+            product_id = await session.scalar(
+                select(Product.id).where(
+                    Product.tenant_id == tenant_id, Product.product_code == code
+                )
+            )
+            if product_id is not None:
+                product_ids.append(OrderLineCreate(product_id=product_id, quantity=quantity))
+        if not product_ids:
+            continue
+
+        record = await service.create_order(
+            tenant_id,
+            actor,
+            OrderCreate(
+                pharmacy_id=pharmacy_id,
+                lines=product_ids,
+                customer_reference=plan.reference,
+                notes=plan.note or None,
+            ),
+        )
+        order_id = record.order.id
+        await service.submit_order(tenant_id, order_id)
+        if plan.stage in {"confirmed", "allocated"}:
+            await service.confirm_order(tenant_id, order_id)
+        if plan.stage == "allocated":
+            await service.allocate_order(tenant_id, order_id)
+        await session.flush()
+        lines.append(f"{plan.reference:<18} order          {plan.stage}")
     return lines
 
 
@@ -754,6 +914,8 @@ async def main() -> int:
                 for line in await _pharmacy_and_portal_user(session, tenant_id, settings):
                     print(line)
                 for line in await _prices(session, tenant_id):
+                    print(line)
+                for line in await _orders(session, tenant_id, actor):
                     print(line)
                 for line in await _seed_actions(session, tenant_id, actor):
                     print(line)

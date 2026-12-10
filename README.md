@@ -39,7 +39,39 @@ Early product foundation. The authenticated Administration Console, pharmacy/cus
 
 ## Running it
 
-One command, from a clone of this repository, with Docker Desktop open:
+Two ways. The second is the one that has been run.
+
+### On a laptop, without Docker
+
+```sh
+./scripts/start.sh
+```
+
+Then open **http://localhost:5173**. Stop it with `./scripts/stop.sh`.
+
+It checks what the machine has and names what is missing, creates the
+database if it is absent, runs the migrations as the owner, creates the
+restricted `medixos_app` role, seeds a demo depot and starts both servers.
+Everything it does is safe to repeat; a second run changes nothing and
+starts in seconds.
+
+It needs PostgreSQL 16, Python 3.12+ and Node 20+, and it will not start
+PostgreSQL for you — stopping a database service somebody else may be
+using is not a script's business. On macOS:
+
+```sh
+brew install postgresql@16 python@3.12 node
+brew services start postgresql@16
+```
+
+If the defaults do not fit the machine, pass what differs:
+
+```sh
+PGPORT=5433 DB_OWNER=postgres DB_OWNER_PASSWORD=secret ./scripts/start.sh
+API_PORT=8010 WEB_PORT=5183 ./scripts/start.sh
+```
+
+### With Docker
 
 ```sh
 docker compose up --build
@@ -47,65 +79,71 @@ docker compose up --build
 
 Then open **http://localhost:8080**.
 
-The first run takes a few minutes: it builds the two images, applies the
-migrations, creates the restricted application role and fills a demo depot
-with nine lots, a pharmacy and five open actions. A second run changes
-nothing and starts in seconds.
+The compose file is written and valid, but it has never been built: the
+environment it was authored in cannot reach Docker Hub. Everything inside
+the images is proven against a live database; the image build itself is
+not. If it fails, the script above is the path that has been run end to
+end from a database that did not exist.
 
 ### Signing in
 
 Two separate doors, because staff and pharmacies are different realms and
 not different roles. The links between them are on each login page.
 
-| Who | Where | Email | Password |
-|---|---|---|---|
-| Depot staff | http://localhost:8080/login | `admin@atpharm.dz` | `Demo!Passw0rd2026` |
-| A pharmacy | http://localhost:8080/portal/login | `pharmacie@elnour.dz` | `Demo!Passw0rd2026` |
+| Who | Email | Password |
+|---|---|---|
+| Depot staff | `admin@atpharm.dz` | `Demo!Passw0rd2026` |
+| Pharmacie El Nour | `pharmacie@elnour.dz` | `Demo!Passw0rd2026` |
+| Pharmacie Ibn Sina | `pharmacie@ibnsina.dz` | `Demo!Passw0rd2026` |
+| Pharmacie Es Salam | `pharmacie@essalam.dz` | `Demo!Passw0rd2026` |
 
-Demo passwords, for a laptop. Change them before this is reachable from
+Throwaway logins for a laptop, and the identifiers printed on the demo
+invoices are deliberately fake. Change both before this is reachable from
 anywhere else.
 
 ### What to try first
 
-The three gates are the thing worth seeing, and they are easiest to follow
-in this order:
+Ten minutes, in this order. Every number below comes out of the seeded
+depot, so if one of them is different, something is wrong.
 
-1. **Receiving** shows nine lots. Three are released, the rest are not.
-2. **Quality control** — open *Doliprane 1000 mg*. Above the release button
-   it says 320 units stay held in `QUAR-01`, because releasing a lot that
-   is standing in the quarantine bay frees nothing. Signing it would not
-   put a single box on sale, and the screen says so before you sign.
-3. **Warehouse** shows what is waiting to be put away, and which locations
-   each lot may go to. The cold room is not offered for an ambient line,
-   and the open shelf is not offered for the diazepam.
-4. **Management** shows the whole of it as one number: 960 of 2 236 units
-   can actually be sold.
-5. **The pharmacy portal**, in a second browser or a private window, shows
-   that same 960 — three products in stock, with an add button, and the
-   rest marked out of stock with no way to order them.
+**1. The three gates.** *Receiving* shows nine lots; three are released.
+Open *Quality control* and pick **Doliprane 1000 mg**. Above the release
+button it says 320 units stay held in `QUAR-01` — releasing a lot that is
+standing in the quarantine bay frees nothing, and the screen says so
+before you sign rather than after. *Warehouse* then shows what is waiting
+to be put away and which locations each lot may go to: the cold room is
+not offered for an ambient line, and the open shelf is not offered for the
+diazepam.
 
-### Stopping, and starting over
+**2. The order desk, which opens with work on it.** Three orders, each
+stopped at a different link in the chain:
 
-```sh
-docker compose down            # stop, keep the data
-docker compose down -v         # stop and wipe the database
-```
+- **El Nour** is `submitted` and asks for **400** ampoules of céfazoline
+  against **120** on the shelf. The desk names the short line in red
+  before you confirm, because that is the moment the pharmacy is still on
+  the telephone. This is the order that came in by phone — the portal
+  caps what it offers.
+- **Ibn Sina** is `confirmed` and wants allocating.
+- **Es Salam** is `allocated` and wants picking.
 
-### Turning the demo data off
+Press the one button each shows and walk one of them to the door. The
+chain is confirm, reserve, pick, plan the delivery, mark it ready, assign
+the van, dispatch, count at the door, deliver. The count comes *before*
+the delivery closes: marking it done without counting bills what was
+picked, and a short delivery then becomes a credit note and an argument a
+month later.
 
-Set `SEED_DEMO=0` in a `.env` file beside `docker-compose.yml` and the
-instance comes up empty, with only the tenant and its administrator.
+**3. The paperwork.** From a delivery, *Imprimer le bon*. From an invoiced
+order, *Imprimer la facture*. From *Warehouse*, *Imprimer les étiquettes*.
+Each opens on its own page and prints to A4. The invoice carries its total
+in letters, and a draft prints PROFORMA across its face.
 
-### Before this leaves the laptop
+**4. The pharmacy side**, in a private window, on a phone if you have one
+to hand. Sign in as El Nour, filter the catalogue, put something in the
+basket and order it. It appears on the desk queue.
 
-- Change both demo passwords, and `APP_DB_PASSWORD` and `POSTGRES_PASSWORD`.
-- Set `SESSION_COOKIE_SECURE=true`. The session cookie must not travel
-  over plain HTTP.
-- Keep the application connecting as `medixos_app`. It is
-  `NOSUPERUSER NOBYPASSRLS` on purpose: a superuser connection ignores
-  every tenant-isolation policy in the database while the product carries
-  on looking perfectly healthy. `tests/test_rls.py` fails loudly if a
-  deployment gets this wrong.
+**5. Management** shows the whole of it as one bar: how much of what is in
+the building can actually be sold, and what each gate is holding back.
 
 ## Local Development
 

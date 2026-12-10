@@ -374,12 +374,66 @@ class OrderService:
             )
             .order_by(Batch.expiry_date, Batch.id)
         )
+        line_rows = lines_result.all()
+        # What is actually on the shelf for each line, now. The desk needs
+        # this before it confirms, not after it allocates: the whole point
+        # of showing it is to catch an order that cannot be filled while
+        # the pharmacy is still on the telephone.
+        sellable = await self._sellable_by_product(
+            tenant_id, [row[0].product_id for row in line_rows]
+        )
         return OrderRecord(
             order_row[0],
             order_row[1],
-            [OrderLineRecord(row[0], row[1]) for row in lines_result.all()],
+            [
+                OrderLineRecord(line, product, sellable.get(line.product_id, 0))
+                for line, product in line_rows
+            ],
             [ReservationRecord(row[0], row[1], row[2]) for row in reservations_result.all()],
         )
+
+    async def _sellable_by_product(
+        self, tenant_id: UUID, product_ids: list[UUID]
+    ) -> dict[UUID, int]:
+        """Sellable units per product: all three gates passed, not expired.
+
+        One grouped query rather than one per line. `available_quantity` is
+        the column that already encodes received, released and put away, so
+        this adds only the conditions that sit outside a balance row.
+        """
+        if not product_ids:
+            return {}
+        rows = await self.session.execute(
+            select(
+                InventoryBalance.product_id,
+                func.coalesce(func.sum(InventoryBalance.available_quantity), 0),
+            )
+            .join(
+                Batch,
+                and_(
+                    Batch.tenant_id == InventoryBalance.tenant_id,
+                    Batch.product_id == InventoryBalance.product_id,
+                    Batch.id == InventoryBalance.batch_id,
+                ),
+            )
+            .join(
+                StockLocation,
+                and_(
+                    StockLocation.tenant_id == InventoryBalance.tenant_id,
+                    StockLocation.id == InventoryBalance.location_id,
+                ),
+            )
+            .where(
+                InventoryBalance.tenant_id == tenant_id,
+                InventoryBalance.product_id.in_(product_ids),
+                InventoryBalance.available_quantity > 0,
+                StockLocation.status == LocationStatus.ACTIVE.value,
+                Batch.status == BatchStatus.ACTIVE.value,
+                Batch.expiry_date >= date.today(),
+            )
+            .group_by(InventoryBalance.product_id)
+        )
+        return {product_id: int(total) for product_id, total in rows.all()}
 
     async def list_orders(
         self,

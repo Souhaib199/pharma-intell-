@@ -891,3 +891,64 @@ async def test_a_document_from_another_tenant_is_not_found(depot, session) -> No
         await service.invoice_document(uuid4(), invoice.invoice.id)
     with pytest.raises(DocumentNotFound):
         await service.delivery_document(uuid4(), delivery_id)
+
+
+async def test_the_desk_sees_the_shortfall_before_it_confirms(depot, session) -> None:
+    """A desk that only learns the stock is short after allocating has
+    already put the phone down. The order detail carries what is on the
+    shelf from the moment the order exists."""
+    await depot.release()
+    service = OrderService(session, actor_user_id=depot.actor)
+    record = await service.create_order(
+        depot.tenant,
+        depot.actor,
+        OrderCreate(
+            pharmacy_id=depot.pharmacy.id,
+            lines=[OrderLineCreate(product_id=depot.product.id, quantity=400)],
+        ),
+    )
+
+    detail = await service.get_order(depot.tenant, record.order.id)
+
+    # Still only submitted: nothing is reserved, and the figure is the
+    # shelf's, not the allocation's.
+    assert detail.lines[0].available_quantity == 240
+    assert detail.lines[0].line.requested_quantity == 400
+
+
+async def test_a_line_with_nothing_on_the_shelf_reads_zero_not_unknown(depot, session) -> None:
+    """None means "not asked"; the desk treats it as no warning. A product
+    that is genuinely out has to say zero, or the banner stays silent on
+    the one order it exists for."""
+    bare = Product(
+        tenant_id=depot.tenant,
+        product_code=f"BARE-{uuid4().hex[:6].upper()}",
+        commercial_name="Produit sans stock",
+        category="medicine",
+        storage_class="ambient",
+        status=ProductStatus.ACTIVE.value,
+    )
+    session.add(bare)
+    await session.flush()
+
+    service = OrderService(session, actor_user_id=depot.actor)
+    await service.create_price(
+        depot.tenant,
+        PriceCreate(
+            product_id=bare.id,
+            currency_code="DZD",
+            unit_price=Decimal("500.00"),
+            effective_from=date.today() - timedelta(days=1),
+        ),
+    )
+    record = await service.create_order(
+        depot.tenant,
+        depot.actor,
+        OrderCreate(
+            pharmacy_id=depot.pharmacy.id,
+            lines=[OrderLineCreate(product_id=bare.id, quantity=5)],
+        ),
+    )
+
+    detail = await service.get_order(depot.tenant, record.order.id)
+    assert detail.lines[0].available_quantity == 0
