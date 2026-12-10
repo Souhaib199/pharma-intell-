@@ -28,7 +28,9 @@ from app.domains.inventory.schemas import (
     LocationPage,
     LocationRead,
     LocationUpdate,
+    PutAwayCandidate,
     PutAwayCreate,
+    PutAwayQueue,
     StockAdjustmentCreate,
     StockMovementPage,
     StockMovementRead,
@@ -523,6 +525,40 @@ async def transfer_stock(
     except Exception as exc:
         _raise_inventory_error(exc)
     return _operation_read(result)
+
+
+@router.get("/inventory/put-aways", response_model=PutAwayQueue)
+async def put_away_queue(
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.INVENTORY_READ))],
+    service: Annotated[InventoryService, Depends(get_inventory_service)],
+    warehouse_id: UUID | None = None,
+) -> PutAwayQueue:
+    """What is standing where it cannot be sold from, and where it may go."""
+    try:
+        result = await service.put_away_queue(current_tenant_id(actor), warehouse_id=warehouse_id)
+    except Exception as exc:
+        _raise_inventory_error(exc)
+    return PutAwayQueue(
+        items=[
+            PutAwayCandidate(
+                batch_id=item.batch.id,
+                product_id=item.product.id,
+                product_code=item.product.product_code,
+                product_name=item.product.commercial_name,
+                storage_class=item.product.storage_class,
+                batch_number=item.batch.batch_number,
+                expiry_date=item.batch.expiry_date,
+                quality_status=item.batch.quality_status,
+                quantity=int(item.balance.quantity),
+                from_location_id=item.location.id,
+                from_location_code=item.location.location_code,
+                from_location_name=item.location.name,
+                suitable_location_ids=list(item.suitable_location_ids),
+            )
+            for item in result.items
+        ],
+        locations=[LocationRead.model_validate(location) for location in result.locations],
+    )
 
 
 @router.post("/inventory/put-aways", response_model=InventoryOperation, status_code=201)

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Check,
+  Loader2,
   Lock,
   LockOpen,
   Snowflake,
@@ -13,9 +15,11 @@ import {
 
 import { cn } from '../../lib/cn';
 import { qty } from '../../lib/format';
+import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
 import { ScannerInput } from '../../components/ui/ScannerInput';
-import { LOCATIONS, SCANNED } from './demo-putaway';
+import { signInErrorMessage } from '../auth/errors';
+import { type ApiPutAwayQueue, toQueue } from './adapters';
 import {
   type GateFailure,
   type Location,
@@ -151,9 +155,6 @@ function LocationRow({
             )}
           </span>
         </span>
-        <span className="shrink-0 text-[0.6875rem] text-ink-400 tabular-nums">
-          <bdi>{qty(location.freeSlots)}</bdi>
-        </span>
         <span className="w-5 shrink-0 text-center">
           {verdict.suitable ? (
             <Check className="inline size-4 text-accent-600" aria-hidden />
@@ -174,21 +175,87 @@ const FAILURE_KEY: Record<GateFailure, string> = {
   not_pickable_location: 'warehouse.fail_not_pickable_location',
   wrong_temperature: 'warehouse.fail_wrong_temperature',
   not_secure: 'warehouse.fail_not_secure',
-  no_space: 'warehouse.fail_no_space',
 };
 
 export function PutAwayPage() {
   const { t } = useTranslation();
-  const [index, setIndex] = useState(0);
+  const queryClient = useQueryClient();
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
-  const batch = SCANNED[index];
-  const ranked = useMemo(() => rankLocations(batch, LOCATIONS), [batch]);
+  const queueQuery = useQuery({
+    queryKey: ['inventory', 'put-aways'],
+    queryFn: () => api.get('/api/v1/inventory/put-aways'),
+  });
+
+  const { batches, locations } = useMemo(
+    () =>
+      queueQuery.data
+        ? toQueue(queueQuery.data as ApiPutAwayQueue)
+        : { batches: [], locations: [] },
+    [queueQuery.data],
+  );
+
+  // The selection follows the queue: a lot that has just been put away is
+  // gone from it, and the next carton should already be in hand.
+  const batch = batches.find((item) => item.batchId === selectedBatchId) ?? batches[0] ?? null;
+
+  const ranked = useMemo(() => (batch ? rankLocations(batch, locations) : []), [batch, locations]);
   const location = useMemo(
     () => ranked.find((item) => item.id === locationId) ?? null,
     [ranked, locationId],
   );
-  const verdict = location ? evaluate(batch, location) : null;
+  const verdict = batch && location ? evaluate(batch, location) : null;
+
+  const move = useMutation({
+    mutationFn: () =>
+      api.post('/api/v1/inventory/put-aways', {
+        batch_id: batch!.batchId,
+        from_location_id: batch!.fromLocation.id,
+        to_location_id: location!.id,
+        quantity: batch!.quantity,
+      }),
+    onSuccess: async () => {
+      setFailure(null);
+      setSelectedBatchId(null);
+      setLocationId(null);
+      // Put-away changes what is sellable, so the quality and action views
+      // are stale too.
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      await queryClient.invalidateQueries({ queryKey: ['quality'] });
+    },
+    onError: (error) => setFailure(signInErrorMessage(error, t)),
+  });
+
+  if (queueQuery.isPending) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-16 text-sm text-ink-500">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        {t('common.loading')}
+      </p>
+    );
+  }
+
+  if (queueQuery.error) {
+    return (
+      <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
+        <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
+        <p dir="auto" className="mt-1 text-xs text-ink-500">
+          {signInErrorMessage(queueQuery.error, t)}
+        </p>
+      </div>
+    );
+  }
+
+  if (!batch) {
+    return (
+      <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
+        <p className="text-sm font-medium text-ink-900">{t('warehouse.queue_clear')}</p>
+        <p className="mt-1 text-xs text-ink-500">{t('warehouse.queue_clear_hint')}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -200,11 +267,9 @@ export function PutAwayPage() {
               // A GS1 DataMatrix carries the lot in AI 10; a plain linear
               // barcode gives only its raw digits, so both are tried.
               const needle = (result.batch ?? result.raw).toLowerCase();
-              const found = SCANNED.findIndex((item) =>
-                item.batchNumber.toLowerCase().includes(needle),
-              );
-              if (found >= 0) {
-                setIndex(found);
+              const found = batches.find((item) => item.batchNumber.toLowerCase().includes(needle));
+              if (found) {
+                setSelectedBatchId(found.batchId);
                 setLocationId(null);
               }
             }}
@@ -215,18 +280,18 @@ export function PutAwayPage() {
             standing up with a scanner, so switching between them has to be
             one tap and not a dropdown. */}
         <div className="flex gap-2 border-t border-ink-100 px-5 py-3">
-          {SCANNED.map((item, position) => (
+          {batches.map((item) => (
             <button
-              key={item.batchNumber}
+              key={item.batchId}
               type="button"
               onClick={() => {
-                setIndex(position);
+                setSelectedBatchId(item.batchId);
                 setLocationId(null);
               }}
-              aria-pressed={position === index}
+              aria-pressed={item.batchId === batch.batchId}
               className={cn(
                 'min-w-0 flex-1 rounded-lg px-3 py-2 text-start transition-colors',
-                position === index
+                item.batchId === batch.batchId
                   ? 'bg-navy-950 text-white'
                   : 'bg-ink-50 text-ink-700 hover:bg-ink-100',
               )}
@@ -246,7 +311,6 @@ export function PutAwayPage() {
         <section className="overflow-hidden rounded-(--radius-card) bg-white shadow-(--shadow-card)">
           <header className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3">
             <h2 className="text-sm font-semibold text-ink-900">{t('warehouse.suggested')}</h2>
-            <span className="text-[0.6875rem] text-ink-400">{t('warehouse.qty')}</span>
           </header>
           <ul className="divide-y divide-ink-100">
             {ranked.map((item) => (
@@ -325,12 +389,23 @@ export function PutAwayPage() {
                     ))}
                   </ul>
                 ) : null}
+                {failure ? (
+                  <p
+                    role="alert"
+                    dir="auto"
+                    className="mt-2 text-[0.6875rem] font-medium text-sev-critical"
+                  >
+                    {failure}
+                  </p>
+                ) : null}
                 <Button
                   size="sm"
                   variant={verdict.sellableAfter ? 'success' : 'secondary'}
                   className="mt-3 w-full justify-center"
-                  disabled={!verdict.suitable}
+                  disabled={!verdict.suitable || move.isPending}
+                  onClick={() => move.mutate()}
                 >
+                  {move.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                   {t('warehouse.confirm')}
                 </Button>
               </>

@@ -1030,7 +1030,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /**
+     * Put Away Queue
+     * @description What is standing where it cannot be sold from, and where it may go.
+     */
+    get: operations['put_away_queue_api_v1_inventory_put_aways_get'];
     put?: never;
     /** Put Away Stock */
     post: operations['put_away_stock_api_v1_inventory_put_aways_post'];
@@ -4663,6 +4667,29 @@ export interface components {
       total: number;
     };
     /**
+     * BatchPlacement
+     * @description One place this lot stands, and what release would do to it there.
+     */
+    BatchPlacement: {
+      /** Available Quantity */
+      available_quantity: number;
+      /** Failures */
+      failures: string[];
+      /** Location Code */
+      location_code: string;
+      /**
+       * Location Id
+       * Format: uuid
+       */
+      location_id: string;
+      /** Location Name */
+      location_name: string;
+      /** Quantity */
+      quantity: number;
+      /** Sellable After Release */
+      sellable_after_release: boolean;
+    };
+    /**
      * BatchQualityStatus
      * @enum {string}
      */
@@ -8201,6 +8228,50 @@ export interface components {
       warehouse_id: string;
     };
     /**
+     * PutAwayCandidate
+     * @description A lot standing where it cannot be sold from, and where it may go.
+     */
+    PutAwayCandidate: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Batch Number */
+      batch_number: string;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /** From Location Code */
+      from_location_code: string;
+      /**
+       * From Location Id
+       * Format: uuid
+       */
+      from_location_id: string;
+      /** From Location Name */
+      from_location_name: string;
+      /** Product Code */
+      product_code: string;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Quality Status */
+      quality_status: string;
+      /** Quantity */
+      quantity: number;
+      /** Storage Class */
+      storage_class: string;
+      /** Suitable Location Ids */
+      suitable_location_ids: string[];
+    };
+    /**
      * PutAwayCreate
      * @description Gate three, as an instruction rather than an accident.
      *
@@ -8227,6 +8298,13 @@ export interface components {
        * Format: uuid
        */
       to_location_id: string;
+    };
+    /** PutAwayQueue */
+    PutAwayQueue: {
+      /** Items */
+      items: components['schemas']['PutAwayCandidate'][];
+      /** Locations */
+      locations: components['schemas']['LocationRead'][];
     };
     /** QualityBatchDetail */
     QualityBatchDetail: {
@@ -8257,6 +8335,8 @@ export interface components {
       inspection_status: string;
       /** Inspections */
       inspections: components['schemas']['InspectionRead'][];
+      /** Placements */
+      placements: components['schemas']['BatchPlacement'][];
       /** Product Code */
       product_code: string;
       /**
@@ -8269,6 +8349,8 @@ export interface components {
       quality_status: components['schemas']['BatchQualityStatus'];
       /** Quantity */
       quantity: number;
+      /** Storage Class */
+      storage_class: string;
       /** Supplier Name */
       supplier_name: string | null;
       /**
@@ -8276,6 +8358,10 @@ export interface components {
        * Format: uuid
        */
       tenant_id: string;
+      /** Units Held After Release */
+      units_held_after_release: number;
+      /** Units Sellable After Release */
+      units_sellable_after_release: number;
       /**
        * Updated At
        * Format: date-time
@@ -12795,6 +12881,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StockMovementPage'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_away_queue_api_v1_inventory_put_aways_get: {
+    parameters: {
+      query?: {
+        warehouse_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PutAwayQueue'];
         };
       };
       /** @description Validation Error */

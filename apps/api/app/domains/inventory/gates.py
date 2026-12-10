@@ -103,6 +103,34 @@ class GateVerdict:
         return self.failures[0] if self.failures else None
 
 
+def location_failures(
+    location: LocationConditions,
+    storage_class: str,
+) -> tuple[GateFailure, ...]:
+    """Gate three alone: is this a place these goods may be sold from?
+
+    Separated from the batch's own fitness because put-away asks a narrower
+    question. Where a carton may stand has nothing to do with whether the
+    pharmacist has signed for it yet — stock is routinely put away before
+    release, and judging a destination by the lot's quality status would
+    reject every shelf in the depot for a lot still under review.
+    """
+    failures: list[GateFailure] = []
+
+    if location.status != "active":
+        failures.append(GateFailure.LOCATION_INACTIVE)
+    if location.purpose not in PICKABLE_PURPOSES:
+        failures.append(GateFailure.NOT_PICKABLE_LOCATION)
+
+    required = REQUIRED_TEMPERATURE.get(storage_class, TemperatureClass.AMBIENT)
+    if location.temperature_class != required.value:
+        failures.append(GateFailure.WRONG_TEMPERATURE)
+    if storage_class in SECURE_STORAGE_CLASSES and not location.secure:
+        failures.append(GateFailure.NOT_SECURE)
+
+    return tuple(failures)
+
+
 def evaluate(
     batch: BatchCondition,
     location: LocationConditions,
@@ -123,17 +151,8 @@ def evaluate(
     if batch.expiry_date < today:
         failures.append(GateFailure.EXPIRED)
 
-    # Gate 3.
-    if location.status != "active":
-        failures.append(GateFailure.LOCATION_INACTIVE)
-    if location.purpose not in PICKABLE_PURPOSES:
-        failures.append(GateFailure.NOT_PICKABLE_LOCATION)
-
-    required = REQUIRED_TEMPERATURE.get(storage_class, TemperatureClass.AMBIENT)
-    if location.temperature_class != required.value:
-        failures.append(GateFailure.WRONG_TEMPERATURE)
-    if storage_class in SECURE_STORAGE_CLASSES and not location.secure:
-        failures.append(GateFailure.NOT_SECURE)
+    # Gate 3, shared with put-away so the two cannot drift apart.
+    failures.extend(location_failures(location, storage_class))
 
     return GateVerdict(sellable=not failures, failures=tuple(failures))
 

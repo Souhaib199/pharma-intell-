@@ -481,3 +481,114 @@ async def test_a_lot_split_across_two_places_reports_each_separately(
     assert len(detail.placements) == 2
     assert detail.units_sellable_after_release == 100
     assert detail.units_held_after_release == 60
+
+
+# --------------------------------------------------- the put-away working list
+
+
+async def test_the_queue_is_everything_standing_where_it_cannot_be_sold(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """The warehouse's working list, and the only one it needs.
+
+    Goods land on the dock. Until somebody moves them to a pick face that
+    suits them they are stock the depot owns and cannot sell, which is the
+    one number worth putting in front of a storeman.
+    """
+    warehouse = await _warehouse(session, tenant)
+    dock = await _location(
+        session, tenant, warehouse, code="REC", location_type=LocationType.STAGING.value
+    )
+    aisle = await _location(session, tenant, warehouse, code="A-03")
+    product = await _product(session, tenant)
+
+    waiting = await _receive(session, tenant, actor, warehouse, dock, product, quantity=450)
+    await _receive(
+        session, tenant, actor, warehouse, aisle, await _product(session, tenant), quantity=240
+    )
+
+    service = InventoryService(session, actor_user_id=actor)
+    queue = await service.put_away_queue(tenant)
+
+    # Only the dock line. Stock already on a pick face is not waiting.
+    assert [item.batch.id for item in queue.items] == [waiting.id]
+    assert queue.items[0].location.location_code == dock.location_code
+
+
+async def test_the_destinations_offered_are_only_the_ones_that_suit(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """Insulin may be offered the cold room and nothing else.
+
+    This is the rule that used to live in the browser as a second copy. A
+    storeman given a dry aisle as a valid destination for insulin has been
+    told by the system to ruin the stock.
+    """
+    warehouse = await _warehouse(session, tenant)
+    dock = await _location(
+        session, tenant, warehouse, code="REC", location_type=LocationType.STAGING.value
+    )
+    dry = await _location(session, tenant, warehouse, code="A-03")
+    cold = await _location(
+        session,
+        tenant,
+        warehouse,
+        code="CF-2",
+        location_type=LocationType.COLD_ROOM.value,
+        temperature_class="refrigerated",
+    )
+    product = await _product(session, tenant, storage_class="refrigerated")
+    await _receive(session, tenant, actor, warehouse, dock, product, quantity=80)
+
+    service = InventoryService(session, actor_user_id=actor)
+    queue = await service.put_away_queue(tenant)
+
+    offered = set(queue.items[0].suitable_location_ids)
+    assert cold.id in offered
+    assert dry.id not in offered, "a dry aisle was offered as a home for refrigerated stock"
+    assert dock.id not in offered, "the dock it is already standing on was offered as a destination"
+
+
+async def test_a_controlled_substance_is_only_offered_the_locked_store(
+    session: AsyncSession, tenant, actor
+) -> None:
+    warehouse = await _warehouse(session, tenant)
+    dock = await _location(
+        session, tenant, warehouse, code="REC", location_type=LocationType.STAGING.value
+    )
+    open_aisle = await _location(session, tenant, warehouse, code="A-03")
+    cupboard = await _location(session, tenant, warehouse, code="SEC", secure=True)
+    product = await _product(session, tenant, storage_class="controlled")
+    await _receive(session, tenant, actor, warehouse, dock, product, quantity=60)
+
+    service = InventoryService(session, actor_user_id=actor)
+    offered = set((await service.put_away_queue(tenant)).items[0].suitable_location_ids)
+
+    assert cupboard.id in offered
+    assert open_aisle.id not in offered, "psychotropes were offered an unlocked shelf"
+
+
+async def test_an_unreleased_lot_is_still_offered_somewhere_to_go(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """Put-away does not wait on the pharmacist.
+
+    Where a carton may stand and whether it may be sold are different
+    questions. Judging destinations by quality status would reject every
+    shelf in the depot for a lot still under review, and the goods would
+    stay on the dock until somebody signed — which is how a dock fills up.
+    """
+    warehouse = await _warehouse(session, tenant)
+    dock = await _location(
+        session, tenant, warehouse, code="REC", location_type=LocationType.STAGING.value
+    )
+    aisle = await _location(session, tenant, warehouse, code="A-03")
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, dock, product, quantity=450)
+
+    assert batch.quality_status != BatchQualityStatus.RELEASED.value
+
+    service = InventoryService(session, actor_user_id=actor)
+    offered = set((await service.put_away_queue(tenant)).items[0].suitable_location_ids)
+
+    assert aisle.id in offered

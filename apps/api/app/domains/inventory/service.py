@@ -17,10 +17,12 @@ from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus, Supplier
 from app.domains.inventory.gates import (
     FAILURE_TRIGGERS,
+    PICKABLE_PURPOSES,
     BatchCondition,
     LocationConditions,
     evaluate,
     gated_availability,
+    location_failures,
 )
 from app.domains.inventory.models import (
     Batch,
@@ -312,6 +314,31 @@ class AvailabilityService:
             source_type="batch",
             source_id=batch.id,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class PutAwayCandidateRecord:
+    """A lot standing somewhere it cannot be sold from, and where it may go.
+
+    The destinations are worked out here rather than in the browser. The
+    storeman's screen used to mirror the gate rule in TypeScript, which
+    meant two copies of a regulation that decides whether insulin ends up
+    in a dry aisle. One of them would eventually be the wrong one.
+    """
+
+    balance: InventoryBalance
+    batch: Batch
+    product: Product
+    location: StockLocation
+    suitable_location_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PutAwayQueueResult:
+    items: list[PutAwayCandidateRecord]
+    #: Every active location, so the client can name a destination without
+    #: a second call and cannot be offered an id it has no row for.
+    locations: list[StockLocation]
 
 
 class InventoryService:
@@ -939,6 +966,113 @@ class InventoryService:
         return InventoryOperationResult(
             [await self.get_inventory_item(tenant_id, location.id, product.id, batch.id)],
             [movement],
+        )
+
+    async def put_away_queue(
+        self,
+        tenant_id: UUID,
+        *,
+        warehouse_id: UUID | None = None,
+    ) -> PutAwayQueueResult:
+        """Everything standing where it cannot be sold from.
+
+        That is the warehouse's whole working list: goods land on the dock
+        or in a quarantine bay, and until somebody moves them to a pick face
+        that suits them they are stock the depot owns and cannot sell. The
+        suitable destinations come back with each line so the screen can
+        rank them without re-implementing the gate.
+        """
+        locations = list(
+            (
+                await self.session.scalars(
+                    select(StockLocation)
+                    .where(
+                        StockLocation.tenant_id == tenant_id,
+                        StockLocation.status == LocationStatus.ACTIVE.value,
+                        *(
+                            [StockLocation.warehouse_id == warehouse_id]
+                            if warehouse_id is not None
+                            else []
+                        ),
+                    )
+                    .order_by(StockLocation.location_code)
+                )
+            ).all()
+        )
+
+        waiting_from = [
+            location.id for location in locations if location.location_type not in PICKABLE_PURPOSES
+        ]
+        if not waiting_from:
+            return PutAwayQueueResult(items=[], locations=locations)
+
+        rows = (
+            await self.session.execute(
+                select(InventoryBalance, Batch, Product, StockLocation)
+                .join(
+                    Batch,
+                    and_(
+                        Batch.tenant_id == InventoryBalance.tenant_id,
+                        Batch.id == InventoryBalance.batch_id,
+                    ),
+                )
+                .join(
+                    Product,
+                    and_(
+                        Product.tenant_id == InventoryBalance.tenant_id,
+                        Product.id == InventoryBalance.product_id,
+                    ),
+                )
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .where(
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.quantity > 0,
+                    InventoryBalance.location_id.in_(waiting_from),
+                )
+                .order_by(Batch.expiry_date, StockLocation.location_code)
+            )
+        ).all()
+
+        # One verdict per storage class, not per line: a depot moving forty
+        # cartons of the same ambient product asks the same question forty
+        # times otherwise.
+        suitable_by_class: dict[str, tuple[UUID, ...]] = {}
+
+        def destinations(storage_class: str) -> tuple[UUID, ...]:
+            if storage_class not in suitable_by_class:
+                suitable_by_class[storage_class] = tuple(
+                    location.id
+                    for location in locations
+                    if not location_failures(
+                        LocationConditions(
+                            purpose=location.location_type,
+                            status=location.status,
+                            temperature_class=location.temperature_class,
+                            secure=location.secure,
+                        ),
+                        storage_class,
+                    )
+                )
+            return suitable_by_class[storage_class]
+
+        return PutAwayQueueResult(
+            items=[
+                PutAwayCandidateRecord(
+                    balance=balance,
+                    batch=batch,
+                    product=product,
+                    location=location,
+                    suitable_location_ids=destinations(product.storage_class),
+                )
+                for balance, batch, product, location in rows
+            ],
+            locations=locations,
         )
 
     async def put_away(

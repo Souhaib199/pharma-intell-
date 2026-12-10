@@ -418,3 +418,29 @@ class PutAwayCreate(BaseModel):
     from_location_id: UUID
     to_location_id: UUID
     quantity: int = Field(gt=0)
+
+
+class PutAwayCandidate(BaseModel):
+    """A lot standing where it cannot be sold from, and where it may go."""
+
+    batch_id: UUID
+    product_id: UUID
+    product_code: str
+    product_name: str
+    storage_class: str
+    batch_number: str
+    expiry_date: date
+    quality_status: str
+    quantity: int
+    from_location_id: UUID
+    from_location_code: str
+    from_location_name: str
+    #: Computed by the server's own gate, so the screen never has to guess.
+    suitable_location_ids: list[UUID]
+
+
+class PutAwayQueue(BaseModel):
+    items: list[PutAwayCandidate]
+    #: Every active location, so a destination can be named without a
+    #: second call and no offered id is one the client cannot resolve.
+    locations: list[LocationRead]

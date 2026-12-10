@@ -1,10 +1,14 @@
 /**
  * Put-away: the client-side half of gate three.
  *
- * The rule here mirrors `app/domains/inventory/gates.py`. It is not the
- * enforcement — the server refuses an unsuitable location and raises an
- * Action — it exists so a storeman is told before he walks the carton
- * across the depot, rather than after.
+ * The verdict is not worked out here. The server runs the gate — the same
+ * function that decides what the depot may sell — and sends the set of
+ * locations a lot may go to with the queue. This file only reads that
+ * answer and arranges it for a storeman.
+ *
+ * It used to mirror the rule in TypeScript. Two copies of a regulation that
+ * decides whether insulin ends up in a dry aisle is one copy too many, and
+ * the browser's would eventually be the stale one.
  */
 
 export type TemperatureClass = 'ambient' | 'refrigerated' | 'frozen';
@@ -18,10 +22,10 @@ export type Location = {
   purpose: LocationPurpose;
   temperature: TemperatureClass;
   secure: boolean;
-  freeSlots: number;
 };
 
 export type ScannedBatch = {
+  batchId: string;
   batchNumber: string;
   productName: string;
   productCode: string;
@@ -30,10 +34,9 @@ export type ScannedBatch = {
   expiryDate: string;
   released: boolean;
   fromLocation: Location;
+  /** Location ids the server will accept for this lot. */
+  suitableLocationIds: readonly string[];
 };
-
-/** Mirrors PICKABLE_PURPOSES on the server. */
-const PICKABLE: LocationPurpose[] = ['storage', 'cold_room'];
 
 /** Mirrors REQUIRED_TEMPERATURE: controlled is a lock question, not a cold one. */
 const REQUIRED_TEMPERATURE: Record<StorageClass, TemperatureClass> = {
@@ -44,7 +47,7 @@ const REQUIRED_TEMPERATURE: Record<StorageClass, TemperatureClass> = {
 };
 
 export type GateFailure =
-  'not_released' | 'not_pickable_location' | 'wrong_temperature' | 'not_secure' | 'no_space';
+  'not_released' | 'not_pickable_location' | 'wrong_temperature' | 'not_secure';
 
 export type Verdict = {
   suitable: boolean;
@@ -61,21 +64,32 @@ export function needsSecure(storageClass: StorageClass): boolean {
   return storageClass === 'controlled';
 }
 
+/**
+ * Whether this lot may go here, and if not, the reason to show.
+ *
+ * Suitability is the server's answer. The reasons are worked out locally
+ * only to explain a refusal the server has already made — getting an
+ * explanation wrong is a poor message; getting the verdict wrong is ruined
+ * stock, and the verdict is not ours to get wrong.
+ */
 export function evaluate(batch: ScannedBatch, location: Location): Verdict {
+  const suitable = batch.suitableLocationIds.includes(location.id);
   const failures: GateFailure[] = [];
 
-  if (!PICKABLE.includes(location.purpose)) failures.push('not_pickable_location');
-  if (location.temperature !== requiredTemperature(batch.storageClass)) {
-    failures.push('wrong_temperature');
+  if (!suitable) {
+    if (location.purpose !== 'storage' && location.purpose !== 'cold_room') {
+      failures.push('not_pickable_location');
+    }
+    if (location.temperature !== requiredTemperature(batch.storageClass)) {
+      failures.push('wrong_temperature');
+    }
+    if (needsSecure(batch.storageClass) && !location.secure) failures.push('not_secure');
   }
-  if (needsSecure(batch.storageClass) && !location.secure) failures.push('not_secure');
-  if (location.freeSlots < 1) failures.push('no_space');
 
   // Quality release is a separate gate and not the storeman's to clear, so
-  // it is reported but does not make the location itself wrong. Moving an
-  // unreleased lot onto a pick face is still refused server-side — that is
-  // the batch_unreleased_in_sellable_location Action.
-  const suitable = failures.length === 0;
+  // it is reported but does not make the location itself wrong. Putting an
+  // unreleased lot on a pick face is correct and ordinary; it simply will
+  // not be sellable until the pharmacist signs.
   return {
     suitable,
     failures: batch.released ? failures : [...failures, 'not_released'],
@@ -86,7 +100,7 @@ export function evaluate(batch: ScannedBatch, location: Location): Verdict {
 /**
  * Locations worth offering, best first.
  *
- * Suitable ones first, then by free space, so the obvious choice is the
+ * Suitable ones first, then alphabetically, so the obvious choice is the
  * top of the list and the storeman does not have to read the whole depot.
  * Unsuitable locations stay in the list rather than being hidden: the
  * carton has to go somewhere, and a quarantine bay is sometimes the right
@@ -96,7 +110,7 @@ export function rankLocations(batch: ScannedBatch, locations: Location[]): Locat
   return [...locations].sort((a, b) => {
     const fit = Number(evaluate(batch, b).suitable) - Number(evaluate(batch, a).suitable);
     if (fit !== 0) return fit;
-    return b.freeSlots - a.freeSlots;
+    return a.code.localeCompare(b.code);
   });
 }
 
