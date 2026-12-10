@@ -76,6 +76,11 @@ async def session() -> AsyncSession:
                 Base.metadata.tables["actions"],
                 Base.metadata.tables["action_transitions"],
                 Base.metadata.tables["action_evidence"],
+                # Assignment writes the assignee's name into the transition
+                # log, so the table it reads that from has to exist. Left
+                # empty on purpose: an id with no row falls back to the id,
+                # and that fallback is worth exercising here.
+                Base.metadata.tables["users"],
             ],
         )
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

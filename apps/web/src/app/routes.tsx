@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+
+import { api } from '../lib/api/client';
 
 import { AppShell } from './AppShell';
 import { useAuth } from '../features/auth/AuthProvider';
@@ -7,8 +10,6 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RequireAuth, RequirePermission } from '../features/auth/RequireAuth';
 import { landingFor, primaryRole, screenAt } from '../features/auth/session';
 import { ActionCenterPage, OverdueMasthead } from '../features/actions/ActionCenterPage';
-import { demoActions } from '../features/actions/demo-actions';
-import { summarise } from '../features/actions/action-data';
 import { InvoiceIntakePage } from '../features/accounting/InvoiceIntakePage';
 import { OwnerPage } from '../features/owner/OwnerPage';
 import { PricingPage } from '../features/pricing/PricingPage';
@@ -19,9 +20,22 @@ import { PortalApp } from '../features/portal/PortalApp';
 import { PortalAuthProvider, usePortalAuth } from '../features/portal/PortalAuthProvider';
 import { PortalLoginPage } from '../features/portal/PortalLoginPage';
 
-/** The overdue total rides in the rail, where it is visible without a click. */
-function overdueCount() {
-  return summarise(demoActions(), Date.now()).overdue;
+/**
+ * The overdue total rides in the rail, where it is visible without a click.
+ *
+ * Counted by the server over everything in scope. It sits on every screen,
+ * so a number that only described the action queue's current page would be
+ * wrong nearly everywhere it appeared.
+ */
+function useOverdueCount(): number {
+  const { data } = useQuery({
+    queryKey: ['actions', 'summary'],
+    queryFn: () => api.get('/api/v1/actions/summary'),
+    // The rail is always on screen; a minute-old count is fine and a
+    // request per navigation is not.
+    staleTime: 60_000,
+  });
+  return (data as { overdue?: number } | undefined)?.overdue ?? 0;
 }
 
 /**
@@ -34,7 +48,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const screen = screenAt(pathname);
-  const overdue = overdueCount();
+  const overdue = useOverdueCount();
 
   return (
     <AppShell

@@ -22,6 +22,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/actions/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Actions Summary
+     * @description Counted over everything in scope, not over the page being shown.
+     */
+    get: operations['actions_summary_api_v1_actions_summary_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/actions/{action_id}': {
     parameters: {
       query?: never;
@@ -3993,6 +4013,8 @@ export interface components {
       assigned_role: string;
       /** Assigned User Id */
       assigned_user_id: string | null;
+      /** Assigned User Name */
+      assigned_user_name?: string | null;
       /** Closed At */
       closed_at: string | null;
       /** Closure Note */
@@ -4032,6 +4054,8 @@ export interface components {
       severity: string;
       /** Source Id */
       source_id: string | null;
+      /** Source Label */
+      source_label?: string | null;
       /** Source Type */
       source_type: string | null;
       /** Started At */
@@ -4072,6 +4096,8 @@ export interface components {
       note: string | null;
       /** Submitted By */
       submitted_by: string | null;
+      /** Submitted By Name */
+      submitted_by_name?: string | null;
     };
     /** ActionExcuse */
     ActionExcuse: {
@@ -4101,6 +4127,8 @@ export interface components {
       assigned_role: string;
       /** Assigned User Id */
       assigned_user_id: string | null;
+      /** Assigned User Name */
+      assigned_user_name?: string | null;
       /** Closed At */
       closed_at: string | null;
       /** Closure Note */
@@ -4138,6 +4166,8 @@ export interface components {
       severity: string;
       /** Source Id */
       source_id: string | null;
+      /** Source Label */
+      source_label?: string | null;
       /** Source Type */
       source_type: string | null;
       /** Started At */
@@ -4156,10 +4186,28 @@ export interface components {
       /** Reason */
       reason: string;
     };
+    /**
+     * ActionSummaryRead
+     * @description The five numbers above the queue, counted over the whole scope.
+     */
+    ActionSummaryRead: {
+      /** Awaiting Review */
+      awaiting_review: number;
+      /** Closed This Week */
+      closed_this_week: number;
+      /** Critical */
+      critical: number;
+      /** Open */
+      open: number;
+      /** Overdue */
+      overdue: number;
+    };
     /** ActionTransitionRead */
     ActionTransitionRead: {
       /** Actor Id */
       actor_id: string | null;
+      /** Actor Name */
+      actor_name?: string | null;
       /** From Status */
       from_status: string | null;
       /**
@@ -10550,6 +10598,7 @@ export interface operations {
         role?: string | null;
         mine?: boolean;
         status?: string | null;
+        severity?: string | null;
         open_only?: boolean;
         overdue_only?: boolean;
       };
@@ -10608,6 +10657,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actions_summary_api_v1_actions_summary_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActionSummaryRead'];
         };
       };
     };

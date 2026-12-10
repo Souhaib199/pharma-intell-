@@ -5,6 +5,7 @@ last person to touch a row decided it meant, and the performance score
 built on top measures nothing.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -18,8 +19,13 @@ from app.domains.actions.triggers import (
     notification_permission_for,
     policy_for,
 )
+from app.domains.catalog.models import Product
+from app.domains.inventory.models import Batch
+from app.domains.logistics.models import Delivery
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
+from app.domains.orders.models import SalesOrder
+from app.domains.users.models import User
 
 #: Action severity is about how fast someone must act; notification severity is
 #: about how loud the row looks. Four levels map onto three.
@@ -69,6 +75,38 @@ class SelfReviewRefused(ActionError):
 class Raised:
     action: Action
     created: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ActionSummary:
+    open: int
+    overdue: int
+    critical: int
+    awaiting_review: int
+    closed_this_week: int
+
+
+@dataclass(frozen=True, slots=True)
+class ActionLabels:
+    """Names for the ids an action carries.
+
+    An action says who owns it and what it is about as foreign keys, which
+    is right for storage and useless on a screen: "assigned to
+    946bedea-…" sends nobody anywhere. Resolved in a handful of batched
+    queries rather than one per row, because a queue of fifty actions
+    otherwise costs fifty round trips to say fifty names.
+    """
+
+    users: dict[UUID, str]
+    sources: dict[tuple[str, UUID], str]
+
+    def user(self, user_id: UUID | None) -> str | None:
+        return self.users.get(user_id) if user_id else None
+
+    def source(self, source_type: str | None, source_id: UUID | None) -> str | None:
+        if not source_type or not source_id:
+            return None
+        return self.sources.get((source_type, source_id))
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +207,12 @@ class ActionService:
         action = await self._load(tenant_id, action_id)
         self._check(action, "assigned")
         action.assigned_user_id = user_id
-        return await self._move(action, "assigned", reason=f"assigned to {user_id}")
+        # Named, not numbered. The transition log is a compliance record a
+        # person reads during an inspection; "assigned to 946bedea-…" tells
+        # that person nothing and cannot be checked against a staff list.
+        return await self._move(
+            action, "assigned", reason=f"assigned to {await self._name(tenant_id, user_id)}"
+        )
 
     async def acknowledge(self, tenant_id: UUID, action_id: UUID) -> Action:
         action = await self._load(tenant_id, action_id)
@@ -336,6 +379,7 @@ class ActionService:
         roles: tuple[str, ...] | None = None,
         assignee_id: UUID | None = None,
         status: str | None = None,
+        severity: str | None = None,
         open_only: bool = False,
         overdue_only: bool = False,
     ) -> ActionPage:
@@ -357,6 +401,8 @@ class ActionService:
             filters.append(Action.assigned_user_id == assignee_id)
         if status is not None:
             filters.append(Action.status == status)
+        if severity is not None:
+            filters.append(Action.severity == severity)
         if open_only:
             filters.append(Action.status.not_in(("closed", "rejected")))
         if overdue_only:
@@ -412,7 +458,137 @@ class ActionService:
             now=now,
         )
 
+    async def summary(
+        self,
+        tenant_id: UUID,
+        *,
+        roles: tuple[str, ...] | None = None,
+    ) -> ActionSummary:
+        """The five numbers above the queue, counted over everything.
+
+        Counted in the database rather than over the page the screen
+        happens to be showing. A strip that reads "4 overdue" because four
+        were visible, while eleven are outstanding, is worse than no strip:
+        it is a number someone will plan around.
+        """
+        now = self._now()
+        scope = [Action.tenant_id == tenant_id]
+        if roles is not None:
+            scope.append(Action.assigned_role.in_(roles) if roles else false())
+
+        live = Action.status.not_in(("closed", "rejected"))
+        rows = await self.session.execute(
+            select(
+                func.count().filter(live),
+                func.count().filter(
+                    Action.closed_at.is_(None),
+                    Action.due_at.is_not(None),
+                    Action.due_at < now,
+                ),
+                func.count().filter(live, Action.severity == "critical"),
+                func.count().filter(Action.status == "pending_review"),
+                func.count().filter(
+                    Action.closed_at.is_not(None), Action.closed_at >= now - timedelta(days=7)
+                ),
+            ).where(*scope)
+        )
+        open_count, overdue, critical, awaiting_review, closed_this_week = rows.one()
+        return ActionSummary(
+            open=int(open_count or 0),
+            overdue=int(overdue or 0),
+            critical=int(critical or 0),
+            awaiting_review=int(awaiting_review or 0),
+            closed_this_week=int(closed_this_week or 0),
+        )
+
+    async def labels(
+        self,
+        tenant_id: UUID,
+        actions: Sequence[Action],
+        *,
+        transitions: Sequence[ActionTransition] = (),
+    ) -> ActionLabels:
+        """Resolve the ids on these actions to things a person can read."""
+        user_ids = {
+            user_id
+            for action in actions
+            for user_id in (action.assigned_user_id, action.reviewer_id)
+            if user_id
+        }
+        user_ids.update(t.actor_id for t in transitions if t.actor_id)
+
+        users: dict[UUID, str] = {}
+        if user_ids:
+            rows = await self.session.execute(
+                select(User.id, User.first_name, User.last_name, User.email).where(
+                    User.tenant_id == tenant_id, User.id.in_(user_ids)
+                )
+            )
+            for user_id, first, last, email in rows:
+                name = " ".join(part for part in (first, last) if part).strip()
+                users[user_id] = name or email
+
+        by_type: dict[str, set[UUID]] = {}
+        for action in actions:
+            if action.source_type and action.source_id:
+                by_type.setdefault(action.source_type, set()).add(action.source_id)
+
+        sources: dict[tuple[str, UUID], str] = {}
+
+        if ids := by_type.get("batch"):
+            rows = await self.session.execute(
+                select(Batch.id, Batch.batch_number, Product.commercial_name)
+                .join(
+                    Product,
+                    and_(Product.tenant_id == Batch.tenant_id, Product.id == Batch.product_id),
+                )
+                .where(Batch.tenant_id == tenant_id, Batch.id.in_(ids))
+            )
+            for batch_id, number, product in rows:
+                sources[("batch", batch_id)] = f"{product} · {number}"
+
+        if ids := by_type.get("delivery"):
+            rows = await self.session.execute(
+                select(Delivery.id, Delivery.delivery_number).where(
+                    Delivery.tenant_id == tenant_id, Delivery.id.in_(ids)
+                )
+            )
+            for delivery_id, number in rows:
+                sources[("delivery", delivery_id)] = number
+
+        if ids := by_type.get("sales_order"):
+            rows = await self.session.execute(
+                select(SalesOrder.id, SalesOrder.order_number).where(
+                    SalesOrder.tenant_id == tenant_id, SalesOrder.id.in_(ids)
+                )
+            )
+            for order_id, number in rows:
+                sources[("sales_order", order_id)] = number
+
+        # Anything else keeps its reference and no label. Inventing one from
+        # a type name — "Adjustment 3f2a…" — reads like information and is
+        # not, so the screen is better off showing nothing.
+        return ActionLabels(users=users, sources=sources)
+
     # ------------------------------------------------------------ internal
+
+    async def _name(self, tenant_id: UUID, user_id: UUID) -> str:
+        """A person's name for the record, falling back to their id.
+
+        The fallback keeps the transition honest when a user row has gone:
+        better an id than a blank where a name should be.
+        """
+        row = (
+            await self.session.execute(
+                select(User.first_name, User.last_name, User.email).where(
+                    User.tenant_id == tenant_id, User.id == user_id
+                )
+            )
+        ).first()
+        if row is None:
+            return str(user_id)
+        first, last, email = row
+        return " ".join(part for part in (first, last) if part).strip() or email
 
     async def _load(self, tenant_id: UUID, action_id: UUID) -> Action:
         action = await self.session.scalar(

@@ -37,6 +37,11 @@ async def factory():
                 Base.metadata.tables["actions"],
                 Base.metadata.tables["action_transitions"],
                 Base.metadata.tables["action_evidence"],
+                # The endpoint resolves an owner's id to a name, so the
+                # table it reads from has to exist. Left empty: an id with
+                # no row yields no name, which is what these tests want —
+                # they are about the state machine, not the labelling.
+                Base.metadata.tables["users"],
             ],
         )
     yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

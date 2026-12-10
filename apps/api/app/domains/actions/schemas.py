@@ -13,6 +13,8 @@ class ActionTransitionRead(BaseModel):
     from_status: str | None
     to_status: str
     actor_id: UUID | None
+    #: Who did it, by name. None when the system itself made the move.
+    actor_name: str | None = None
     reason: str | None
     occurred_at: datetime
 
@@ -24,6 +26,7 @@ class ActionEvidenceRead(BaseModel):
     document_id: UUID | None
     note: str | None
     submitted_by: UUID | None
+    submitted_by_name: str | None = None
     created_at: datetime
 
 
@@ -40,6 +43,11 @@ class ActionRead(BaseModel):
     source_id: UUID | None
     assigned_role: str
     assigned_user_id: UUID | None
+    #: Resolved names, so a queue reads as people and lots rather than ids.
+    assigned_user_name: str | None = None
+    #: What the action is about, in the depot's own terms. None when the
+    #: source is a kind this build has no readable name for.
+    source_label: str | None = None
     status: str
     due_at: datetime | None
     acknowledged_at: datetime | None
@@ -106,3 +114,13 @@ class ActionExcuse(BaseModel):
 class ActionEvidenceCreate(BaseModel):
     document_id: UUID | None = None
     note: str | None = Field(default=None, max_length=4000)
+
+
+class ActionSummaryRead(BaseModel):
+    """The five numbers above the queue, counted over the whole scope."""
+
+    open: int
+    overdue: int
+    critical: int
+    awaiting_review: int
+    closed_this_week: int

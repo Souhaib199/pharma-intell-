@@ -1,8 +1,10 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, Paperclip, RotateCcw, ShieldAlert, X } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText, Loader2, Paperclip, RotateCcw, ShieldAlert, X } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { api } from '../../lib/api/client';
 import { useDurationUnits } from '../../lib/useDurationUnits';
 import { clockTime, dayKey, duration } from '../../lib/format';
 import { Button } from '../../components/ui/primitives';
@@ -17,6 +19,8 @@ import {
   isOpen,
   withheldReason,
 } from './action-data';
+import { signInErrorMessage } from '../auth/errors';
+import { type ApiActionDetail, toActionDetail } from './adapters';
 
 const PRIMARY_VERBS: Verb[] = ['acknowledge', 'start', 'submit', 'close'];
 
@@ -146,18 +150,78 @@ function Timeline({ action }: { action: Action }) {
   );
 }
 
+/** Which endpoint each verb calls, and what it needs sent with it. */
+const VERB_PATH: Record<string, string> = {
+  acknowledge: 'acknowledge',
+  start: 'start',
+  submit: 'submit',
+  close: 'close',
+  reject: 'reject',
+  reopen: 'reopen',
+};
+
 export function ActionDetailPanel({
-  action,
+  actionId,
   viewerRole,
   now,
   onClose,
 }: {
-  action: Action;
+  actionId: string;
   viewerRole: RoleKey;
   now: number;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [failure, setFailure] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+
+  const detailQuery = useQuery({
+    queryKey: ['actions', 'detail', actionId],
+    queryFn: () => api.getAt<ApiActionDetail>(`/api/v1/actions/${actionId}`),
+  });
+
+  const act = useMutation({
+    mutationFn: (verb: string) => {
+      // Closing and rejecting are decisions that go on the record, so the
+      // server asks for a reason and will refuse without one.
+      const body =
+        verb === 'close'
+          ? { note }
+          : verb === 'reject' || verb === 'reopen'
+            ? { reason: note }
+            : undefined;
+      return api.post(`/api/v1/actions/${actionId}/${VERB_PATH[verb] ?? verb}`, body);
+    },
+    onSuccess: async () => {
+      setFailure(null);
+      setNote('');
+      await queryClient.invalidateQueries({ queryKey: ['actions'] });
+    },
+    onError: (error) => setFailure(signInErrorMessage(error, t)),
+  });
+
+  if (detailQuery.isPending || !detailQuery.data) {
+    return (
+      <div className="fixed inset-0 z-50 flex">
+        <button
+          type="button"
+          aria-label={t('common.close')}
+          onClick={onClose}
+          className="flex-1 bg-navy-950/45"
+        />
+        <aside className="grid w-full max-w-md place-items-center bg-white shadow-(--shadow-raise)">
+          <p className="flex items-center gap-2 text-sm text-ink-500">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            {t('common.loading')}
+          </p>
+        </aside>
+      </div>
+    );
+  }
+
+  const action = toActionDetail(detailQuery.data);
+  const busy = act.isPending;
   const verbs = availableVerbs(action, viewerRole);
   const withheld = withheldReason(action, viewerRole);
   const blockedOnEvidence =
@@ -312,6 +376,27 @@ export function ActionDetailPanel({
                   {t('actions.guard_owner_review')}
                 </p>
               ) : null}
+              {/* Closing or rejecting goes on the record, so the reason is
+                  written here rather than invented by the server. */}
+              {verbs.some((verb) => verb === 'close' || verb === 'reject') ? (
+                <textarea
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  rows={2}
+                  dir="auto"
+                  placeholder={t('actions.closure_note_hint')}
+                  className="w-full rounded-lg border border-ink-300 px-3 py-2 text-xs text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
+                />
+              ) : null}
+              {failure ? (
+                <p
+                  role="alert"
+                  dir="auto"
+                  className="text-[0.6875rem] font-medium text-sev-critical"
+                >
+                  {failure}
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 {verbs.map((verb) => (
                   <Button
@@ -327,7 +412,8 @@ export function ActionDetailPanel({
                     // Disabled rather than hidden: the worker should see that
                     // submitting is the next step and that evidence is what is
                     // standing in the way.
-                    disabled={verb === 'submit' && blockedOnEvidence}
+                    disabled={busy || (verb === 'submit' && blockedOnEvidence)}
+                    onClick={() => (verb === 'evidence' ? undefined : act.mutate(verb))}
                     className="whitespace-nowrap"
                   >
                     {verb === 'evidence' ? <Paperclip className="size-3.5" aria-hidden /> : null}

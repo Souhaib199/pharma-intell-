@@ -199,6 +199,13 @@ export const api = {
   get: <P extends GetPath>(path: P, query?: Query) =>
     request<GetResponse<P>>('GET', path as string, { query }),
 
+  /**
+   * A GET whose path carries an id, so it cannot be one of the literals
+   * above. The caller states the response type, because interpolating the
+   * path is exactly the point at which the generated map stops helping.
+   */
+  getAt: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
+
   post: <T>(path: string, body?: unknown, idempotencyKey?: string) =>
     request<T>('POST', path, { body, idempotencyKey }),
 

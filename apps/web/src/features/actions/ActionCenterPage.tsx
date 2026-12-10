@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Paperclip, Plus, RotateCcw } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Loader2, Paperclip, Plus, RotateCcw } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { api } from '../../lib/api/client';
 import { useDurationUnits } from '../../lib/useDurationUnits';
 import { duration, qty } from '../../lib/format';
 import { Button } from '../../components/ui/primitives';
 import { ActionDetailPanel } from './ActionDetailPanel';
+import { signInErrorMessage } from '../auth/errors';
+import { type ApiAction, type ApiActionPage, type ApiActionSummary, toAction } from './adapters';
 import {
   type Action,
   type ActionFilters,
@@ -15,16 +19,11 @@ import {
   SEVERITY_ORDER,
   SEVERITY_RAIL,
   type Severity,
-  applyActionFilters,
   dueVerdict,
   elapsedFraction,
-  inScope,
-  isOverdue,
   rolesVisibleTo,
-  sortQueue,
-  summarise,
+  isOverdue,
 } from './action-data';
-import { demoActions } from './demo-actions';
 
 const ROLES: RoleKey[] = ['quality_pharmacist', 'comptable', 'order_desk', 'warehouse'];
 
@@ -363,33 +362,102 @@ function Board({
 export function ActionCenterPage({ viewerRole = 'owner' as RoleKey }: { viewerRole?: RoleKey }) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState<ActionFilters>(EMPTY_FILTERS);
-  const [selected, setSelected] = useState<Action | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // One clock for the whole render, so the strip, the rails and the panel
   // cannot disagree about what is late.
   const now = useMemo(() => Date.now(), []);
-  const all = useMemo(() => demoActions(), []);
-  const viewer = useMemo(() => ({ name: 'Karim Hadji' }), []);
 
-  // Scope first, then count. The API drops out-of-function rows inside the
-  // query, so the strip and the board have to be built from the same scoped
-  // set or this screen will report numbers the server never returns.
-  const visible = useMemo(() => all.filter((a) => inScope(a, viewerRole)), [all, viewerRole]);
+  // Every filter goes to the server. Filtering a fetched page instead would
+  // make "3 critical" mean "3 critical among the twenty-five I happen to
+  // have", which is a different and much less useful statement.
+  const queueQuery = useQuery({
+    queryKey: ['actions', 'queue', filters],
+    queryFn: () =>
+      api.get('/api/v1/actions', {
+        page: 1,
+        page_size: 100,
+        role: filters.role ?? undefined,
+        severity: filters.severity ?? undefined,
+        mine: filters.mineOnly || undefined,
+        open_only: filters.openOnly,
+        overdue_only: filters.overdueOnly || undefined,
+      }),
+  });
+
+  // Counted in the database over the whole scope, not over this page.
+  const summaryQuery = useQuery({
+    queryKey: ['actions', 'summary'],
+    queryFn: () => api.get('/api/v1/actions/summary'),
+  });
+
+  // Severity counts come from the same source as the strip, so the filter
+  // chips and the headline numbers cannot contradict each other.
+  const severityQueries = useQuery({
+    queryKey: ['actions', 'severity-counts', filters.openOnly],
+    queryFn: async () => {
+      const counts = await Promise.all(
+        SEVERITY_ORDER.map((severity) =>
+          api.get('/api/v1/actions', {
+            page: 1,
+            page_size: 1,
+            severity,
+            open_only: filters.openOnly,
+          }),
+        ),
+      );
+      return Object.fromEntries(
+        SEVERITY_ORDER.map((severity, index) => [severity, (counts[index] as ApiActionPage).total]),
+      ) as Record<Severity, number>;
+    },
+  });
+
+  const rows = useMemo(
+    () =>
+      ((queueQuery.data as ApiActionPage | undefined)?.items ?? []).map((item) =>
+        toAction(item as ApiAction),
+      ),
+    [queueQuery.data],
+  );
+
+  const apiSummary = summaryQuery.data as ApiActionSummary | undefined;
+  const summary = {
+    overdue: apiSummary?.overdue ?? 0,
+    open: apiSummary?.open ?? 0,
+    critical: apiSummary?.critical ?? 0,
+    closedThisWeek: apiSummary?.closed_this_week ?? 0,
+    awaitingReview: apiSummary?.awaiting_review ?? 0,
+  };
+
   const visibleRoles = useMemo(
     () => ROLES.filter((role) => rolesVisibleTo(viewerRole).includes(role)),
     [viewerRole],
   );
-  const summary = useMemo(() => summarise(visible, now), [visible, now]);
-  const rows = useMemo(
-    () => sortQueue(applyActionFilters(visible, filters, now, viewer), now),
-    [visible, filters, now, viewer],
-  );
-  const severityCounts = useMemo(() => {
-    const open = visible.filter((a) => !a.closed_at);
-    return Object.fromEntries(
-      SEVERITY_ORDER.map((s) => [s, open.filter((a) => a.severity === s).length]),
-    ) as Record<Severity, number>;
-  }, [visible]);
+  const severityCounts =
+    (severityQueries.data as Record<Severity, number> | undefined) ??
+    ({ critical: 0, high: 0, normal: 0, low: 0 } as Record<Severity, number>);
+
+  const selected = rows.find((item) => item.id === selectedId) ?? null;
+
+  if (queueQuery.isPending) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-16 text-sm text-ink-500">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        {t('common.loading')}
+      </p>
+    );
+  }
+
+  if (queueQuery.error) {
+    return (
+      <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
+        <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
+        <p dir="auto" className="mt-1 text-xs text-ink-500">
+          {signInErrorMessage(queueQuery.error, t)}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -424,16 +492,16 @@ export function ActionCenterPage({ viewerRole = 'owner' as RoleKey }: { viewerRo
             <p className="mx-auto mt-1 max-w-sm text-xs text-ink-500">{t('actions.empty_hint')}</p>
           </div>
         ) : (
-          <Board actions={rows} now={now} onOpen={setSelected} />
+          <Board actions={rows} now={now} onOpen={(a) => setSelectedId(a.id)} />
         )}
       </section>
 
       {selected ? (
         <ActionDetailPanel
-          action={selected}
+          actionId={selected.id}
           viewerRole={viewerRole}
           now={now}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
         />
       ) : null}
     </div>

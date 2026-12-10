@@ -29,10 +29,12 @@ from app.domains.actions.schemas import (
     ActionPage,
     ActionRead,
     ActionReason,
+    ActionSummaryRead,
     ActionTransitionRead,
 )
 from app.domains.actions.service import (
     ActionError,
+    ActionLabels,
     ActionNotFound,
     ActionService,
     EvidenceRequired,
@@ -113,9 +115,11 @@ async def _scoped(
     return tenant_id, action
 
 
-def _read(action: Action, now) -> ActionRead:
+def _read(action: Action, now, labels: ActionLabels) -> ActionRead:
     model = ActionRead.model_validate(action)
     model.is_overdue = action.is_overdue_at(now)
+    model.assigned_user_name = labels.user(action.assigned_user_id)
+    model.source_label = labels.source(action.source_type, action.source_id)
     return model
 
 
@@ -128,6 +132,7 @@ async def list_actions(
     role: str | None = None,
     mine: bool = False,
     status: str | None = None,
+    severity: str | None = None,
     open_only: bool = True,
     overdue_only: bool = False,
 ) -> ActionPage:
@@ -150,11 +155,13 @@ async def list_actions(
         roles=visible_roles,
         assignee_id=actor.user_id if mine else None,
         status=status,
+        severity=severity,
         open_only=open_only,
         overdue_only=overdue_only,
     )
+    labels = await service.labels(current_tenant_id(actor), result.items)
     return ActionPage(
-        items=[_read(item, result.now) for item in result.items],
+        items=[_read(item, result.now, labels) for item in result.items],
         page=result.page,
         page_size=result.page_size,
         total=result.total,
@@ -185,6 +192,22 @@ async def raise_action(
         raise _raise_action_error(exc) from exc
     await commit_or_raise(service.session)
     return await _detail(service, tenant_id, raised.action)
+
+
+@router.get("/summary", response_model=ActionSummaryRead)
+async def actions_summary(
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.ACTIONS_READ))],
+    service: Annotated[ActionService, Depends(get_action_service)],
+) -> ActionSummaryRead:
+    """Counted over everything in scope, not over the page being shown."""
+    result = await service.summary(current_tenant_id(actor), roles=visible_roles_for(actor))
+    return ActionSummaryRead(
+        open=result.open,
+        overdue=result.overdue,
+        critical=result.critical,
+        awaiting_review=result.awaiting_review,
+        closed_this_week=result.closed_this_week,
+    )
 
 
 @router.get("/{action_id}", response_model=ActionDetail)
@@ -335,14 +358,26 @@ async def _verb(
 
 async def _detail(service: ActionService, tenant_id: UUID, action: Action) -> ActionDetail:
     now = service.now()
+    transitions = await service.history(tenant_id, action.id)
+    evidence = await service.evidence(tenant_id, action.id)
+    labels = await service.labels(tenant_id, [action], transitions=transitions)
+
     model = ActionDetail.model_validate(action)
     model.is_overdue = action.is_overdue_at(now)
-    model.transitions = [
-        ActionTransitionRead.model_validate(item)
-        for item in await service.history(tenant_id, action.id)
-    ]
-    model.evidence = [
-        ActionEvidenceRead.model_validate(item)
-        for item in await service.evidence(tenant_id, action.id)
-    ]
+    model.assigned_user_name = labels.user(action.assigned_user_id)
+    model.source_label = labels.source(action.source_type, action.source_id)
+    model.transitions = [_transition_read(item, labels) for item in transitions]
+    model.evidence = [_evidence_read(item, labels) for item in evidence]
+    return model
+
+
+def _transition_read(item, labels: ActionLabels) -> ActionTransitionRead:
+    model = ActionTransitionRead.model_validate(item)
+    model.actor_name = labels.user(item.actor_id)
+    return model
+
+
+def _evidence_read(item, labels: ActionLabels) -> ActionEvidenceRead:
+    model = ActionEvidenceRead.model_validate(item)
+    model.submitted_by_name = labels.user(item.submitted_by)
     return model

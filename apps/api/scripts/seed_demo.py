@@ -332,6 +332,86 @@ async def _seed_lot(
     return f"{lot.batch_number:<12} {lot.gate:<13} {lot.location:<8} {lot.quantity:>5}"
 
 
+# --------------------------------------------------------------- actions
+
+#: Divergences the depot would actually be chasing on a given morning. Raised
+#: through the service so each one carries its real SLA, owner and severity.
+ACTION_PLANS = [
+    (
+        "quality.storage_condition_mismatch",
+        "Chambre froide 2 : 11,4 °C pendant 2 h 40",
+        "Relevé de la sonde pendant la coupure. Vérifier les lots exposés.",
+        "batch",
+        "INS-2208",
+    ),
+    (
+        "inventory.putaway_incomplete",
+        "Lot rangé en zone vendable sans libération",
+        None,
+        "batch",
+        "AMO-1192",
+    ),
+    (
+        "finance.payment_overdue",
+        "Pharmacie El Nour : 318 400,00 DZD à 52 jours",
+        "Relancer avant blocage du compte.",
+        None,
+        None,
+    ),
+    (
+        "inventory.near_expiry_at_risk",
+        "Céfazoline 1 g : 120 boîtes à 46 jours",
+        "Proposer une remise avant que le stock ne soit perdu.",
+        "batch",
+        "CEF-7740",
+    ),
+    (
+        "desk.staff_reported_error",
+        "Facture SAIDAL 2026-3318 : 12 boîtes de plus que le BL",
+        "Signalé par le comptoir. Écart à trancher avec le fournisseur.",
+        None,
+        None,
+    ),
+]
+
+
+async def _seed_actions(session: AsyncSession, tenant_id: UUID, actor: UUID) -> list[str]:
+    from app.domains.actions.service import ActionService
+    from app.domains.actions.triggers import ActionTrigger
+
+    batches = dict(
+        (
+            await session.execute(
+                text("select batch_number, id from batches where tenant_id = :t").bindparams(
+                    t=tenant_id
+                )
+            )
+        ).all()
+    )
+
+    service = ActionService(session)
+    lines = []
+    for code, title, description, source_type, source_key in ACTION_PLANS:
+        trigger = ActionTrigger(code)
+        source_id = batches.get(source_key) if source_key else None
+        result = await service.raise_action(
+            tenant_id=tenant_id,
+            trigger=trigger,
+            dedupe_key=f"seed:{code}:{source_key or title[:24]}",
+            title=title,
+            description=description,
+            source_type=source_type if source_id else None,
+            source_id=source_id,
+        )
+        if result.created:
+            await service.assign(tenant_id, result.action.id, actor)
+        lines.append(
+            f"{result.action.reference:<8} {'raised' if result.created else 'already there':<14}"
+            f" {code}"
+        )
+    return lines
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(prog="seed_demo")
     parser.add_argument("--tenant-slug", default="at-pharm")
@@ -366,6 +446,9 @@ async def main() -> int:
                         print(f"{lot.batch_number:<12} already there, left alone")
                         continue
                     print(await _seed_lot(session, tenant_id, actor, warehouse, locations, lot))
+
+                for line in await _seed_actions(session, tenant_id, actor):
+                    print(line)
 
                 await session.commit()
     finally:

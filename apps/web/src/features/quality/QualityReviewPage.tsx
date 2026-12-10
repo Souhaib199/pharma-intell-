@@ -186,7 +186,7 @@ export function QualityReviewPage() {
 
   const detailQuery = useQuery({
     queryKey: ['quality', 'batch', selected?.id],
-    queryFn: () => api.get(`/api/v1/quality/batches/${selected!.id}` as '/api/v1/quality/batches'),
+    queryFn: () => api.getAt<ApiBatchDetail>(`/api/v1/quality/batches/${selected!.id}`),
     enabled: Boolean(selected),
   });
 
@@ -234,7 +234,7 @@ export function QualityReviewPage() {
   // The detail carries the inspections, certificates and placements; the
   // queue row carries none of them, and reading an unloaded lot as one with
   // no certificate would offer a release that must not be offered.
-  const detail = detailQuery.data as ApiBatchDetail | undefined;
+  const detail = detailQuery.data;
   const batch = detail && selected && detail.id === selected.id ? toReviewBatch(detail) : null;
   const blockers = batch ? releaseBlockers(batch, confirmed) : [];
   const outcome = batch ? releaseOutcome(batch) : null;
