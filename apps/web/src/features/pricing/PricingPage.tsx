@@ -1,19 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scale, ShieldAlert, TrendingDown } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Loader2, Scale, ShieldAlert, TrendingDown } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
 import { money, pct } from '../../lib/format';
+import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
+import { signInErrorMessage } from '../auth/errors';
+import type { MarginBasis, Origin } from './pricing-data';
 import {
-  DEFAULT_EXPIRY_POLICY,
-  DEFAULT_MARGIN_POLICY,
-  type MarginBasis,
-  type Origin,
-  compareBases,
-  computeMargin,
-  expiryLadder,
-} from './pricing-data';
+  type ApiExpiryQuote,
+  type BasisComparison,
+  type MarginQuote,
+  type Rung,
+  dateInDays,
+  toComparison,
+  toMarginQuote,
+  toRung,
+} from './adapters';
+
+/** The window the ladder previews, in days remaining before expiry. */
+const LADDER_WINDOW_DAYS = 90;
 
 function Field({
   label,
@@ -75,26 +83,63 @@ export function PricingPage() {
   const [dormant, setDormant] = useState(0);
   const [basis, setBasis] = useState<MarginBasis>('cost_markup');
 
-  const input = useMemo(
+  // The body the server prices. Every regulated rule — the ceilings, the
+  // handling criteria, the dormancy cut — lives there, so this screen sends
+  // the inputs and renders the answer rather than keeping its own copy of
+  // décret exécutif 98-44.
+  const body = useMemo(
     () => ({
-      purchasePrice,
+      purchase_price: purchasePrice,
       origin,
       category,
-      criteriaMet: criteria,
-      daysDormant: dormant > 0 ? dormant : null,
+      criteria_met: criteria,
+      days_dormant: dormant > 0 ? dormant : null,
     }),
     [purchasePrice, origin, category, criteria, dormant],
   );
 
-  const result = useMemo(
-    () => computeMargin(input, { ...DEFAULT_MARGIN_POLICY, basis }),
-    [input, basis],
-  );
-  const both = useMemo(() => compareBases(input), [input]);
-  const ladder = useMemo(
-    () => expiryLadder(90, result.sellingPrice, purchasePrice, DEFAULT_EXPIRY_POLICY),
-    [result.sellingPrice, purchasePrice],
-  );
+  const marginQuery = useQuery({
+    queryKey: ['pricing', 'margin', body, basis],
+    queryFn: async () =>
+      toMarginQuote(await api.post('/api/v1/pricing/margin/quote', { ...body, basis })),
+  });
+
+  const compareQuery = useQuery({
+    queryKey: ['pricing', 'compare', body],
+    queryFn: async () => toComparison(await api.post('/api/v1/pricing/margin/compare', body)),
+  });
+
+  const result: MarginQuote = marginQuery.data ?? {
+    purchasePrice,
+    sellingPrice: 0,
+    appliedRate: 0,
+    requestedRate: 0,
+    ceilingRate: null,
+    cappedByRegulation: false,
+    reducedForDormancy: false,
+    grossProfit: 0,
+    marginOnSale: 0,
+  };
+  const both: BasisComparison = compareQuery.data ?? { cost: 0, sale: 0, difference: 0 };
+
+  const ladderQuery = useQuery({
+    queryKey: ['pricing', 'expiry', result.sellingPrice, purchasePrice],
+    // A list price at or below cost has no margin to discount, and the
+    // server says so with a 400 rather than inventing a ladder.
+    enabled: result.sellingPrice > purchasePrice,
+    queryFn: async () => {
+      const quote = (await api.post('/api/v1/pricing/expiry/quote', {
+        list_price: result.sellingPrice,
+        purchase_price: purchasePrice,
+        expiry_date: dateInDays(LADDER_WINDOW_DAYS),
+        window_days: LADDER_WINDOW_DAYS,
+      })) as ApiExpiryQuote;
+      return quote.ladder.map(toRung);
+    },
+  });
+
+  const ladder: Rung[] = ladderQuery.data ?? [];
+  const pricingError = marginQuery.error ?? compareQuery.error ?? ladderQuery.error;
   // Once the floor bites the price stops moving, and six identical rows
   // say less than one row that says so. On a regulated line capped at 10%
   // that happens at the first step, which is itself the finding: there is
@@ -107,6 +152,23 @@ export function PricingPage() {
 
   return (
     <div className="space-y-4">
+      {pricingError ? (
+        <p
+          role="alert"
+          dir="auto"
+          className="flex items-start gap-2 rounded-(--radius-card) bg-danger-100 px-4 py-3 text-xs text-danger-700"
+        >
+          <ShieldAlert className="mt-px size-4 shrink-0" aria-hidden />
+          {signInErrorMessage(pricingError, t)}
+        </p>
+      ) : null}
+      {marginQuery.isPending ? (
+        <p className="flex items-center gap-2 text-xs text-ink-500">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          {t('common.loading')}
+        </p>
+      ) : null}
+
       {/* The question that is actually blocking the business, at the top of
           the screen, with both answers priced. */}
       <section className="overflow-hidden rounded-(--radius-card) bg-navy-950 shadow-(--shadow-card)">
@@ -121,8 +183,8 @@ export function PricingPage() {
           <div className="flex items-end gap-5">
             {(
               [
-                ['cost_markup', both.cost_markup],
-                ['sale_margin', both.sale_margin],
+                ['cost_markup', both.cost],
+                ['sale_margin', both.sale],
               ] as const
             ).map(([key, value]) => (
               <button
@@ -202,10 +264,12 @@ export function PricingPage() {
               className="w-full accent-brand-600"
               dir="ltr"
             />
+            {/* Just the count. What the criteria add, what was asked for
+                and what the ceiling allowed are all stated in the results
+                panel; repeating a rate here invited a fourth number that
+                disagreed with the other three. */}
             <span className="mt-1 block text-xs text-ink-500 tabular-nums">
-              <bdi>
-                {criteria} · +{pct(DEFAULT_MARGIN_POLICY.criterionRate * criteria)}
-              </bdi>
+              <bdi>{criteria}</bdi>
             </span>
           </Field>
 
