@@ -20,6 +20,7 @@ from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
+from app.domains.logistics.proof_service import DeliveryProofService
 from app.domains.logistics.service import LogisticsService
 from app.domains.notifications.service import NotificationService
 from app.domains.orders.service import OrderService
@@ -286,6 +287,13 @@ def get_notification_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> NotificationService:
     return NotificationService(session, actor.user_id)
+
+
+def get_delivery_proof_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> DeliveryProofService:
+    return DeliveryProofService(session, actor.user_id)
 
 
 def get_action_service(

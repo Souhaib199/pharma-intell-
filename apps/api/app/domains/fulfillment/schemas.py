@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -170,3 +171,46 @@ class DeliveryPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class ProofLineCount(BaseModel):
+    batch_id: UUID
+    received_quantity: int = Field(ge=0)
+
+
+class DeliveryProofCreate(BaseModel):
+    """What the driver's device, or the pharmacist's portal, sends back.
+
+    A lot left out of `counted` is treated as received in full: counting
+    silence as a total shortage would turn every partly completed form into
+    a fictional dispute.
+    """
+
+    source: Literal["driver_device", "pharmacy_portal", "order_desk"]
+    received_by_name: str = Field(min_length=2, max_length=160)
+    received_by_capacity: Literal["pharmacist", "pharmacy_employee", "owner", "other"]
+    counted: list[ProofLineCount] = Field(default_factory=list, max_length=200)
+    signature_document_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DeliveryProofLineRead(BaseModel):
+    product_id: UUID
+    batch_id: UUID
+    expected_quantity: int
+    received_quantity: int
+    shortfall: int
+
+
+class DeliveryProofRead(BaseModel):
+    id: UUID
+    delivery_id: UUID
+    source: str
+    received_by_name: str
+    received_by_capacity: str
+    signature_document_id: UUID | None
+    received_at: datetime
+    notes: str | None
+    accepted_in_full: bool
+    shortfall: int
+    lines: list[DeliveryProofLineRead]

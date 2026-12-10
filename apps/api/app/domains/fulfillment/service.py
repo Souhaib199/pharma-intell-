@@ -32,6 +32,7 @@ from app.domains.orders.models import (
     SalesOrder,
     SalesOrderLine,
 )
+from app.domains.orders.progress import refresh_order_status
 from app.domains.pharmacies.models import Pharmacy
 from app.services.audit import AuditService
 
@@ -221,6 +222,11 @@ class FulfillmentService:
             )
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.FULFILLMENT_CREATED, fulfillment.id)
+        # The order the pharmacy is watching has to move too. Before this,
+        # the five downstream statuses were declared and never written, so
+        # the portal read "confirmed" from ordering until long after the
+        # boxes were on the counter.
+        await refresh_order_status(self.session, tenant_id, order.id)
         await self._record(tenant_id, AuditActionCode.FULFILLMENT_COMPLETED, fulfillment.id)
         await self._notify_portal(
             tenant_id,

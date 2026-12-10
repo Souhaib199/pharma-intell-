@@ -575,6 +575,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{delivery_id}/proof': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Delivery Proof */
+    get: operations['get_delivery_proof_api_v1_deliveries__delivery_id__proof_get'];
+    put?: never;
+    /** Record Delivery Proof */
+    post: operations['record_delivery_proof_api_v1_deliveries__delivery_id__proof_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{delivery_id}/ready': {
     parameters: {
       query?: never;
@@ -4117,6 +4135,7 @@ export interface components {
       | 'finance.credit_limit_exceeded'
       | 'finance.payment_overdue'
       | 'logistics.delivery_failed'
+      | 'logistics.delivery_short_received'
       | 'desk.staff_reported_error';
     /**
      * AdjustmentDirection
@@ -4946,6 +4965,87 @@ export interface components {
       page_size: number;
       /** Total */
       total: number;
+    };
+    /**
+     * DeliveryProofCreate
+     * @description What the driver's device, or the pharmacist's portal, sends back.
+     *
+     *     A lot left out of `counted` is treated as received in full: counting
+     *     silence as a total shortage would turn every partly completed form into
+     *     a fictional dispute.
+     */
+    DeliveryProofCreate: {
+      /** Counted */
+      counted?: components['schemas']['ProofLineCount'][];
+      /** Notes */
+      notes?: string | null;
+      /**
+       * Received By Capacity
+       * @enum {string}
+       */
+      received_by_capacity: 'pharmacist' | 'pharmacy_employee' | 'owner' | 'other';
+      /** Received By Name */
+      received_by_name: string;
+      /** Signature Document Id */
+      signature_document_id?: string | null;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: 'driver_device' | 'pharmacy_portal' | 'order_desk';
+    };
+    /** DeliveryProofLineRead */
+    DeliveryProofLineRead: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Expected Quantity */
+      expected_quantity: number;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Received Quantity */
+      received_quantity: number;
+      /** Shortfall */
+      shortfall: number;
+    };
+    /** DeliveryProofRead */
+    DeliveryProofRead: {
+      /** Accepted In Full */
+      accepted_in_full: boolean;
+      /**
+       * Delivery Id
+       * Format: uuid
+       */
+      delivery_id: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Lines */
+      lines: components['schemas']['DeliveryProofLineRead'][];
+      /** Notes */
+      notes: string | null;
+      /**
+       * Received At
+       * Format: date-time
+       */
+      received_at: string;
+      /** Received By Capacity */
+      received_by_capacity: string;
+      /** Received By Name */
+      received_by_name: string;
+      /** Shortfall */
+      shortfall: number;
+      /** Signature Document Id */
+      signature_document_id: string | null;
+      /** Source */
+      source: string;
     };
     /** DeliveryRead */
     DeliveryRead: {
@@ -7631,6 +7731,16 @@ export interface components {
       storage_class?: components['schemas']['StorageClass'] | null;
       /** Strength */
       strength?: string | null;
+    };
+    /** ProofLineCount */
+    ProofLineCount: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Received Quantity */
+      received_quantity: number;
     };
     /** PurchaseOrderCreate */
     PurchaseOrderCreate: {
@@ -11493,6 +11603,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DeliveryRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_delivery_proof_api_v1_deliveries__delivery_id__proof_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        delivery_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryProofRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  record_delivery_proof_api_v1_deliveries__delivery_id__proof_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        delivery_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeliveryProofCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryProofRead'];
         };
       };
       /** @description Validation Error */

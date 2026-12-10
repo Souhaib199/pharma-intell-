@@ -14,7 +14,7 @@ from app.domains.inventory.gates import (
     GateFailure,
     LocationConditions,
     evaluate,
-    sellable_quantity,
+    gated_availability,
 )
 
 TODAY = date(2026, 12, 10)
@@ -143,29 +143,82 @@ def test_a_sellable_verdict_has_no_reason() -> None:
 # ------------------------------------------------------------- quantities
 
 
-def test_reserved_stock_is_not_offered_twice() -> None:
-    """A recompute that returned the whole on-hand figure would promise the
-    same boxes to a second customer, and that only surfaces at the bay."""
+def test_a_gate_recompute_never_resurrects_picked_stock() -> None:
+    """Picking decrements quantity and available together, so a row
+    mid-dispatch legitimately sits below its on-hand figure. Recomputing
+    from on-hand would put boxes already on a van back on sale."""
     assert (
-        sellable_quantity(
-            on_hand=240,
-            reserved=90,
+        gated_availability(
+            on_hand=150,
+            current_available=60,
             batch=batch(),
             location=location(),
             storage_class="ambient",
             today=TODAY,
         )
-        == 150
+        == 60
     )
 
 
-def test_over_reserved_stock_floors_at_zero_rather_than_going_negative() -> None:
+def test_a_gate_recompute_does_not_subtract_reservations() -> None:
+    """allocate_order subtracts active reservations from this column when it
+    looks for stock. Taking them off here as well would read 240 on hand
+    with 90 reserved as 150 once and 60 the next time anything touched the
+    row — the same boxes promised twice."""
     assert (
-        sellable_quantity(
-            on_hand=10,
-            reserved=25,
+        gated_availability(
+            on_hand=240,
+            current_available=240,
             batch=batch(),
             location=location(),
+            storage_class="ambient",
+            today=TODAY,
+        )
+        == 240
+    )
+
+
+def test_a_partial_acceptance_survives_release() -> None:
+    """Supplier QC accepts part of a receipt by raising availability
+    directly. Release must not quietly let the rest out."""
+    assert (
+        gated_availability(
+            on_hand=240,
+            current_available=200,
+            releasing=True,
+            batch=batch(),
+            location=location(),
+            storage_class="ambient",
+            today=TODAY,
+        )
+        == 200
+    )
+
+
+def test_release_opens_a_row_that_quarantine_held_at_zero() -> None:
+    assert (
+        gated_availability(
+            on_hand=240,
+            current_available=0,
+            releasing=True,
+            batch=batch(),
+            location=location(),
+            storage_class="ambient",
+            today=TODAY,
+        )
+        == 240
+    )
+
+
+def test_release_cannot_open_a_row_a_gate_still_blocks() -> None:
+    """A released batch in the quarantine bay is still not on a pick face."""
+    assert (
+        gated_availability(
+            on_hand=240,
+            current_available=0,
+            releasing=True,
+            batch=batch(),
+            location=location(purpose="quarantine"),
             storage_class="ambient",
             today=TODAY,
         )
@@ -175,15 +228,30 @@ def test_over_reserved_stock_floors_at_zero_rather_than_going_negative() -> None
 
 def test_a_failed_gate_makes_the_whole_quantity_unsellable() -> None:
     assert (
-        sellable_quantity(
+        gated_availability(
             on_hand=240,
-            reserved=0,
+            current_available=240,
             batch=batch(quality_status="quarantined"),
             location=location(),
             storage_class="ambient",
             today=TODAY,
         )
         == 0
+    )
+
+
+def test_availability_is_clamped_to_what_is_physically_there() -> None:
+    """Defence against an earlier bug writing a figure above on-hand."""
+    assert (
+        gated_availability(
+            on_hand=10,
+            current_available=25,
+            batch=batch(),
+            location=location(),
+            storage_class="ambient",
+            today=TODAY,
+        )
+        == 10
     )
 
 

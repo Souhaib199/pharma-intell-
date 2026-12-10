@@ -265,7 +265,7 @@ class QualityService:
         # name. Before this line the batch was marked released, a
         # notification said the lot was sellable, and every box stayed at
         # zero available because nothing recomputed the balance.
-        moved = await self.availability.recompute_batch(tenant_id, batch.id)
+        moved = await self.availability.recompute_batch(tenant_id, batch.id, releasing=True)
         await self._audit(tenant_id, AuditActionCode.BATCH_RELEASED, batch.id)
         await self._notify(
             tenant_id,

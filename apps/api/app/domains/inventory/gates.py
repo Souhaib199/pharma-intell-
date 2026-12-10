@@ -20,9 +20,8 @@ The gates, and what each one is actually protecting:
                 something says otherwise, and the only thing that can say
                 otherwise is this.
 
-Availability is derived, never set by hand: `sellable_quantity` is the
-whole of the rule, and every caller that moves stock asks it rather than
-deciding for itself.
+`gated_availability` is the whole of the rule, and every caller that moves
+stock asks it rather than deciding for itself.
 """
 
 from dataclasses import dataclass
@@ -139,25 +138,47 @@ def evaluate(
     return GateVerdict(sellable=not failures, failures=tuple(failures))
 
 
-def sellable_quantity(
+def gated_availability(
     *,
     on_hand: int,
-    reserved: int,
+    current_available: int,
     batch: BatchCondition,
     location: LocationConditions,
     storage_class: str,
     today: date,
+    releasing: bool = False,
 ) -> int:
-    """How much of `on_hand` a picker may be sent for.
+    """What `available_quantity` should be after a gate is re-evaluated.
 
-    Reserved stock is subtracted rather than ignored: a recompute that
-    returns the whole on-hand figure would hand the same boxes to a second
-    customer, which is the quiet kind of bug that only shows up at the
-    loading bay.
+    This clamps down and, on an explicit release, opens up. It deliberately
+    does not recompute availability from `on_hand`, because availability is
+    not a function of it:
+
+      * Picking decrements `quantity` *and* `available_quantity` together,
+        so a row mid-dispatch legitimately has available below on-hand.
+        Recomputing from on-hand would resurrect stock already on a van.
+
+      * Supplier QC accepts part of a receipt by incrementing
+        `available_quantity` directly. Recomputing would release the part
+        that was never accepted.
+
+      * Reservations are *not* subtracted here. `allocate_order` subtracts
+        active reservations from this column when it looks for stock, so
+        taking them off again would hand out the same boxes twice —
+        two hundred and forty on hand with ninety reserved would read as a
+        hundred and fifty once and sixty the next time something touched
+        the row.
+
+    `releasing` is the one case where availability may rise: a batch coming
+    out of quarantine has never been picked, because it was never sellable.
+    Even then a partial acceptance already recorded on the row wins, which
+    is why the rise only applies when the row sits at zero.
     """
     if not evaluate(batch, location, storage_class, today).sellable:
         return 0
-    return max(on_hand - reserved, 0)
+    if releasing and current_available == 0:
+        return max(on_hand, 0)
+    return max(min(current_available, on_hand), 0)
 
 
 #: Which Action a failed gate should raise. Keeping this mapping beside the

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.dependencies import (
     get_deletion_service,
+    get_delivery_proof_service,
     get_logistics_service,
     require_csrf_token,
     require_permission,
@@ -15,6 +16,9 @@ from app.core.errors import ApplicationError
 from app.domains.fulfillment.schemas import (
     DeliveryCreate,
     DeliveryPage,
+    DeliveryProofCreate,
+    DeliveryProofLineRead,
+    DeliveryProofRead,
     DeliveryRead,
     DeliveryUpdate,
     VehicleCreate,
@@ -23,6 +27,13 @@ from app.domains.fulfillment.schemas import (
     VehicleUpdate,
 )
 from app.domains.logistics.models import DeliveryStatus, VehicleStatus
+from app.domains.logistics.proof_service import (
+    CountedLine,
+    DeliveryProofService,
+    ProofConflict,
+    ProofNotFound,
+    ProofRecord,
+)
 from app.domains.logistics.service import (
     DeliveryRecord,
     LogisticsConflict,
@@ -286,3 +297,85 @@ async def cancel_delivery(
     return await _transition(
         service, current_tenant_id(actor), delivery_id, service.cancel_delivery
     )
+
+
+def _proof_read(record: ProofRecord) -> DeliveryProofRead:
+    return DeliveryProofRead(
+        id=record.proof.id,
+        delivery_id=record.proof.delivery_id,
+        source=record.proof.source,
+        received_by_name=record.proof.received_by_name,
+        received_by_capacity=record.proof.received_by_capacity,
+        signature_document_id=record.proof.signature_document_id,
+        received_at=record.proof.received_at,
+        notes=record.proof.notes,
+        accepted_in_full=record.accepted_in_full,
+        shortfall=record.shortfall,
+        lines=[
+            DeliveryProofLineRead(
+                product_id=line.product_id,
+                batch_id=line.batch_id,
+                expected_quantity=line.expected_quantity,
+                received_quantity=line.received_quantity,
+                shortfall=line.shortfall,
+            )
+            for line in record.lines
+        ],
+    )
+
+
+def _raise_proof_error(exc: Exception) -> None:
+    if isinstance(exc, ProofNotFound):
+        raise ApplicationError(
+            code="not_found", message="Resource not found", status_code=HTTPStatus.NOT_FOUND
+        ) from exc
+    if isinstance(exc, ProofConflict):
+        raise ApplicationError(
+            code="conflict", message=str(exc), status_code=HTTPStatus.CONFLICT
+        ) from exc
+    raise exc
+
+
+@router.post(
+    "/deliveries/{delivery_id}/proof",
+    response_model=DeliveryProofRead,
+    status_code=HTTPStatus.CREATED,
+)
+async def record_delivery_proof(
+    delivery_id: UUID,
+    payload: DeliveryProofCreate,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.DELIVERIES_MANAGE))],
+    service: Annotated[DeliveryProofService, Depends(get_delivery_proof_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> DeliveryProofRead:
+    try:
+        record = await service.record(
+            current_tenant_id(actor),
+            delivery_id,
+            source=payload.source,
+            received_by_name=payload.received_by_name,
+            received_by_capacity=payload.received_by_capacity,
+            counted=[
+                CountedLine(batch_id=item.batch_id, received_quantity=item.received_quantity)
+                for item in payload.counted
+            ],
+            signature_document_id=payload.signature_document_id,
+            notes=payload.notes,
+        )
+        await commit_or_raise(service.session)
+    except Exception as exc:
+        _raise_proof_error(exc)
+    return _proof_read(record)
+
+
+@router.get("/deliveries/{delivery_id}/proof", response_model=DeliveryProofRead)
+async def get_delivery_proof(
+    delivery_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.DELIVERIES_READ))],
+    service: Annotated[DeliveryProofService, Depends(get_delivery_proof_service)],
+) -> DeliveryProofRead:
+    try:
+        record = await service.get(current_tenant_id(actor), delivery_id)
+    except Exception as exc:
+        _raise_proof_error(exc)
+    return _proof_read(record)

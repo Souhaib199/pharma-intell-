@@ -373,3 +373,25 @@ async def test_a_controlled_substance_needs_a_secure_location(session, tenant, a
     assert moved.available_quantity == 240
     stayed = await _balance(session, tenant, batch.id, shelf.id)
     assert stayed.quantity == 0
+
+
+async def test_a_gate_recompute_leaves_picked_stock_alone(session, tenant, actor) -> None:
+    """Picking takes quantity and availability down together. A recompute
+    that rebuilt availability from on-hand would put boxes already staged
+    for a van back on the shelf."""
+    warehouse = await _warehouse(session, tenant)
+    location = await _location(session, tenant, warehouse, code="A-03")
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, location, product)
+    await _release(session, tenant, actor, batch)
+
+    balance = await _balance(session, tenant, batch.id)
+    balance.quantity -= 90
+    balance.available_quantity -= 90
+    await session.flush()
+
+    await AvailabilityService(session).recompute_batch(tenant, batch.id)
+
+    balance = await _balance(session, tenant, batch.id)
+    assert balance.quantity == 150
+    assert balance.available_quantity == 150

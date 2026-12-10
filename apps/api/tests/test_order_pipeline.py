@@ -1,0 +1,574 @@
+"""Order to doorstep: reserve, pick, load, deliver, prove it.
+
+One test walks the whole chain and asserts what the stock does at each
+step, because the failures that matter here are the ones where a step
+succeeds and the stock does not move with it — an order marked delivered
+while the boxes are still on the shelf, or a reservation that outlives the
+order it was taken for.
+"""
+
+import os
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.db.metadata  # noqa: F401  (registers every model)
+from app.core.config import get_settings
+from app.db.session import create_db_engine, create_session_factory
+from app.db.tenancy import tenant_scope
+from app.domains.catalog.models import Product, ProductStatus
+from app.domains.fulfillment.models import FulfillmentStatus
+from app.domains.fulfillment.schemas import FulfillmentCreate
+from app.domains.fulfillment.service import FulfillmentService
+from app.domains.inventory.models import (
+    InventoryBalance,
+    LocationStatus,
+    LocationType,
+    StockLocation,
+    Warehouse,
+    WarehouseStatus,
+)
+from app.domains.inventory.schemas import StockReceiptCreate
+from app.domains.inventory.service import InventoryService
+from app.domains.logistics.models import DeliveryStatus
+from app.domains.logistics.proof_service import (
+    CountedLine,
+    DeliveryProofService,
+    ProofConflict,
+)
+from app.domains.logistics.schemas import DeliveryCreate, VehicleCreate
+from app.domains.logistics.service import LogisticsService
+from app.domains.orders.models import (
+    AllocationStatus,
+    InventoryReservation,
+    OrderStatus,
+    ReservationStatus,
+)
+from app.domains.orders.schemas import OrderCreate, OrderLineCreate, PriceCreate
+from app.domains.orders.service import InsufficientStock, OrderService
+from app.domains.pharmacies.models import Pharmacy
+from app.domains.quality.models import InspectionStatus, QualityInspection
+from app.domains.quality.service import QualityService
+from app.domains.users.models import User
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+POSTGRES = DATABASE_URL.startswith(("postgresql://", "postgresql+"))
+
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.skipif(not POSTGRES, reason="requires a live PostgreSQL"),
+]
+
+
+@pytest.fixture
+async def session():
+    engine = create_db_engine(DATABASE_URL)
+    factory = create_session_factory(engine)
+    async with factory() as s:
+        yield s
+        await s.rollback()
+    await engine.dispose()
+
+
+@pytest.fixture
+async def tenant(session: AsyncSession):
+    tenant_id = uuid4()
+    await session.execute(
+        text(
+            "insert into tenants (id, legal_name, display_name, slug, status, "
+            "country_code, default_currency_code, default_timezone, "
+            "created_at, updated_at) "
+            "values (:id, :name, :name, :slug, 'active', 'DZ', 'DZD', "
+            "'Africa/Algiers', now(), now())"
+        ),
+        {"id": tenant_id, "name": f"Pipe {tenant_id.hex[:6]}", "slug": f"pipe-{tenant_id.hex[:8]}"},
+    )
+    await session.flush()
+    async with tenant_scope(session, tenant_id):
+        yield tenant_id
+
+
+@pytest.fixture
+async def actor(session: AsyncSession, tenant):
+    handle = uuid4().hex[:8]
+    user = User(
+        tenant_id=tenant,
+        email=f"desk-{handle}@atpharm.dz",
+        normalized_email=f"desk-{handle}@atpharm.dz",
+        first_name="Nadia",
+        last_name="Chérif",
+    )
+    session.add(user)
+    await session.flush()
+    return user.id
+
+
+class Depot:
+    """Everything a sale needs standing behind it, built once per test."""
+
+    def __init__(self, session, tenant, actor):
+        self.session = session
+        self.tenant = tenant
+        self.actor = actor
+
+    async def build(self, *, on_hand: int = 240, storage_class: str = "ambient"):
+        self.warehouse = Warehouse(
+            tenant_id=self.tenant,
+            warehouse_code=f"W{uuid4().hex[:6].upper()}",
+            name="Dépôt Alger",
+            status=WarehouseStatus.ACTIVE.value,
+            country_code="DZ",
+        )
+        self.session.add(self.warehouse)
+        await self.session.flush()
+
+        self.location = StockLocation(
+            tenant_id=self.tenant,
+            warehouse_id=self.warehouse.id,
+            location_code=f"A03-{uuid4().hex[:4].upper()}",
+            name="A-03",
+            location_type=LocationType.STORAGE.value,
+            status=LocationStatus.ACTIVE.value,
+            temperature_class="ambient",
+        )
+        self.product = Product(
+            tenant_id=self.tenant,
+            product_code=f"P{uuid4().hex[:8].upper()}",
+            commercial_name="Amoxicilline 500 mg",
+            category="medicine",
+            storage_class=storage_class,
+            status=ProductStatus.ACTIVE.value,
+        )
+        self.pharmacy = Pharmacy(
+            tenant_id=self.tenant,
+            legal_name="Pharmacie Ibn Sina",
+            customer_code=f"PH{uuid4().hex[:6].upper()}",
+        )
+        self.session.add_all([self.location, self.product, self.pharmacy])
+        await self.session.flush()
+
+        self.orders = OrderService(self.session, actor_user_id=self.actor)
+        await self.orders.create_price(
+            self.tenant,
+            PriceCreate(
+                product_id=self.product.id,
+                currency_code="DZD",
+                unit_price=Decimal("1840.00"),
+                effective_from=date.today() - timedelta(days=1),
+            ),
+        )
+
+        inventory = InventoryService(self.session, actor_user_id=self.actor)
+        receipt = await inventory.receive_stock(
+            self.tenant,
+            StockReceiptCreate(
+                warehouse_id=self.warehouse.id,
+                location_id=self.location.id,
+                product_id=self.product.id,
+                quantity=on_hand,
+                batch_number=f"AMX-{uuid4().hex[:6].upper()}",
+                expiry_date=date.today() + timedelta(days=540),
+                reference="BL-SAIDAL-2026-3318",
+            ),
+        )
+        self.batch = receipt.balances[0].batch
+        await self.session.flush()
+        return self
+
+    async def release(self):
+        self.session.add(
+            QualityInspection(
+                tenant_id=self.tenant,
+                batch_id=self.batch.id,
+                product_id=self.product.id,
+                test_type="identity",
+                status=InspectionStatus.PASSED.value,
+                test_date=datetime.now(UTC),
+                created_by=self.actor,
+            )
+        )
+        await self.session.flush()
+        quality = QualityService(self.session, actor_user_id=self.actor, settings=get_settings())
+        await quality.start_review(self.tenant, self.batch.id)
+        await quality.release_batch(self.tenant, self.batch.id)
+
+    async def order(self, quantity: int):
+        return await self.orders.create_order(
+            self.tenant,
+            self.actor,
+            OrderCreate(
+                pharmacy_id=self.pharmacy.id,
+                lines=[OrderLineCreate(product_id=self.product.id, quantity=quantity)],
+            ),
+        )
+
+    async def balance(self) -> InventoryBalance:
+        return await self.session.scalar(
+            select(InventoryBalance).where(
+                InventoryBalance.tenant_id == self.tenant,
+                InventoryBalance.batch_id == self.batch.id,
+            )
+        )
+
+    async def reservations(self, order_id):
+        return list(
+            await self.session.scalars(
+                select(InventoryReservation).where(
+                    InventoryReservation.tenant_id == self.tenant,
+                    InventoryReservation.order_id == order_id,
+                )
+            )
+        )
+
+
+@pytest.fixture
+async def depot(session, tenant, actor):
+    return await Depot(session, tenant, actor).build()
+
+
+# ------------------------------------------------------------ the whole run
+
+
+async def test_an_order_travels_from_the_desk_to_the_doorstep(depot, session) -> None:
+    await depot.release()
+    assert (await depot.balance()).available_quantity == 240
+
+    record = await depot.order(90)
+    assert record.order.status == OrderStatus.DRAFT.value
+
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    allocated = await depot.orders.allocate_order(depot.tenant, record.order.id)
+    assert allocated.order.allocation_status == AllocationStatus.ALLOCATED.value
+
+    # Reserving promises stock without moving it. The boxes are still on the
+    # shelf and still counted, which is what lets a reservation be released.
+    reservations = await depot.reservations(record.order.id)
+    assert [r.quantity for r in reservations] == [90]
+    balance = await depot.balance()
+    assert balance.quantity == 240
+    assert balance.available_quantity == 240
+
+    # Picking is where the stock actually leaves the shelf.
+    fulfillment = await FulfillmentService(session, actor_user_id=depot.actor).fulfill_order(
+        depot.tenant, record.order.id, FulfillmentCreate(warehouse_id=depot.warehouse.id)
+    )
+    balance = await depot.balance()
+    assert balance.quantity == 150
+    assert balance.available_quantity == 150
+    assert [r.status for r in await depot.reservations(record.order.id)] == [
+        ReservationStatus.CONSUMED.value
+    ]
+
+    logistics = LogisticsService(session, actor_user_id=depot.actor)
+    vehicle = await logistics.create_vehicle(
+        depot.tenant,
+        VehicleCreate(
+            vehicle_code=f"V{uuid4().hex[:5].upper()}",
+            registration_plate="16-1234-119",
+            vehicle_type="camionnette frigorifique",
+        ),
+    )
+    delivery = await logistics.create_delivery(
+        depot.tenant,
+        DeliveryCreate(fulfillment_id=fulfillment.fulfillment.id, planned_date=date.today()),
+    )
+    await logistics.update_delivery(
+        depot.tenant, delivery.delivery.id, _assign(vehicle.id, depot.actor)
+    )
+    await logistics.ready_delivery(depot.tenant, delivery.delivery.id)
+    await logistics.dispatch_delivery(depot.tenant, delivery.delivery.id)
+    delivered = await logistics.deliver_delivery(depot.tenant, delivery.delivery.id)
+
+    assert delivered.delivery.status == DeliveryStatus.DELIVERED.value
+    assert delivered.fulfillment.status == FulfillmentStatus.DELIVERED.value
+
+    # And the order the pharmacy is watching has to say so too.
+    final = await depot.orders.get_order(depot.tenant, record.order.id)
+    assert final.order.status == OrderStatus.DELIVERED.value
+
+
+def _assign(vehicle_id, driver_id):
+    from app.domains.logistics.schemas import DeliveryUpdate
+
+    return DeliveryUpdate(vehicle_id=vehicle_id, driver_user_id=driver_id)
+
+
+# ------------------------------------------------------------- reservations
+
+
+async def test_unreleased_stock_cannot_be_allocated(depot) -> None:
+    """Gate two, seen from the order desk: a quarantined batch is not
+    stock you can promise anyone."""
+    record = await depot.order(90)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    with pytest.raises(InsufficientStock):
+        await depot.orders.allocate_order(depot.tenant, record.order.id)
+
+
+async def test_two_orders_cannot_be_promised_the_same_boxes(depot) -> None:
+    """The reservation overlay earning its keep: 240 on hand, 200 promised,
+    the next order for 100 has to fail rather than oversell."""
+    await depot.release()
+    first = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, first.order.id)
+    await depot.orders.confirm_order(depot.tenant, first.order.id)
+    await depot.orders.allocate_order(depot.tenant, first.order.id)
+
+    second = await depot.order(100)
+    await depot.orders.submit_order(depot.tenant, second.order.id)
+    await depot.orders.confirm_order(depot.tenant, second.order.id)
+    with pytest.raises(InsufficientStock):
+        await depot.orders.allocate_order(depot.tenant, second.order.id)
+
+
+async def test_cancelling_an_order_gives_the_stock_back(depot) -> None:
+    await depot.release()
+    record = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+    await depot.orders.cancel_order(depot.tenant, record.order.id)
+
+    assert [r.status for r in await depot.reservations(record.order.id)] == [
+        ReservationStatus.RELEASED.value
+    ]
+
+    # And the freed stock is allocatable again, which is the part that
+    # matters: a released reservation that still counted against
+    # availability would quietly shrink the depot every cancellation.
+    nxt = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, nxt.order.id)
+    await depot.orders.confirm_order(depot.tenant, nxt.order.id)
+    await depot.orders.allocate_order(depot.tenant, nxt.order.id)
+    assert [r.quantity for r in await depot.reservations(nxt.order.id)] == [200]
+
+
+async def test_a_reservation_survives_a_gate_recompute(depot, session) -> None:
+    """The double-count this guards against: allocate_order subtracts active
+    reservations from available_quantity when it hunts for stock. If a
+    recompute also baked them into the column, 240 on hand with 90 reserved
+    would read as 150 once and 60 the next time anything touched the row,
+    and the same boxes would be promised to two pharmacies."""
+    from app.domains.inventory.service import AvailabilityService
+
+    await depot.release()
+    record = await depot.order(90)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+
+    # Anything at all that re-evaluates the gates: a put-away elsewhere, a
+    # nightly sweep, a second release.
+    await AvailabilityService(session).recompute_batch(depot.tenant, depot.batch.id)
+
+    assert (await depot.balance()).available_quantity == 240
+
+    # 240 on hand, 90 promised: 150 left, so 150 allocates and 151 must not.
+    nxt = await depot.order(150)
+    await depot.orders.submit_order(depot.tenant, nxt.order.id)
+    await depot.orders.confirm_order(depot.tenant, nxt.order.id)
+    await depot.orders.allocate_order(depot.tenant, nxt.order.id)
+    assert [r.quantity for r in await depot.reservations(nxt.order.id)] == [150]
+
+
+# ------------------------------------------------------------ proof of delivery
+
+
+async def _to_the_door(depot, session, quantity: int = 90):
+    """Everything up to a van outside a pharmacy."""
+    await depot.release()
+    record = await depot.order(quantity)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+    fulfillment = await FulfillmentService(session, actor_user_id=depot.actor).fulfill_order(
+        depot.tenant, record.order.id, FulfillmentCreate(warehouse_id=depot.warehouse.id)
+    )
+    logistics = LogisticsService(session, actor_user_id=depot.actor)
+    vehicle = await logistics.create_vehicle(
+        depot.tenant,
+        VehicleCreate(
+            vehicle_code=f"V{uuid4().hex[:5].upper()}",
+            registration_plate="16-1234-119",
+            vehicle_type="camionnette frigorifique",
+        ),
+    )
+    delivery = await logistics.create_delivery(
+        depot.tenant,
+        DeliveryCreate(fulfillment_id=fulfillment.fulfillment.id, planned_date=date.today()),
+    )
+    await logistics.update_delivery(
+        depot.tenant, delivery.delivery.id, _assign(vehicle.id, depot.actor)
+    )
+    await logistics.ready_delivery(depot.tenant, delivery.delivery.id)
+    await logistics.dispatch_delivery(depot.tenant, delivery.delivery.id)
+    return record, delivery.delivery.id
+
+
+async def test_a_full_count_closes_the_delivery_clean(depot, session) -> None:
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+
+    proof = await proofs.record(
+        depot.tenant,
+        delivery_id,
+        source="driver_device",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[CountedLine(batch_id=depot.batch.id, received_quantity=90)],
+    )
+
+    assert proof.accepted_in_full
+    assert proof.shortfall == 0
+    assert [line.expected_quantity for line in proof.lines] == [90]
+    assert await _open_actions(session, depot.tenant, "logistics.delivery_short_received") == 0
+
+
+async def test_a_short_count_records_the_gap_and_raises_it_to_the_desk(depot, session) -> None:
+    """The reason proof of delivery exists. Confirmed as a boolean, eleven
+    missing boxes surface two weeks later as a disputed invoice; counted lot
+    by lot, they are a number with an owner and a clock on it."""
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+
+    proof = await proofs.record(
+        depot.tenant,
+        delivery_id,
+        source="pharmacy_portal",
+        received_by_name="Yacine, préparateur",
+        received_by_capacity="pharmacy_employee",
+        counted=[CountedLine(batch_id=depot.batch.id, received_quantity=79)],
+        notes="Carton ouvert, 11 boîtes manquantes",
+    )
+
+    assert not proof.accepted_in_full
+    assert proof.shortfall == 11
+    assert proof.lines[0].received_quantity == 79
+    assert await _open_actions(session, depot.tenant, "logistics.delivery_short_received") == 1
+
+
+async def test_a_lot_nobody_counted_is_taken_as_received_in_full(depot, session) -> None:
+    """Counting silence as a total shortage would turn every partly
+    completed form into a fictional dispute."""
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+
+    proof = await proofs.record(
+        depot.tenant,
+        delivery_id,
+        source="driver_device",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[],
+    )
+
+    assert proof.accepted_in_full
+    assert proof.lines[0].received_quantity == 90
+
+
+async def test_more_cannot_be_received_than_was_loaded(depot, session) -> None:
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+    with pytest.raises(ProofConflict):
+        await proofs.record(
+            depot.tenant,
+            delivery_id,
+            source="driver_device",
+            received_by_name="Dr. Leïla Ait Saada",
+            received_by_capacity="pharmacist",
+            counted=[CountedLine(batch_id=depot.batch.id, received_quantity=120)],
+        )
+
+
+async def test_a_delivery_cannot_be_proved_before_it_leaves(depot, session) -> None:
+    await depot.release()
+    record = await depot.order(90)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+    fulfillment = await FulfillmentService(session, actor_user_id=depot.actor).fulfill_order(
+        depot.tenant, record.order.id, FulfillmentCreate(warehouse_id=depot.warehouse.id)
+    )
+    logistics = LogisticsService(session, actor_user_id=depot.actor)
+    delivery = await logistics.create_delivery(
+        depot.tenant,
+        DeliveryCreate(fulfillment_id=fulfillment.fulfillment.id, planned_date=date.today()),
+    )
+
+    with pytest.raises(ProofConflict):
+        await DeliveryProofService(session, depot.actor).record(
+            depot.tenant,
+            delivery.delivery.id,
+            source="driver_device",
+            received_by_name="Dr. Leïla Ait Saada",
+            received_by_capacity="pharmacist",
+            counted=[],
+        )
+
+
+async def test_a_delivery_gets_one_proof_and_not_two(depot, session) -> None:
+    """A second attempt is a new delivery, not a quietly overwritten
+    receipt: the first count is what two people agreed on at the door."""
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+    await proofs.record(
+        depot.tenant,
+        delivery_id,
+        source="driver_device",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[],
+    )
+    with pytest.raises(ProofConflict):
+        await proofs.record(
+            depot.tenant,
+            delivery_id,
+            source="pharmacy_portal",
+            received_by_name="Quelqu'un d'autre",
+            received_by_capacity="other",
+            counted=[CountedLine(batch_id=depot.batch.id, received_quantity=10)],
+        )
+
+
+async def test_a_proof_needs_a_name(depot, session) -> None:
+    record, delivery_id = await _to_the_door(depot, session)
+    with pytest.raises(ProofConflict):
+        await DeliveryProofService(session, depot.actor).record(
+            depot.tenant,
+            delivery_id,
+            source="driver_device",
+            received_by_name="   ",
+            received_by_capacity="pharmacist",
+            counted=[],
+        )
+
+
+async def test_the_proof_can_be_read_back_with_its_counts(depot, session) -> None:
+    record, delivery_id = await _to_the_door(depot, session)
+    proofs = DeliveryProofService(session, depot.actor)
+    await proofs.record(
+        depot.tenant,
+        delivery_id,
+        source="pharmacy_portal",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[CountedLine(batch_id=depot.batch.id, received_quantity=85)],
+    )
+    again = await proofs.get(depot.tenant, delivery_id)
+    assert again.shortfall == 5
+    assert again.proof.source == "pharmacy_portal"
+
+
+async def _open_actions(session, tenant_id, trigger_code: str) -> int:
+    from app.domains.actions.models import Action
+
+    rows = await session.scalars(
+        select(Action).where(Action.tenant_id == tenant_id, Action.trigger_code == trigger_code)
+    )
+    return len(list(rows))

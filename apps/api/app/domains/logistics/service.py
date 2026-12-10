@@ -30,6 +30,7 @@ from app.domains.logistics.models import (
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import SalesOrder
+from app.domains.orders.progress import refresh_order_status
 from app.domains.pharmacies.models import Pharmacy
 from app.services.audit import AuditService
 
@@ -363,6 +364,7 @@ class LogisticsService:
             "Your order is ready for delivery.",
             NotificationSeverity.INFO,
         )
+        await refresh_order_status(self.session, tenant_id, delivery.order_id)
         return await self.get_delivery(tenant_id, delivery_id)
 
     async def dispatch_delivery(self, tenant_id: UUID, delivery_id: UUID) -> DeliveryRecord:
@@ -396,6 +398,7 @@ class LogisticsService:
         fulfillment.status = FulfillmentStatus.DISPATCHED.value
         fulfillment.dispatched_at = now
         await self.session.flush()
+        await refresh_order_status(self.session, tenant_id, delivery.order_id)
         await self._record(tenant_id, AuditActionCode.DELIVERY_DISPATCHED, delivery.id)
         await self._notify_portal(
             tenant_id,
@@ -439,6 +442,7 @@ class LogisticsService:
         fulfillment.status = FulfillmentStatus.DELIVERED.value
         fulfillment.delivered_at = now
         await self.session.flush()
+        await refresh_order_status(self.session, tenant_id, delivery.order_id)
         await self._record(tenant_id, AuditActionCode.DELIVERY_DELIVERED, delivery.id)
         await self._notify_portal(
             tenant_id,

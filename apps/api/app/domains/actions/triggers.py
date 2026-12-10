@@ -34,6 +34,7 @@ class ActionTrigger(StrEnum):
     CREDIT_LIMIT_EXCEEDED = "finance.credit_limit_exceeded"
     PAYMENT_OVERDUE = "finance.payment_overdue"
     DELIVERY_FAILED = "logistics.delivery_failed"
+    DELIVERY_SHORT_RECEIVED = "logistics.delivery_short_received"
 
     # raised by a person rather than detected
     STAFF_REPORTED_ERROR = "desk.staff_reported_error"
@@ -135,6 +136,13 @@ TRIGGER_POLICIES: dict[ActionTrigger, TriggerPolicy] = {
     ),
     ActionTrigger.DELIVERY_FAILED: TriggerPolicy(
         role="order_desk", severity="high", sla_hours=8, requires_evidence=True
+    ),
+    # A pharmacy counted fewer boxes than went on the van. It goes to the
+    # desk because they are the ones the pharmacy will ring, and it needs
+    # evidence because the next step is either a credit note or a claim
+    # against the driver.
+    ActionTrigger.DELIVERY_SHORT_RECEIVED: TriggerPolicy(
+        role="order_desk", severity="high", sla_hours=24, requires_evidence=True
     ),
     ActionTrigger.STAFF_REPORTED_ERROR: TriggerPolicy(
         # Routed by category once triaged; the desk owns it until then.

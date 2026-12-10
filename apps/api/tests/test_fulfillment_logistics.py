@@ -112,13 +112,16 @@ async def test_fulfillment_consumes_reservation_decrements_balance_and_writes_mo
         available_quantity=8,
     )
     session = MagicMock()
-    session.scalar = AsyncMock(side_effect=[order, None, warehouse, balance])
+    # The last three are the order-status refresh that now runs at the end
+    # of a pick: the order itself, the requested total, the picked total.
+    session.scalar = AsyncMock(side_effect=[order, None, warehouse, balance, order, 5, 5])
     session.execute = AsyncMock(
         side_effect=[
             Mock(scalars=lambda: Mock(all=lambda: [line])),
             Mock(all=lambda: [(reservation, location)]),
         ]
     )
+    session.scalars = AsyncMock(return_value=Mock(all=lambda: []))
     session.flush = AsyncMock()
     session.add = MagicMock()
     service = FulfillmentService(session, actor_user_id=uuid4())
@@ -129,6 +132,8 @@ async def test_fulfillment_consumes_reservation_decrements_balance_and_writes_mo
     )
 
     assert result == "fulfillment"
+    # Everything requested went on the van and nothing is on the road yet.
+    assert order.status == OrderStatus.PREPARING.value
     assert balance.quantity == 3
     assert reservation.status == ReservationStatus.CONSUMED.value
     assert reservation.consumed_at is not None

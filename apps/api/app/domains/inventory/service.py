@@ -20,7 +20,7 @@ from app.domains.inventory.gates import (
     BatchCondition,
     LocationConditions,
     evaluate,
-    sellable_quantity,
+    gated_availability,
 )
 from app.domains.inventory.models import (
     Batch,
@@ -52,7 +52,6 @@ from app.domains.inventory.schemas import (
 )
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
-from app.domains.orders.models import InventoryReservation, ReservationStatus
 from app.services.audit import AuditService
 
 PAGE_SIZE_MAX = 100
@@ -150,7 +149,54 @@ class AvailabilityService:
         self.session = session
         self.actions = actions
 
-    async def recompute_batch(self, tenant_id: UUID, batch_id: UUID) -> int:
+    async def admit(self, tenant_id: UUID, batch_id: UUID, location_id: UUID, quantity: int) -> int:
+        """How much of a quantity arriving at a location may be sellable.
+
+        Asked by whoever is adding the stock, because only the caller knows
+        the delta. `recompute_batch` deliberately cannot work this out: a
+        destination row that already holds sellable stock of the same batch
+        would clamp the new arrival to the old figure.
+        """
+        row = (
+            await self.session.execute(
+                select(Batch, StockLocation, Product)
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == Batch.tenant_id,
+                        StockLocation.id == location_id,
+                    ),
+                )
+                .join(
+                    Product,
+                    and_(Product.tenant_id == Batch.tenant_id, Product.id == Batch.product_id),
+                )
+                .where(Batch.tenant_id == tenant_id, Batch.id == batch_id)
+            )
+        ).first()
+        if row is None:
+            return 0
+        batch, location, product = row
+        verdict = evaluate(
+            BatchCondition(
+                quality_status=batch.quality_status,
+                status=batch.status,
+                expiry_date=batch.expiry_date,
+            ),
+            LocationConditions(
+                purpose=location.location_type,
+                status=location.status,
+                temperature_class=location.temperature_class,
+                secure=location.secure,
+            ),
+            product.storage_class,
+            _today(),
+        )
+        return quantity if verdict.sellable else 0
+
+    async def recompute_batch(
+        self, tenant_id: UUID, batch_id: UUID, *, releasing: bool = False
+    ) -> int:
         """Re-derive availability for every place this batch is held.
 
         Returns the number of balance rows whose availability changed, so a
@@ -192,10 +238,10 @@ class AvailabilityService:
         today = _today()
         changed = 0
         for balance, location, batch, product in rows:
-            reserved = await self._reserved(tenant_id, balance)
-            wanted = sellable_quantity(
+            wanted = gated_availability(
                 on_hand=balance.quantity,
-                reserved=reserved,
+                current_available=balance.available_quantity,
+                releasing=releasing,
                 batch=BatchCondition(
                     quality_status=batch.quality_status,
                     status=batch.status,
@@ -216,25 +262,6 @@ class AvailabilityService:
             await self._raise_gate_action(tenant_id, balance, location, batch, product, today)
         await self.session.flush()
         return changed
-
-    async def _reserved(self, tenant_id: UUID, balance: InventoryBalance) -> int:
-        """Stock already promised to an order.
-
-        Subtracted rather than ignored: a recompute that returned the whole
-        on-hand figure would hand the same boxes to a second customer, and
-        that only shows up at the loading bay.
-        """
-        return int(
-            await self.session.scalar(
-                select(func.coalesce(func.sum(InventoryReservation.quantity), 0)).where(
-                    InventoryReservation.tenant_id == tenant_id,
-                    InventoryReservation.batch_id == balance.batch_id,
-                    InventoryReservation.location_id == balance.location_id,
-                    InventoryReservation.status == ReservationStatus.ACTIVE.value,
-                )
-            )
-            or 0
-        )
 
     async def _raise_gate_action(
         self,
@@ -942,13 +969,18 @@ class InventoryService:
             raise InventoryConflict("Put-away needs a different destination.")
 
         await self._decrement_balance(tenant_id, source.id, batch.product_id, batch.id, quantity)
+        # Gate three opens here, for this quantity only: put-away is the
+        # act that makes stock sellable, so the arriving boxes are admitted
+        # if the destination suits them and held at zero if it does not.
         await self._increment_balance(
             tenant_id,
             destination.id,
             batch.product_id,
             batch.id,
             quantity,
-            available_quantity=0,
+            available_quantity=await self.availability.admit(
+                tenant_id, batch.id, destination.id, quantity
+            ),
         )
         # Two half-movements, as every transfer here is recorded: the
         # movement log reads as a ledger, so each row touches one location.
