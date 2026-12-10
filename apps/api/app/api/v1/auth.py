@@ -80,7 +80,7 @@ async def login(
     _, raw_session_token = await service.create_session(user.id)
     await service.session.commit()
     _set_auth_cookies(response, settings, raw_session_token)
-    return AuthenticatedUserRead.from_user(user)
+    return AuthenticatedUserRead.from_user(user, await service.resolve_permissions(user))
 
 
 @router.post("/logout")

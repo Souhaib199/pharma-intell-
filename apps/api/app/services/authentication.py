@@ -87,6 +87,19 @@ class AuthenticationService:
         await self.session.flush()
         return session, raw_token
 
+    async def resolve_permissions(self, user: User) -> frozenset[str]:
+        """The permission codes this user effectively holds in their tenant.
+
+        Shared by login and session resolution so that both describe the same
+        user the same way. A login response that omits them is a trap: a client
+        that trusts it renders an application with every screen withheld.
+        """
+        codes = await RBACService(self.session).resolve_effective_permissions_for_tenant_user(
+            user.tenant_id,
+            user,
+        )
+        return frozenset(codes)
+
     async def resolve_session(self, raw_token: str | None) -> AuthenticatedContext | None:
         if not raw_token or len(raw_token) > 512:
             return None
@@ -111,14 +124,10 @@ class AuthenticationService:
             return None
 
         session, user = row
-        permissions = await RBACService(self.session).resolve_effective_permissions_for_tenant_user(
-            user.tenant_id,
-            user,
-        )
         actor = CurrentActor(
             user_id=user.id,
             tenant_id=user.tenant_id,
-            permissions=frozenset(permissions),
+            permissions=await self.resolve_permissions(user),
             is_active=True,
         )
         return AuthenticatedContext(actor=actor, user=user, session=session)

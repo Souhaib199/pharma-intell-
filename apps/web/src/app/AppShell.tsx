@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router-dom';
 import {
   Banknote,
   Boxes,
@@ -8,38 +9,26 @@ import {
   Globe,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   Tags,
   PackageCheck,
-  ShoppingCart,
-  Store,
-  Truck,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
 import { LANGUAGES, type Language, applyLanguage } from '../lib/i18n';
+import { useAuth } from '../features/auth/AuthProvider';
+import { fullName, initials, visibleNav } from '../features/auth/session';
 
-const NAV = [
-  {
-    section: 'nav.section_operations',
-    items: [
-      { key: 'nav.receiving', icon: PackageCheck },
-      { key: 'nav.warehouse', icon: Boxes },
-      { key: 'nav.actions', icon: ListChecks },
-      { key: 'nav.quality', icon: ClipboardCheck },
-      { key: 'nav.logistics', icon: Truck },
-    ],
-  },
-  {
-    section: 'nav.section_commerce',
-    items: [
-      { key: 'nav.orders', icon: ShoppingCart },
-      { key: 'nav.pharmacies', icon: Store },
-      { key: 'nav.pricing', icon: Tags },
-      { key: 'nav.accounting', icon: Banknote },
-      { key: 'nav.owner', icon: LayoutDashboard },
-    ],
-  },
-];
+/** Icons sit here rather than in the nav table: routing should not import art. */
+const ICONS: Record<string, typeof Boxes> = {
+  'nav.receiving': PackageCheck,
+  'nav.warehouse': Boxes,
+  'nav.actions': ListChecks,
+  'nav.quality': ClipboardCheck,
+  'nav.pricing': Tags,
+  'nav.accounting': Banknote,
+  'nav.owner': LayoutDashboard,
+};
 
 function BrandMark({ className }: { className?: string }) {
   return (
@@ -92,24 +81,58 @@ function LanguagePicker() {
   );
 }
 
+/** The signed-in person, and the way out. */
+function AccountBlock() {
+  const { t } = useTranslation();
+  const { state, signOut } = useAuth();
+  if (state.status !== 'authenticated') return null;
+  const { session } = state;
+
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg bg-white/5 px-2.5 py-2">
+      <div className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-600 text-[0.6875rem] font-semibold text-white">
+        <bdi>{initials(session)}</bdi>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium text-white" dir="auto">
+          {fullName(session)}
+        </p>
+        <p className="truncate text-[0.6875rem] text-white/45" dir="ltr">
+          {session.email}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        title={t('auth.sign_out')}
+        aria-label={t('auth.sign_out')}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-white/45 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40"
+      >
+        <LogOut className="size-3.5 flip-rtl" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 export function AppShell({
   children,
   title,
   subtitle,
-  activeNav,
   badges,
   masthead,
 }: {
   children: ReactNode;
   title: string;
   subtitle?: string;
-  activeNav: string;
   /** Counts beside a nav item, so a growing queue is visible from the rail. */
   badges?: Record<string, number>;
   /** The one figure this screen is about, carried in the masthead. */
   masthead?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { state } = useAuth();
+  const session = state.status === 'authenticated' ? state.session : null;
+  const groups = visibleNav(session);
 
   return (
     <div className="density-compact flex min-h-screen bg-board">
@@ -124,8 +147,11 @@ export function AppShell({
           </p>
         </div>
 
+        {/* Only screens this account holds. An administrator sees everything
+            here and still cannot order medicines: ordering lives in the
+            portal realm, behind a login they do not have. */}
         <nav className="flex-1 overflow-y-auto px-3 py-2">
-          {NAV.map((group) => (
+          {groups.map((group) => (
             <div key={group.section} className="mb-5">
               {/* Sentence case, not tracked-out capitals: this is a label,
                   not an ornament. */}
@@ -134,32 +160,36 @@ export function AppShell({
               </p>
               <ul className="space-y-px">
                 {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = item.key === activeNav;
+                  const Icon = ICONS[item.key] ?? Boxes;
                   const badge = badges?.[item.key];
                   return (
                     <li key={item.key}>
-                      <a
-                        href="#"
-                        aria-current={active ? 'page' : undefined}
-                        className={cn(
-                          'flex items-center gap-2.5 rounded-md px-2.5 py-[0.4375rem] text-[0.8125rem]',
-                          active
-                            ? 'bg-white/10 font-medium text-white'
-                            : 'text-white/60 hover:bg-white/5 hover:text-white/90',
-                        )}
+                      <NavLink
+                        to={item.path}
+                        className={({ isActive }) =>
+                          cn(
+                            'flex items-center gap-2.5 rounded-md px-2.5 py-[0.4375rem] text-[0.8125rem]',
+                            isActive
+                              ? 'bg-white/10 font-medium text-white'
+                              : 'text-white/60 hover:bg-white/5 hover:text-white/90',
+                          )
+                        }
                       >
-                        <Icon
-                          className={cn('size-4 shrink-0', active && 'text-brand-400')}
-                          aria-hidden
-                        />
-                        <span className="truncate">{t(item.key)}</span>
-                        {badge ? (
-                          <span className="ms-auto rounded bg-sev-critical px-1.5 text-[0.6875rem] font-semibold text-white tabular-nums">
-                            <bdi>{badge}</bdi>
-                          </span>
-                        ) : null}
-                      </a>
+                        {({ isActive }) => (
+                          <>
+                            <Icon
+                              className={cn('size-4 shrink-0', isActive && 'text-brand-400')}
+                              aria-hidden
+                            />
+                            <span className="truncate">{t(item.key)}</span>
+                            {badge ? (
+                              <span className="ms-auto rounded bg-sev-critical px-1.5 text-[0.6875rem] font-semibold text-white tabular-nums">
+                                <bdi>{badge}</bdi>
+                              </span>
+                            ) : null}
+                          </>
+                        )}
+                      </NavLink>
                     </li>
                   );
                 })}
@@ -169,15 +199,7 @@ export function AppShell({
         </nav>
 
         <div className="p-3">
-          <div className="flex items-center gap-2.5 rounded-lg bg-white/5 px-2.5 py-2">
-            <div className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-600 text-[0.6875rem] font-semibold text-white">
-              AP
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-white">AT PHARM</p>
-              <p className="truncate text-[0.6875rem] text-white/45">Alger</p>
-            </div>
-          </div>
+          <AccountBlock />
         </div>
       </aside>
 

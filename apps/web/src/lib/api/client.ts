@@ -10,21 +10,94 @@ import type { paths } from './schema';
  * Regenerate with:  npm run api:types
  */
 
+/**
+ * Every error this API returns, including validation failures and bare HTTP
+ * errors, arrives in one envelope:
+ *
+ *   { "error": { "code": "...", "message": "...", "request_id": "...",
+ *                "details": ... } }
+ *
+ * `code` is the stable identifier to branch on; `message` is for the reader.
+ * `requestId` is what a user can quote when something needs chasing in the
+ * server logs.
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly detail?: unknown,
+    readonly code: string = 'unknown',
+    readonly requestId?: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
+  }
+
+  /** The session is gone or was never there. Callers sign the user out. */
+  get isUnauthenticated(): boolean {
+    return this.status === 401;
+  }
+
+  /** Signed in, but this account does not hold the permission. */
+  get isForbidden(): boolean {
+    return this.status === 403;
   }
 }
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
-function csrfToken(): string | null {
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+/**
+ * The two session realms, and the cookies that carry them.
+ *
+ * Staff and pharmacists authenticate separately: the depot's own people hold a
+ * `pharma_session`, a pharmacy portal login holds a `pharma_portal_session`,
+ * and the server checks the CSRF cookie belonging to whichever realm the route
+ * lives in. The realm is derived from the path rather than passed by the
+ * caller, because a caller that has to remember will eventually forget, and
+ * the failure is a rejected mutation rather than a type error.
+ */
+const CSRF_COOKIE = {
+  staff: 'pharma_csrf',
+  portal: 'pharma_portal_csrf',
+} as const;
+
+export type Realm = keyof typeof CSRF_COOKIE;
+
+export function realmOf(path: string): Realm {
+  return path.startsWith('/api/v1/portal/') ? 'portal' : 'staff';
+}
+
+/**
+ * A session can expire while a screen is open, and the next request is how we
+ * find out. Rather than leaving each caller to recognise that, the client
+ * announces it once and whoever holds the session state reacts.
+ *
+ * The login routes are exempt: a rejected password is not an expired session,
+ * and treating it as one would make the sign-out path fire on every typo.
+ */
+type Listener = () => void;
+const sessionLostListeners = new Set<Listener>();
+const LOGIN_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/portal/login',
+  '/api/v1/portal/activate',
+]);
+
+export function onSessionLost(listener: Listener): () => void {
+  sessionLostListeners.add(listener);
+  return () => {
+    sessionLostListeners.delete(listener);
+  };
+}
+
+function announceSessionLost(path: string): void {
+  if (LOGIN_PATHS.has(path)) return;
+  for (const listener of sessionLostListeners) listener();
+}
+
+function readCookie(name: string): string | null {
+  // Cookie names here are fixed literals, so there is nothing to escape.
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -42,6 +115,26 @@ function withQuery(path: string, query?: Query) {
   return qs ? `${path}?${qs}` : path;
 }
 
+function toApiError(status: number, payload: unknown): ApiError {
+  const envelope =
+    payload && typeof payload === 'object' && 'error' in payload
+      ? (payload as { error: Record<string, unknown> }).error
+      : undefined;
+
+  const message =
+    typeof envelope?.message === 'string' && envelope.message
+      ? envelope.message
+      : `Request failed with status ${status}`;
+
+  return new ApiError(
+    status,
+    message,
+    typeof envelope?.code === 'string' ? envelope.code : 'unknown',
+    typeof envelope?.request_id === 'string' ? envelope.request_id : undefined,
+    envelope?.details,
+  );
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -53,29 +146,40 @@ async function request<T>(
 
   // Mutations carry CSRF. The server enforces it; this is the client half.
   if (method !== 'GET') {
-    const token = csrfToken();
+    const token = readCookie(CSRF_COOKIE[realmOf(path)]);
     if (token) headers['X-CSRF-Token'] = token;
     // At-least-once delivery means retries. Every mutation is replayable.
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
   }
 
-  const response = await fetch(`${BASE}${withQuery(path, options.query)}`, {
-    method,
-    headers,
-    credentials: 'include',
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${withQuery(path, options.query)}`, {
+      method,
+      headers,
+      credentials: 'include',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    // No status to report: the request never reached the server.
+    throw new ApiError(0, 'Could not reach the server', 'network_unreachable');
+  }
 
   if (response.status === 204) return undefined as T;
 
   const text = await response.text();
-  const payload = text ? JSON.parse(text) : undefined;
+  let payload: unknown;
+  try {
+    payload = text ? JSON.parse(text) : undefined;
+  } catch {
+    if (response.ok)
+      throw new ApiError(response.status, 'Malformed response', 'malformed_response');
+    throw new ApiError(response.status, `Request failed with status ${response.status}`);
+  }
 
   if (!response.ok) {
-    const message =
-      (payload && (payload.detail?.message || payload.detail || payload.message)) ??
-      `Request failed with status ${response.status}`;
-    throw new ApiError(response.status, String(message), payload);
+    if (response.status === 401) announceSessionLost(path);
+    throw toApiError(response.status, payload);
   }
 
   return payload as T;

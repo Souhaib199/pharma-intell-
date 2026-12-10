@@ -37,9 +37,15 @@ class StubAuthenticationService:
         self.raw_token = raw_token
         self.session = CommitSession()
         self.revoked_tokens: list[str | None] = []
+        self.permissions = frozenset(
+            {PermissionCode.USERS_READ.value, PermissionCode.ACTIONS_READ.value}
+        )
 
     async def authenticate_password(self, email: str, password: str) -> User | None:
         return self.user
+
+    async def resolve_permissions(self, user: User) -> frozenset[str]:
+        return self.permissions
 
     async def create_session(self, user_id):
         return (
@@ -123,7 +129,9 @@ async def test_login_sets_opaque_httponly_session_cookie(auth_app) -> None:
         "first_name": user.first_name,
         "last_name": user.last_name,
         "is_active": True,
-        "permissions": [],
+        # The login response describes what this user can do, exactly as /me
+        # does. A client that trusts it must not see an empty application.
+        "permissions": sorted(service.permissions),
     }
     assert any(
         "pharma_session=raw-session-token" in cookie and "HttpOnly" in cookie for cookie in cookies
