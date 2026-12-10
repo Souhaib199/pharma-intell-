@@ -1,23 +1,22 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, FileText, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Camera, Check, FileText, Loader2, ShieldAlert, TriangleAlert } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
 import { money, qty } from '../../lib/format';
+import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
+import { signInErrorMessage } from '../auth/errors';
 import { DEMO_INVOICE } from './demo-invoice';
+import { type ReviewReport, toDraftPayload } from './adapters';
 import {
   type Extracted,
   type ExtractedLine,
   type FlagCode,
-  blockingFlags,
-  canConfirm,
-  computedTotal,
   fieldStatus,
   lineTotal,
   needsAttention,
-  review,
-  totalMismatch,
 } from './intake-data';
 
 // Each flag says what is wrong, not which field it sits in. Borrowing a
@@ -125,12 +124,43 @@ function LineRow({ line, index }: { line: ExtractedLine; index: number }) {
 
 export function InvoiceIntakePage() {
   const { t } = useTranslation();
+  // Until a photograph can be read, the draft is the one a person is
+  // working on. What matters is that the checking below is the server's.
   const [invoice] = useState(DEMO_INVOICE);
 
-  const flags = useMemo(() => review(invoice), [invoice]);
-  const blocking = useMemo(() => blockingFlags(flags), [flags]);
-  const confirmable = useMemo(() => canConfirm(invoice), [invoice]);
-  const mismatch = totalMismatch(invoice);
+  // The arithmetic and the confidence rules live on the server, where the
+  // same checks will meet a scan. The browser sends the draft and renders
+  // the verdict rather than keeping a second copy of the rules.
+  const reviewQuery = useQuery({
+    queryKey: ['supplier-invoice', 'review', invoice],
+    queryFn: () =>
+      api.post<ReviewReport>('/api/v1/supplier-invoices/review', toDraftPayload(invoice)),
+  });
+
+  const report = reviewQuery.data;
+  const flags = useMemo(
+    () =>
+      (report?.flags ?? []).map((flag) => ({
+        code: flag.code as FlagCode,
+        lineIndex: flag.line_index,
+      })),
+    [report],
+  );
+  const blocking = useMemo(() => (report?.flags ?? []).filter((flag) => flag.blocking), [report]);
+  const confirmable = report?.can_confirm_without_edits ?? false;
+  const mismatch = report?.difference === undefined ? null : Number(report.difference);
+  const serverTotal = report ? Number(report.computed_total) : null;
+
+  if (reviewQuery.error) {
+    return (
+      <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
+        <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
+        <p dir="auto" className="mt-1 text-xs text-ink-500">
+          {signInErrorMessage(reviewQuery.error, t)}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -201,7 +231,7 @@ export function InvoiceIntakePage() {
                     {t('accounting.computed_total')}
                   </td>
                   <td className="px-3 py-2.5 text-end text-sm font-semibold text-ink-900 tabular-nums">
-                    <bdi>{money(computedTotal(invoice))}</bdi>
+                    <bdi>{serverTotal === null ? '—' : money(serverTotal)}</bdi>
                   </td>
                 </tr>
               </tfoot>
@@ -217,12 +247,16 @@ export function InvoiceIntakePage() {
             )}
           >
             <h2 className="flex items-center gap-2 text-xs font-semibold text-ink-900">
-              {flags.length === 0 ? (
+              {reviewQuery.isPending ? (
+                <Loader2 className="size-4 shrink-0 animate-spin text-ink-400" aria-hidden />
+              ) : flags.length === 0 ? (
                 <Check className="size-4 shrink-0 text-accent-600" aria-hidden />
               ) : (
                 <TriangleAlert className="size-4 shrink-0 text-warn-500" aria-hidden />
               )}
-              {t(flags.length === 0 ? 'accounting.all_clear' : 'accounting.flags')}
+              {reviewQuery.isPending
+                ? t('common.loading')
+                : t(flags.length === 0 ? 'accounting.all_clear' : 'accounting.flags')}
             </h2>
 
             {mismatch !== null && Math.abs(mismatch) > 1 ? (
@@ -245,7 +279,11 @@ export function InvoiceIntakePage() {
                     <span
                       className={cn(
                         'mt-1 size-1.5 shrink-0 rounded-full',
-                        blocking.includes(flag) ? 'bg-sev-critical' : 'bg-warn-500',
+                        blocking.some(
+                          (item) => item.code === flag.code && item.line_index === flag.lineIndex,
+                        )
+                          ? 'bg-sev-critical'
+                          : 'bg-warn-500',
                       )}
                       aria-hidden
                     />

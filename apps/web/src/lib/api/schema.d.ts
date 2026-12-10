@@ -3803,6 +3803,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/supplier-invoices/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Review Invoice Draft
+     * @description Everything a person should look at before this becomes stock.
+     */
+    post: operations['review_invoice_draft_api_v1_supplier_invoices_review_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/suppliers': {
     parameters: {
       query?: never;
@@ -5352,6 +5372,52 @@ export interface components {
       | 'drops'
       | 'inhalation'
       | 'powder';
+    /** DraftInvoice */
+    DraftInvoice: {
+      /** Confidence */
+      confidence?: {
+        [key: string]: number | string;
+      };
+      /** Invoice Date */
+      invoice_date?: string | null;
+      /** Invoice Number */
+      invoice_number?: string | null;
+      /** Lines */
+      lines?: components['schemas']['DraftLine'][];
+      /**
+       * Provider
+       * @default manual
+       */
+      provider: string;
+      /**
+       * Provider Version
+       * @default
+       */
+      provider_version: string;
+      /** Stated Total */
+      stated_total?: number | string | null;
+      /** Supplier Name */
+      supplier_name?: string | null;
+    };
+    /** DraftLine */
+    DraftLine: {
+      /** Batch Number */
+      batch_number?: string | null;
+      /** Confidence */
+      confidence?: {
+        [key: string]: number | string;
+      };
+      /** Expiry Date */
+      expiry_date?: string | null;
+      /** Product Code */
+      product_code?: string | null;
+      /** Product Label */
+      product_label?: string | null;
+      /** Quantity */
+      quantity?: number | null;
+      /** Unit Price */
+      unit_price?: number | string | null;
+    };
     /** EntitlementOverride */
     EntitlementOverride: {
       /** Reason */
@@ -6095,11 +6161,37 @@ export interface components {
       /** Voided At */
       voided_at: string | null;
     };
+    /** InvoiceReviewRead */
+    InvoiceReviewRead: {
+      /** Blocking Count */
+      blocking_count: number;
+      /** Can Confirm Without Edits */
+      can_confirm_without_edits: boolean;
+      /** Computed Total */
+      computed_total: string;
+      /** Difference */
+      difference: string | null;
+      /** Flags */
+      flags: components['schemas']['ReviewFlagRead'][];
+      /** Line Totals */
+      line_totals: components['schemas']['LineTotalRead'][];
+      /** Review Threshold */
+      review_threshold: string;
+      /** Stated Total */
+      stated_total: string | null;
+    };
     /**
      * InvoiceStatus
      * @enum {string}
      */
     InvoiceStatus: 'draft' | 'issued' | 'partially_paid' | 'paid' | 'void';
+    /** LineTotalRead */
+    LineTotalRead: {
+      /** Line Index */
+      line_index: number;
+      /** Line Total */
+      line_total: string | null;
+    };
     /** LocationCreate */
     LocationCreate: {
       /** Location Code */
@@ -9499,6 +9591,17 @@ export interface components {
       | 'restock_approved'
       | 'rejected'
       | 'disposition_required';
+    /** ReviewFlagRead */
+    ReviewFlagRead: {
+      /** Blocking */
+      blocking: boolean;
+      /** Code */
+      code: string;
+      /** Line Index */
+      line_index?: number | null;
+      /** Message */
+      message: string;
+    };
     /**
      * RoleStatus
      * @enum {string}
@@ -19020,6 +19123,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReturnRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  review_invoice_draft_api_v1_supplier_invoices_review_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DraftInvoice'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvoiceReviewRead'];
         };
       };
       /** @description Validation Error */

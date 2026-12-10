@@ -1,15 +1,20 @@
 /**
- * Invoice extraction review, mirrored from
- * `app/domains/purchasing/intake.py`.
+ * The shapes a supplier-invoice draft takes on screen, and the helpers
+ * that decide how a cell is drawn.
  *
- * Nothing here posts anything. An extraction is a draft, and the screen's
- * only job is to make the machine's doubts impossible to miss: a wrong
- * expiry date is a batch that sells past its date, and a wrong quantity is
- * an invoice dispute.
+ * The checking itself — the arithmetic, which doubts block a draft, what
+ * counts as read with confidence — is in
+ * `app/domains/purchasing/intake.py` and reached through
+ * POST /supplier-invoices/review. It was mirrored here, and a second
+ * implementation of the rule that decides whether a wrong expiry date
+ * reaches a shelf is not a mirror worth keeping.
+ *
+ * Nothing here posts anything. A draft is a draft, and the screen's only
+ * job is to make the doubts impossible to miss.
  */
 
+/** Matches the server's REVIEW_THRESHOLD; the review response restates it. */
 export const REVIEW_THRESHOLD = 0.9;
-export const TOTAL_TOLERANCE = 1;
 
 export type FieldStatus = 'ok' | 'needs_review' | 'missing';
 
@@ -63,15 +68,11 @@ export function lineTotal(line: ExtractedLine): number | null {
   return Math.round(line.unitPrice.value * line.quantity.value * 100) / 100;
 }
 
-export function computedTotal(invoice: ExtractedInvoice): number {
-  return invoice.lines.reduce((sum, line) => sum + (lineTotal(line) ?? 0), 0);
-}
-
-export function totalMismatch(invoice: ExtractedInvoice): number | null {
-  if (invoice.statedTotal.value === null) return null;
-  return Math.round((computedTotal(invoice) - invoice.statedTotal.value) * 100) / 100;
-}
-
+/**
+ * Flag codes, as the server emits them. Listed here only so the screen can
+ * map one to a label and a column; what raises them is server-side, in
+ * `app/domains/purchasing/intake.py`.
+ */
 export type FlagCode =
   | 'no_lines'
   | 'supplier_unclear'
@@ -84,56 +85,3 @@ export type FlagCode =
   | 'total_mismatch';
 
 export type Flag = { code: FlagCode; lineIndex: number | null };
-
-/** The flags that must be edited rather than waved through. */
-export const BLOCKING: FlagCode[] = [
-  'expiry_unreadable',
-  'quantity_unreadable',
-  'total_mismatch',
-  'no_lines',
-];
-
-export function review(invoice: ExtractedInvoice): Flag[] {
-  const flags: Flag[] = [];
-  if (invoice.lines.length === 0) flags.push({ code: 'no_lines', lineIndex: null });
-
-  const headers: [Extracted<unknown>, FlagCode][] = [
-    [invoice.supplierName, 'supplier_unclear'],
-    [invoice.invoiceNumber, 'invoice_number_unclear'],
-    [invoice.invoiceDate, 'invoice_date_unclear'],
-  ];
-  for (const [field, code] of headers) {
-    if (needsAttention(field)) flags.push({ code, lineIndex: null });
-  }
-
-  invoice.lines.forEach((line, index) => {
-    if (needsAttention(line.expiryDate)) {
-      flags.push({ code: 'expiry_unreadable', lineIndex: index });
-    }
-    if (needsAttention(line.quantity)) {
-      flags.push({ code: 'quantity_unreadable', lineIndex: index });
-    }
-    if (needsAttention(line.batchNumber)) {
-      flags.push({ code: 'batch_unreadable', lineIndex: index });
-    }
-    // Either the code or the name is enough to match a catalogue entry, so
-    // flagging on one alone sends the accountant chasing readable lines.
-    if (needsAttention(line.productCode) && needsAttention(line.productLabel)) {
-      flags.push({ code: 'product_unidentified', lineIndex: index });
-    }
-  });
-
-  const mismatch = totalMismatch(invoice);
-  if (mismatch !== null && Math.abs(mismatch) > TOTAL_TOLERANCE) {
-    flags.push({ code: 'total_mismatch', lineIndex: null });
-  }
-  return flags;
-}
-
-export function blockingFlags(flags: Flag[]): Flag[] {
-  return flags.filter((flag) => BLOCKING.includes(flag.code));
-}
-
-export function canConfirm(invoice: ExtractedInvoice): boolean {
-  return blockingFlags(review(invoice)).length === 0;
-}

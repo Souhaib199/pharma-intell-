@@ -24,6 +24,7 @@ from app.api.v1.portal import router as portal_router
 from app.api.v1.portal_access import router as portal_access_router
 from app.api.v1.pricing_quotes import router as pricing_quotes_router
 from app.api.v1.purchasing import router as purchasing_router
+from app.api.v1.purchasing_intake import router as purchasing_intake_router
 from app.api.v1.quality import router as quality_router
 from app.api.v1.recalls import router as recalls_router
 from app.api.v1.receivables import router as receivables_router
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(customer_segments_router, prefix=API_V1_PREFIX)
     app.include_router(returns_router, prefix=API_V1_PREFIX)
     app.include_router(purchasing_router, prefix=API_V1_PREFIX)
+    app.include_router(purchasing_intake_router, prefix=API_V1_PREFIX)
     app.include_router(quality_router, prefix=API_V1_PREFIX)
     app.include_router(recalls_router, prefix=API_V1_PREFIX)
     app.include_router(supplier_quality_router, prefix=API_V1_PREFIX)
