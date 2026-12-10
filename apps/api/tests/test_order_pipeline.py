@@ -20,6 +20,7 @@ import app.db.metadata  # noqa: F401  (registers every model)
 from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
 from app.db.tenancy import tenant_scope
+from app.domains.actions.service import ActionService
 from app.domains.catalog.models import Product, ProductStatus
 from app.domains.fulfillment.models import FulfillmentStatus
 from app.domains.fulfillment.schemas import FulfillmentCreate
@@ -50,9 +51,12 @@ from app.domains.orders.models import (
 )
 from app.domains.orders.schemas import OrderCreate, OrderLineCreate, PriceCreate
 from app.domains.orders.service import InsufficientStock, OrderService
+from app.domains.orders.sweep import release_stale_reservations
 from app.domains.pharmacies.models import Pharmacy
 from app.domains.quality.models import InspectionStatus, QualityInspection
 from app.domains.quality.service import QualityService
+from app.domains.receivables.schemas import InvoiceCreate
+from app.domains.receivables.service import ReceivablesConflict, ReceivablesService
 from app.domains.users.models import User
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -269,7 +273,7 @@ async def test_an_order_travels_from_the_desk_to_the_doorstep(depot, session) ->
         depot.tenant,
         VehicleCreate(
             vehicle_code=f"V{uuid4().hex[:5].upper()}",
-            registration_plate="16-1234-119",
+            registration_plate=f"16-{uuid4().hex[:4].upper()}-119",
             vehicle_type="camionnette frigorifique",
         ),
     )
@@ -382,7 +386,8 @@ async def test_a_reservation_survives_a_gate_recompute(depot, session) -> None:
 
 async def _to_the_door(depot, session, quantity: int = 90):
     """Everything up to a van outside a pharmacy."""
-    await depot.release()
+    if depot.batch.quality_status != "released":
+        await depot.release()
     record = await depot.order(quantity)
     await depot.orders.submit_order(depot.tenant, record.order.id)
     await depot.orders.confirm_order(depot.tenant, record.order.id)
@@ -395,7 +400,7 @@ async def _to_the_door(depot, session, quantity: int = 90):
         depot.tenant,
         VehicleCreate(
             vehicle_code=f"V{uuid4().hex[:5].upper()}",
-            registration_plate="16-1234-119",
+            registration_plate=f"16-{uuid4().hex[:4].upper()}-119",
             vehicle_type="camionnette frigorifique",
         ),
     )
@@ -572,3 +577,160 @@ async def _open_actions(session, tenant_id, trigger_code: str) -> int:
         select(Action).where(Action.tenant_id == tenant_id, Action.trigger_code == trigger_code)
     )
     return len(list(rows))
+
+
+# ------------------------------------------------------------------ invoicing
+
+
+async def _invoice(session, depot, order_id):
+    return await ReceivablesService(session, actor_user_id=depot.actor).create_invoice(
+        depot.tenant, order_id, InvoiceCreate()
+    )
+
+
+async def test_an_invoice_bills_what_went_on_the_van(depot, session) -> None:
+    """Not what was ordered. A partial pick used to be invoiced in full."""
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+
+    assert [line.quantity for line in invoice.lines] == [90]
+    assert invoice.invoice.grand_total == Decimal("165600.00")  # 90 x 1840.00
+
+
+async def test_an_invoice_raised_after_a_short_delivery_bills_the_short_figure(
+    depot, session
+) -> None:
+    """The reason the proof and the invoice have to know about each other:
+    billing the picked figure delivers the dispute anyway, by post."""
+    record, delivery_id = await _to_the_door(depot, session, quantity=90)
+    await DeliveryProofService(session, depot.actor).record(
+        depot.tenant,
+        delivery_id,
+        source="pharmacy_portal",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[CountedLine(batch_id=depot.batch.id, received_quantity=79)],
+    )
+
+    invoice = await _invoice(session, depot, record.order.id)
+
+    assert [line.quantity for line in invoice.lines] == [79]
+    assert invoice.invoice.grand_total == Decimal("145360.00")  # 79 x 1840.00
+
+
+async def test_an_order_with_nothing_picked_cannot_be_invoiced(depot, session) -> None:
+    await depot.release()
+    record = await depot.order(90)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    with pytest.raises(ReceivablesConflict):
+        await _invoice(session, depot, record.order.id)
+
+
+async def test_a_picked_order_can_still_be_invoiced_after_it_leaves(depot, session) -> None:
+    """The regression this guards: create_invoice required status
+    "confirmed" and also required a fulfilment to exist. Once picking
+    started advancing the order, those two became mutually exclusive and
+    invoicing could never run at all."""
+    record, delivery_id = await _to_the_door(depot, session, quantity=90)
+    order = await depot.orders.get_order(depot.tenant, record.order.id)
+    assert order.order.status == OrderStatus.DISPATCHED.value
+
+    invoice = await _invoice(session, depot, record.order.id)
+    assert invoice.invoice.invoice_number.startswith("INV-")
+
+
+async def test_invoice_numbers_are_gapless_within_a_year(depot, session) -> None:
+    """A gap in a fiscal sequence is a question from the tax inspector that
+    cannot be answered."""
+    numbers = []
+    for _ in range(3):
+        record, _d = await _to_the_door(depot, session, quantity=10)
+        invoice = await _invoice(session, depot, record.order.id)
+        numbers.append(invoice.invoice.invoice_number)
+
+    tails = [int(n.rsplit("-", 1)[1]) for n in numbers]
+    assert tails == list(range(tails[0], tails[0] + 3))
+
+
+# ------------------------------------------------------- reservation sweep
+
+
+async def test_stock_held_by_an_abandoned_order_goes_back_on_sale(depot, session) -> None:
+    """Nothing used to free a reservation. An order confirmed on a Thursday
+    and then forgotten held its stock indefinitely, and the depot quietly
+    had less to sell than it thought."""
+    await depot.release()
+    record = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+
+    actions = ActionService(session, depot.actor)
+    result = await release_stale_reservations(
+        session,
+        depot.tenant,
+        now=datetime.now(UTC) + timedelta(hours=49),
+        actions=actions,
+    )
+
+    assert result.released_reservations == 1
+    assert result.released_units == 200
+    assert [r.status for r in await depot.reservations(record.order.id)] == [
+        ReservationStatus.RELEASED.value
+    ]
+
+    # And the freed stock can be sold to somebody else.
+    nxt = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, nxt.order.id)
+    await depot.orders.confirm_order(depot.tenant, nxt.order.id)
+    await depot.orders.allocate_order(depot.tenant, nxt.order.id)
+    assert [r.quantity for r in await depot.reservations(nxt.order.id)] == [200]
+
+
+async def test_the_order_stays_open_and_the_desk_is_told(depot, session) -> None:
+    """Releasing silently would be worse than the leak: a pharmacy whose
+    order lost its stock finds out when the van does not arrive."""
+    await depot.release()
+    record = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+
+    await release_stale_reservations(
+        session,
+        depot.tenant,
+        now=datetime.now(UTC) + timedelta(hours=49),
+        actions=ActionService(session, depot.actor),
+    )
+
+    order = await depot.orders.get_order(depot.tenant, record.order.id)
+    assert order.order.status == OrderStatus.CONFIRMED.value
+    assert order.order.allocation_status == AllocationStatus.UNALLOCATED.value
+    assert await _open_actions(session, depot.tenant, "orders.reservation_expired") == 1
+
+
+async def test_a_fresh_reservation_is_left_alone(depot, session) -> None:
+    await depot.release()
+    record = await depot.order(200)
+    await depot.orders.submit_order(depot.tenant, record.order.id)
+    await depot.orders.confirm_order(depot.tenant, record.order.id)
+    await depot.orders.allocate_order(depot.tenant, record.order.id)
+
+    result = await release_stale_reservations(session, depot.tenant)
+
+    assert result.released_reservations == 0
+    assert [r.status for r in await depot.reservations(record.order.id)] == [
+        ReservationStatus.ACTIVE.value
+    ]
+
+
+async def test_an_order_being_picked_is_not_swept(depot, session) -> None:
+    """Once picking starts the fulfilment consumes the reservations itself,
+    and a part-picked order is being worked rather than abandoned."""
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+
+    result = await release_stale_reservations(
+        session, depot.tenant, now=datetime.now(UTC) + timedelta(days=30)
+    )
+    assert result.released_reservations == 0

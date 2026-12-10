@@ -17,8 +17,9 @@ from app.domains.catalog.models import Product
 from app.domains.fulfillment.models import Fulfillment, FulfillmentStatus
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
-from app.domains.orders.models import SalesOrder, SalesOrderLine
+from app.domains.orders.models import OrderStatus, SalesOrder, SalesOrderLine
 from app.domains.pharmacies.models import Pharmacy
+from app.domains.receivables.billable import billable_for_order, line_total
 from app.domains.receivables.models import (
     DocumentNumberCounter,
     Invoice,
@@ -42,6 +43,20 @@ INVOICEABLE_FULFILLMENT_STATUSES = (
     FulfillmentStatus.PREPARED.value,
     FulfillmentStatus.DISPATCHED.value,
     FulfillmentStatus.DELIVERED.value,
+)
+
+#: Order states that may be invoiced. This used to be the single value
+#: "confirmed", which was a proxy for "not a draft and not cancelled" and
+#: worked only while nothing ever advanced an order past confirmation. Once
+#: picking started moving the order along, `confirmed` and "has a
+#: fulfilment" became mutually exclusive and invoicing could never run.
+INVOICEABLE_ORDER_STATUSES = (
+    OrderStatus.CONFIRMED.value,
+    OrderStatus.PREPARING.value,
+    OrderStatus.PARTIALLY_FULFILLED.value,
+    OrderStatus.READY.value,
+    OrderStatus.DISPATCHED.value,
+    OrderStatus.DELIVERED.value,
 )
 
 
@@ -152,8 +167,10 @@ class ReceivablesService:
         )
         if order is None:
             raise ReceivablesNotFound
-        if order.status != "confirmed":
-            raise ReceivablesConflict("Only confirmed orders can be invoiced.")
+        if order.status not in INVOICEABLE_ORDER_STATUSES:
+            raise ReceivablesConflict(
+                "Only a confirmed order that has been picked can be invoiced."
+            )
         fulfillment_exists = await self.session.scalar(
             select(Fulfillment.id).where(
                 Fulfillment.tenant_id == tenant_id,
@@ -202,6 +219,24 @@ class ReceivablesService:
         order_lines = lines_result.all()
         if not order_lines:
             raise ReceivablesConflict("The order has no lines to invoice.")
+
+        # Bill what went on the van, capped by what was counted at the door.
+        # Copying the ordered quantities billed for goods the pharmacy never
+        # received, which is the dispute proof of delivery exists to prevent
+        # arriving anyway, with the invoice.
+        billable = await billable_for_order(self.session, tenant_id, order.id)
+        if not billable.lines:
+            raise ReceivablesConflict("Nothing on this order has been picked yet.")
+        priced = [
+            (line, product, billable.quantity_for(product.id))
+            for line, product in order_lines
+            if billable.quantity_for(product.id) > 0
+        ]
+        subtotal = sum(
+            (line_total(row[0].unit_price, row[2]) for row in priced),
+            MONEY_ZERO,
+        )
+
         invoice = Invoice(
             id=uuid4(),
             tenant_id=tenant_id,
@@ -213,15 +248,15 @@ class ReceivablesService:
             pharmacy_address_snapshot=pharmacy.postal_address,
             status=InvoiceStatus.DRAFT.value,
             currency_code=order.currency_code,
-            subtotal=order.subtotal,
-            grand_total=order.grand_total,
+            subtotal=subtotal,
+            grand_total=subtotal,
             due_date=data.due_date
             or date.today().fromordinal(date.today().toordinal() + payment_term_days),
             payment_term_days_snapshot=payment_term_days,
             created_by=actor,
         )
         self.session.add(invoice)
-        for line, product in order_lines:
+        for line, product, quantity in priced:
             self.session.add(
                 InvoiceLine(
                     id=uuid4(),
@@ -232,9 +267,9 @@ class ReceivablesService:
                     product_name_snapshot=product.commercial_name,
                     strength_snapshot=product.strength,
                     presentation_snapshot=product.presentation,
-                    quantity=line.requested_quantity,
+                    quantity=quantity,
                     unit_price=line.unit_price,
-                    line_total=line.line_subtotal,
+                    line_total=line_total(line.unit_price, quantity),
                 )
             )
         try:

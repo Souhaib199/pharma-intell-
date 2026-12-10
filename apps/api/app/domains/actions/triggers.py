@@ -28,6 +28,7 @@ class ActionTrigger(StrEnum):
     REORDER_POINT_BREACHED = "inventory.reorder_point_breached"
     ESSENTIAL_COVERAGE_BELOW_OBLIGATION = "inventory.essential_coverage_below_obligation"
     PUTAWAY_INCOMPLETE = "inventory.putaway_incomplete"
+    RESERVATION_EXPIRED = "orders.reservation_expired"
     EXPIRED_STOCK_ON_HAND = "inventory.expired_stock_on_hand"
 
     # commerce and finance
@@ -97,6 +98,12 @@ TRIGGER_POLICIES: dict[ActionTrigger, TriggerPolicy] = {
     # the most common way a warehouse quietly loses working capital.
     ActionTrigger.PUTAWAY_INCOMPLETE: TriggerPolicy(
         role="warehouse", severity="normal", sla_hours=24, requires_evidence=False
+    ),
+    # A confirmed order held stock for two days without being picked, and
+    # the stock has gone back on sale. The customer still wants the order,
+    # so somebody has to re-allocate it or close it.
+    ActionTrigger.RESERVATION_EXPIRED: TriggerPolicy(
+        role="order_desk", severity="normal", sla_hours=8, requires_evidence=False
     ),
     # Expired stock that is still physically on a pick face. The sale is
     # already blocked by the gate; this is about getting it off the shelf

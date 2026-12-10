@@ -7,14 +7,18 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
-from sqlalchemy import delete, or_
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
+from app.db.tenancy import platform_scope, tenant_scope
+from app.domains.actions.service import ActionService
 from app.domains.auth.models import AuthSession
 from app.domains.communications.models import CommunicationDelivery
+from app.domains.orders.sweep import DEFAULT_HOLD_HOURS, release_stale_reservations
 from app.domains.portal.models import PortalInvitation, PortalPasswordResetToken, PortalSession
+from app.domains.tenants.models import Tenant
 from app.domains.tenants.schemas import TenantCreate
 from app.domains.users.schemas import UserCreate
 from app.services.provisioning import ProvisioningConflict, TenantAdminProvisioningService
@@ -33,7 +37,52 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("cleanup-sessions", "cleanup-tokens", "cleanup-communications"):
         cleanup = commands.add_parser(name)
         cleanup.add_argument("--older-than-days", type=int, default=30)
+    sweep = commands.add_parser("release-stale-reservations")
+    sweep.add_argument(
+        "--hold-hours",
+        type=int,
+        default=DEFAULT_HOLD_HOURS,
+        help="How long a confirmed order may hold stock without being picked.",
+    )
     return parser
+
+
+async def _release_stale_reservations(args: argparse.Namespace) -> int:
+    """Free stock held by orders nobody is working, tenant by tenant.
+
+    Run on a schedule. Without it a reservation has no expiry, and the
+    depot's sellable stock drifts below what it actually holds.
+    """
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is required for maintenance.")
+    engine = create_db_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    try:
+        async with session_factory() as session:
+            async with platform_scope(session):
+                tenant_ids = list(await session.scalars(select(Tenant.id)))
+            total = 0
+            for tenant_id in tenant_ids:
+                async with tenant_scope(session, tenant_id):
+                    result = await release_stale_reservations(
+                        session,
+                        tenant_id,
+                        hold_hours=args.hold_hours,
+                        actions=ActionService(session),
+                    )
+                    total += result.released_reservations
+                    if result.released_reservations:
+                        print(
+                            f"{tenant_id}: released {result.released_reservations} "
+                            f"reservations ({result.released_units} units) across "
+                            f"{len(result.affected_orders)} orders"
+                        )
+            await session.commit()
+    finally:
+        await engine.dispose()
+    print(f"release-stale-reservations: released={total}")
+    return 0
 
 
 async def _create_tenant_admin(args: argparse.Namespace, password: str) -> int:
@@ -137,6 +186,8 @@ async def _cleanup(args: argparse.Namespace) -> int:
 
 def main() -> int:
     args = _parser().parse_args()
+    if args.command == "release-stale-reservations":
+        return asyncio.run(_release_stale_reservations(args))
     if args.command != "create-tenant-admin":
         try:
             return asyncio.run(_cleanup(args))

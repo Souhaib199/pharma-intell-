@@ -2778,6 +2778,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/pricing/expiry/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Quote Expiry Discount */
+    post: operations['quote_expiry_discount_api_v1_pricing_expiry_quote_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pricing/margin/compare': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Compare Margin Bases
+     * @description The same line priced both ways, for settling which one the business
+     *     means. A 22% markup and a 22% margin on sale are different money.
+     */
+    post: operations['compare_margin_bases_api_v1_pricing_margin_compare_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pricing/margin/quote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Quote Margin */
+    post: operations['quote_margin_api_v1_pricing_margin_quote_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/pricing/{price_id}': {
     parameters: {
       query?: never;
@@ -4131,6 +4186,7 @@ export interface components {
       | 'inventory.reorder_point_breached'
       | 'inventory.essential_coverage_below_obligation'
       | 'inventory.putaway_incomplete'
+      | 'orders.reservation_expired'
       | 'inventory.expired_stock_on_hand'
       | 'finance.credit_limit_exceeded'
       | 'finance.payment_overdue'
@@ -5262,6 +5318,68 @@ export interface components {
      */
     ExpiryBucket:
       'expired' | 'within_30_days' | 'within_60_days' | 'within_90_days' | 'over_90_days';
+    /** ExpiryQuoteRequest */
+    ExpiryQuoteRequest: {
+      /**
+       * Allow Below Floor
+       * @default false
+       */
+      allow_below_floor: boolean;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /**
+       * Floor Margin Rate
+       * @default 0.02
+       */
+      floor_margin_rate: number | string;
+      /** List Price */
+      list_price: number | string;
+      /**
+       * Max Rate
+       * @default 0.60
+       */
+      max_rate: number | string;
+      /** Purchase Price */
+      purchase_price: number | string;
+      /**
+       * Step Rate
+       * @default 0.15
+       */
+      step_rate: number | string;
+      /**
+       * Window Days
+       * @default 90
+       */
+      window_days: number;
+    };
+    /** ExpiryQuoteResponse */
+    ExpiryQuoteResponse: {
+      /** Ladder */
+      ladder: components['schemas']['ExpiryRung'][];
+      today: components['schemas']['ExpiryRung'];
+    };
+    /** ExpiryRung */
+    ExpiryRung: {
+      /** Days Remaining */
+      days_remaining: number;
+      /** Discount Rate */
+      discount_rate: string;
+      /** Floored */
+      floored: boolean;
+      /** Ladder Rate */
+      ladder_rate: string;
+      /** Margin Kept */
+      margin_kept: string;
+      /** Price */
+      price: string;
+      /** Sellable */
+      sellable: boolean;
+      /** Steps */
+      steps: number;
+    };
     /** FeatureEntitlementPage */
     FeatureEntitlementPage: {
       /** Items */
@@ -6064,6 +6182,65 @@ export interface components {
       status?: components['schemas']['ManufacturerStatus'] | null;
     };
     /**
+     * MarginBasis
+     * @description Which of the two readings of "a 22% margin" the business means.
+     *
+     *     COST_MARKUP   price = cost x (1 + rate)
+     *     SALE_MARGIN   price = cost / (1 - rate)   the margin is a share of price
+     * @enum {string}
+     */
+    MarginBasis: 'cost_markup' | 'sale_margin';
+    /** MarginComparison */
+    MarginComparison: {
+      /** Cost Markup */
+      cost_markup: string;
+      /** Difference */
+      difference: string;
+      /** Note */
+      note: string;
+      /** Purchase Price */
+      purchase_price: string;
+      /** Sale Margin */
+      sale_margin: string;
+    };
+    /** MarginQuoteRequest */
+    MarginQuoteRequest: {
+      basis?: components['schemas']['MarginBasis'] | null;
+      /** Category */
+      category: string;
+      /**
+       * Criteria Met
+       * @default 0
+       */
+      criteria_met: number;
+      /** Days Dormant */
+      days_dormant?: number | null;
+      origin: components['schemas']['Origin'];
+      /** Purchase Price */
+      purchase_price: number | string;
+    };
+    /** MarginQuoteResponse */
+    MarginQuoteResponse: {
+      /** Applied Rate */
+      applied_rate: string;
+      /** Capped By Regulation */
+      capped_by_regulation: boolean;
+      /** Ceiling Rate */
+      ceiling_rate: string | null;
+      /** Gross Profit */
+      gross_profit: string;
+      /** Margin On Sale */
+      margin_on_sale: string;
+      /** Purchase Price */
+      purchase_price: string;
+      /** Reduced For Dormancy */
+      reduced_for_dormancy: boolean;
+      /** Requested Rate */
+      requested_rate: string;
+      /** Selling Price */
+      selling_price: string;
+    };
+    /**
      * MovementType
      * @enum {string}
      */
@@ -6284,6 +6461,11 @@ export interface components {
       /** Notes */
       notes?: string | null;
     };
+    /**
+     * Origin
+     * @enum {string}
+     */
+    Origin: 'imported' | 'local';
     /** POSSearchRead */
     POSSearchRead: {
       /** Available Quantity */
@@ -16413,6 +16595,105 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PriceRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quote_expiry_discount_api_v1_pricing_expiry_quote_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExpiryQuoteRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpiryQuoteResponse'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  compare_margin_bases_api_v1_pricing_margin_compare_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarginQuoteRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MarginComparison'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quote_margin_api_v1_pricing_margin_quote_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarginQuoteRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MarginQuoteResponse'];
         };
       };
       /** @description Validation Error */
