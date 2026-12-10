@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { PortalOrders } from './PortalOrders';
 import { money } from '../../lib/format';
 import { Badge } from '../../components/ui/primitives';
 import {
@@ -476,7 +477,7 @@ function PortalCatalogue() {
 
 /* -------------------------------------------------------------- tab shell */
 
-export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' }) {
+export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' | 'orders' }) {
   const { t } = useTranslation();
   const [active, setActive] = useState(tab);
 
@@ -491,7 +492,13 @@ export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' }) {
   return (
     <div className="density-comfort relative flex h-full min-h-screen flex-col bg-ink-50">
       <div className="flex-1 overflow-y-auto">
-        {active === 'search' ? <PortalCatalogue /> : <PortalHome />}
+        {active === 'search' ? (
+          <PortalCatalogue />
+        ) : active === 'orders' ? (
+          <PortalOrders />
+        ) : (
+          <PortalHome />
+        )}
       </div>
 
       <nav className="absolute inset-x-0 bottom-0 flex items-stretch border-t border-ink-200 bg-white pt-2 pb-3">
@@ -502,7 +509,7 @@ export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' }) {
             <button
               key={item.key}
               type="button"
-              onClick={() => (item.key === 'search' || item.key === 'home') && setActive(item.key)}
+              onClick={() => item.key !== 'invoices' && item.key !== 'more' && setActive(item.key)}
               className="relative flex flex-1 flex-col items-center gap-1"
             >
               <span className="relative">

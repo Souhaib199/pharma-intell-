@@ -14,6 +14,7 @@ import { InvoiceIntakePage } from './features/accounting/InvoiceIntakePage';
 import { OwnerPage } from './features/owner/OwnerPage';
 import { PricingPage } from './features/pricing/PricingPage';
 import { PutAwayPage } from './features/warehouse/PutAwayPage';
+import { QualityReviewPage } from './features/quality/QualityReviewPage';
 import { ReceivingPage } from './features/quality/ReceivingPage';
 import { PortalApp } from './features/portal/PortalApp';
 
@@ -28,7 +29,8 @@ const queryClient = new QueryClient({
 // authentication, so they are separate trees rather than one app with flags.
 const params = new URLSearchParams(window.location.search);
 const view = params.get('view');
-const tab = params.get('tab') === 'search' ? 'search' : 'home';
+const tabParam = params.get('tab');
+const tab = tabParam === 'search' || tabParam === 'orders' ? tabParam : 'home';
 const role = (params.get('role') ?? 'owner') as RoleKey;
 
 /** The overdue total rides in the sidebar, where it is visible without a click. */
@@ -43,6 +45,7 @@ const SCREENS = {
   accounting: { nav: 'nav.accounting', title: 'accounting.title', sub: 'accounting.subtitle' },
   pricing: { nav: 'nav.pricing', title: 'pricing.title', sub: 'pricing.subtitle' },
   owner: { nav: 'nav.owner', title: 'owner.title', sub: 'owner.subtitle' },
+  quality: { nav: 'nav.quality', title: 'quality.review_title', sub: 'quality.review_subtitle' },
   receiving: { nav: 'nav.receiving', title: 'receiving.title', sub: 'receiving.subtitle' },
 } as const;
 
@@ -60,6 +63,8 @@ function body(key: ScreenKey) {
       return <PricingPage />;
     case 'owner':
       return <OwnerPage />;
+    case 'quality':
+      return <QualityReviewPage />;
     default:
       return <ReceivingPage />;
   }

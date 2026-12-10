@@ -1,0 +1,161 @@
+import type { ReviewBatch } from './review-data';
+
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+/**
+ * Four lots on the pharmacist's desk, each a different decision:
+ * one ready to sign, one whose identity the reader was unsure of, one that
+ * failed its test, and one released-but-unsellable because it is still in
+ * the quarantine bay.
+ */
+export const REVIEW_BATCHES: ReviewBatch[] = [
+  {
+    id: 'b1',
+    batchNumber: 'AMX-4471',
+    productName: 'Amoxicilline 500 mg',
+    storageClass: 'ambient',
+    quantity: 240,
+    expiryDate: '2028-06-30',
+    receivedAt: ago(2),
+    status: 'under_review',
+    locationCode: 'A-03',
+    locationIsPickFace: true,
+    locationSuitsProduct: true,
+    declared: {
+      productName: 'Amoxicilline 500 mg, boîte de 12 gélules',
+      productCode: 'SAI-AMX-500',
+      batchNumber: 'AMX-4471',
+      expiryDate: '2028-06-30',
+      quantity: 240,
+      supplier: 'SAIDAL',
+      doubtful: [],
+    },
+    inspections: [
+      {
+        id: 'i1',
+        testType: 'identity',
+        status: 'passed',
+        laboratoryReference: 'LAB-2026-0912',
+        testDate: ago(1),
+        resultSummary: 'Conforme',
+      },
+      {
+        id: 'i2',
+        testType: 'appearance',
+        status: 'passed',
+        laboratoryReference: null,
+        testDate: ago(1),
+        resultSummary: 'Emballage intact, pas de condensation',
+      },
+    ],
+    certificates: [
+      {
+        id: 'c1',
+        certificateType: 'analysis',
+        certificateNumber: 'BA-2026-7741',
+        issuingEntity: 'SAIDAL Contrôle Qualité',
+        issueDate: '2026-11-28',
+        fileName: 'bulletin-analyse-amx-4471.pdf',
+      },
+    ],
+  },
+  {
+    id: 'b2',
+    batchNumber: 'DOL-1002',
+    productName: 'Paracétamol 1000 mg',
+    storageClass: 'ambient',
+    quantity: 412,
+    expiryDate: '2027-11-30',
+    receivedAt: ago(5),
+    status: 'under_review',
+    locationCode: 'Q-01',
+    locationIsPickFace: false,
+    locationSuitsProduct: true,
+    declared: {
+      productName: 'Paracétamol 1000 mg, boîte de 8',
+      productCode: 'SAI-PAR-1000',
+      batchNumber: 'DOL-1OO2',
+      expiryDate: '2027-11-30',
+      quantity: 412,
+      supplier: 'SAIDAL',
+      doubtful: ['batchNumber', 'expiryDate'],
+    },
+    inspections: [
+      {
+        id: 'i3',
+        testType: 'identity',
+        status: 'pending',
+        laboratoryReference: null,
+        testDate: null,
+        resultSummary: null,
+      },
+    ],
+    certificates: [],
+  },
+  {
+    id: 'b3',
+    batchNumber: 'LAN-8812',
+    productName: 'Insuline Lantus SoloStar',
+    storageClass: 'refrigerated',
+    quantity: 166,
+    expiryDate: '2027-04-30',
+    receivedAt: ago(1),
+    status: 'under_review',
+    locationCode: 'CF-2',
+    locationIsPickFace: true,
+    locationSuitsProduct: true,
+    declared: {
+      productName: 'Insuline Lantus SoloStar 100 UI/ml',
+      productCode: 'SAN-LAN-100',
+      batchNumber: 'LAN-8812',
+      expiryDate: '2027-04-30',
+      quantity: 166,
+      supplier: 'Sanofi Algérie',
+      doubtful: ['quantity'],
+    },
+    inspections: [
+      {
+        id: 'i4',
+        testType: 'cold_chain',
+        status: 'failed',
+        laboratoryReference: 'CF-2-EXC-118',
+        testDate: ago(1),
+        resultSummary: 'Excursion 11,4 °C pendant 2 h 40 — hors plage 2-8 °C',
+      },
+    ],
+    certificates: [
+      {
+        id: 'c2',
+        certificateType: 'cold_chain',
+        certificateNumber: 'CC-2026-0441',
+        issuingEntity: 'Transporteur Frigo Alger',
+        issueDate: '2026-12-08',
+        fileName: 'releve-temperature-lan-8812.pdf',
+      },
+    ],
+  },
+  {
+    id: 'b4',
+    batchNumber: 'VEN-2208',
+    productName: 'Ventoline 100 µg',
+    storageClass: 'refrigerated',
+    quantity: 60,
+    expiryDate: '2027-09-30',
+    receivedAt: ago(9),
+    status: 'quarantined',
+    locationCode: 'C-04',
+    locationIsPickFace: true,
+    locationSuitsProduct: false,
+    declared: {
+      productName: 'Ventoline 100 µg, flacon pressurisé',
+      productCode: 'GSK-VEN-100',
+      batchNumber: 'VEN-2208',
+      expiryDate: '2027-09-30',
+      quantity: 60,
+      supplier: 'GSK Algérie',
+      doubtful: [],
+    },
+    inspections: [],
+    certificates: [],
+  },
+];
