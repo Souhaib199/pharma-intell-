@@ -39,7 +39,11 @@ from app.domains.actions.service import (
     InvalidTransition,
     SelfReviewRefused,
 )
-from app.domains.actions.triggers import ActionTrigger, notification_permission_for
+from app.domains.actions.triggers import (
+    ROLE_NOTIFICATION_PERMISSION,
+    ActionTrigger,
+    notification_permission_for,
+)
 from app.domains.rbac.permissions import PermissionCode
 from app.services.authorization import CurrentActor
 
@@ -68,6 +72,19 @@ def _raise_action_error(exc: Exception) -> ApplicationError:
             code="validation_error", message=str(exc), status_code=HTTPStatus.BAD_REQUEST
         )
     raise exc
+
+
+def visible_roles_for(actor: CurrentActor) -> tuple[str, ...]:
+    """Whose queues this actor may read, derived from the permissions held.
+
+    The owner and the auditor hold every `.read` code, so they get every
+    role back without this module listing them.
+    """
+    return tuple(
+        role
+        for role, permission in ROLE_NOTIFICATION_PERMISSION.items()
+        if permission in actor.permissions
+    )
 
 
 def _scope_or_403(action: Action, actor: CurrentActor) -> None:
@@ -114,25 +131,30 @@ async def list_actions(
     open_only: bool = True,
     overdue_only: bool = False,
 ) -> ActionPage:
+    # Rows the actor has no business seeing are dropped rather than refused:
+    # a queue is a list, and a 403 for a list nobody asked to read is noise.
+    #
+    # The scope goes into the query rather than filtering the page afterwards.
+    # Filtering after paging returns a total that does not describe the list
+    # it came with — "9 actions" above four rows — and silently shrinks pages
+    # the further down you scroll.
+    visible_roles = visible_roles_for(actor)
+    if role is not None and role not in visible_roles:
+        return ActionPage(items=[], page=page, page_size=page_size, total=0, overdue_count=0)
+
     result = await service.page(
         current_tenant_id(actor),
         page=page,
         page_size=page_size,
         role=role,
+        roles=visible_roles,
         assignee_id=actor.user_id if mine else None,
         status=status,
         open_only=open_only,
         overdue_only=overdue_only,
     )
-    # Rows the actor has no business seeing are dropped rather than refused:
-    # a queue is a list, and a 403 for a list nobody asked to read is noise.
-    visible = [
-        item
-        for item in result.items
-        if notification_permission_for(ActionTrigger(item.trigger_code)) in actor.permissions
-    ]
     return ActionPage(
-        items=[_read(item, result.now) for item in visible],
+        items=[_read(item, result.now) for item in result.items],
         page=result.page,
         page_size=result.page_size,
         total=result.total,

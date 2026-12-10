@@ -32,3 +32,52 @@ export function daysUntil(isoDay: string | null | undefined): number | null {
   const target = new Date(`${isoDay.slice(0, 10)}T00:00:00`);
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
 }
+
+/**
+ * A duration in whole hours and days, for an SLA clock.
+ *
+ * Deliberately coarse: "3 h" and "2 d 4 h" are what someone working a queue
+ * acts on. Minutes invite a false sense of precision about a target that is
+ * itself a business guess.
+ */
+export function duration(ms: number): string {
+  const totalMinutes = Math.max(1, Math.round(Math.abs(ms) / 60_000));
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+  const hours = Math.floor(totalMinutes / 60);
+  if (hours < 48) {
+    const minutes = totalMinutes % 60;
+    return minutes >= 30 ? `${hours + 1} h` : `${hours} h`;
+  }
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return rest === 0 ? `${days} j` : `${days} j ${rest} h`;
+}
+
+/**
+ * A timestamp for a log line: `2026-12-09 17:23`, in every language.
+ *
+ * Localising this was the wrong instinct. `Intl.DateTimeFormat('ar-DZ')`
+ * separates date from time with U+060C, the Arabic comma, which is a
+ * strong right-to-left character sitting in the middle of the string: the
+ * bidi algorithm then splits the stamp around it and renders
+ * "0917:23 ،2026/12/" no matter what isolation wraps it.
+ *
+ * So the format is fixed and locale-independent. It is also the better
+ * choice on its own merits for an audit trail: unambiguous about which
+ * number is the day, no AM/PM, sorts as it reads, and consistent with
+ * isoDate() elsewhere in this app. Only the time zone is the reader's.
+ */
+export function dateTime(value: string): string {
+  const at = new Date(value);
+  const date = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(at);
+  return `${date} ${time}`;
+}

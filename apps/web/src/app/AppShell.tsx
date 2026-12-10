@@ -6,6 +6,7 @@ import {
   Boxes,
   ClipboardCheck,
   Globe,
+  ListChecks,
   PackageCheck,
   ShoppingCart,
   Store,
@@ -19,7 +20,8 @@ const NAV = [
   {
     section: 'nav.section_operations',
     items: [
-      { key: 'nav.receiving', icon: PackageCheck, active: true },
+      { key: 'nav.receiving', icon: PackageCheck },
+      { key: 'nav.actions', icon: ListChecks },
       { key: 'nav.quality', icon: ClipboardCheck },
       { key: 'nav.inventory', icon: Boxes },
       { key: 'nav.logistics', icon: Truck },
@@ -86,7 +88,21 @@ function LanguagePicker() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  title,
+  subtitle,
+  activeNav,
+  badges,
+}: {
+  children: ReactNode;
+  title: string;
+  subtitle?: string;
+  activeNav: string;
+  /** Counts beside a nav item. The overdue total belongs where someone
+      walking past the screen can see it without opening the queue. */
+  badges?: Record<string, number>;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -109,20 +125,32 @@ export function AppShell({ children }: { children: ReactNode }) {
               <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
+                  const active = item.key === activeNav;
+                  const badge = badges?.[item.key];
                   return (
                     <li key={item.key}>
                       <a
                         href="#"
-                        aria-current={item.active ? 'page' : undefined}
+                        aria-current={active ? 'page' : undefined}
                         className={cn(
                           'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[0.8125rem]',
-                          item.active
+                          active
                             ? 'bg-brand-600 font-medium text-white'
                             : 'text-ink-600 hover:bg-ink-100',
                         )}
                       >
                         <Icon className="size-4 shrink-0" aria-hidden />
                         <span className="truncate">{t(item.key)}</span>
+                        {badge ? (
+                          <span
+                            className={cn(
+                              'ms-auto rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums',
+                              active ? 'bg-white/20 text-white' : 'bg-danger-100 text-danger-700',
+                            )}
+                          >
+                            <bdi>{badge}</bdi>
+                          </span>
+                        ) : null}
                       </a>
                     </li>
                   );
@@ -151,8 +179,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <BrandMark />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold text-ink-900">{t('receiving.title')}</h1>
-            <p className="truncate text-xs text-ink-500">{t('receiving.subtitle')}</p>
+            <h1 className="truncate text-sm font-semibold text-ink-900">{title}</h1>
+            {subtitle ? <p className="truncate text-xs text-ink-500">{subtitle}</p> : null}
           </div>
           <LanguagePicker />
         </header>

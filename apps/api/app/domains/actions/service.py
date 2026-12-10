@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.actions.models import Action, ActionEvidence, ActionTransition
@@ -333,6 +333,7 @@ class ActionService:
         page: int,
         page_size: int,
         role: str | None = None,
+        roles: tuple[str, ...] | None = None,
         assignee_id: UUID | None = None,
         status: str | None = None,
         open_only: bool = False,
@@ -346,6 +347,10 @@ class ActionService:
         """
         now = self._now()
         filters = [Action.tenant_id == tenant_id]
+        if roles is not None:
+            # An empty tuple means the caller may see nothing, which must
+            # match no rows rather than every row.
+            filters.append(Action.assigned_role.in_(roles) if roles else false())
         if role is not None:
             filters.append(Action.assigned_role == role)
         if assignee_id is not None:

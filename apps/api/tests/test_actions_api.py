@@ -261,3 +261,52 @@ async def test_the_overdue_filter_and_flag_agree(client) -> None:
     assert [item["id"] for item in body["items"]] == [str(action.id)]
     assert body["items"][0]["is_overdue"] is True
     assert body["overdue_count"] == 1
+
+
+async def test_the_total_describes_the_list_it_came_with(client) -> None:
+    """Filtering the page after counting returns "9 actions" above four rows,
+    and silently shrinks every page the further down you scroll."""
+    await _seed(client, ActionTrigger.CERTIFICATE_MISSING, "cert-9")
+    await _seed(client, ActionTrigger.TEMPERATURE_EXCURSION, "cold-9")
+    await _seed(client, ActionTrigger.PAYMENT_OVERDUE, "inv-9")
+    await _seed(client, ActionTrigger.STAFF_REPORTED_ERROR, "desk-9")
+
+    client.become("owner")
+    everything = (await client.request("GET", "/api/v1/actions")).json()
+    assert everything["total"] == 4
+    assert len(everything["items"]) == 4
+
+    client.become("order_desk")
+    desk = (await client.request("GET", "/api/v1/actions")).json()
+    # The desk holds orders.read but neither quality.read nor
+    # finance.receivables.read, so the two quality rows and the invoice row
+    # are not its business and are not counted either.
+    assert len(desk["items"]) == 1
+    assert desk["total"] == 1
+    assert desk["items"][0]["assigned_role"] == "order_desk"
+
+
+async def test_asking_for_another_functions_queue_returns_nothing_not_everything(
+    client,
+) -> None:
+    await _seed(client, ActionTrigger.CERTIFICATE_MISSING, "cert-10")
+    client.become("order_desk")
+    response = await client.request("GET", "/api/v1/actions?role=quality_pharmacist")
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == {
+        "items": [],
+        "page": 1,
+        "page_size": 25,
+        "total": 0,
+        "overdue_count": 0,
+    }
+
+
+async def test_the_overdue_count_respects_the_same_scope(client) -> None:
+    late = await _seed(client, ActionTrigger.CERTIFICATE_MISSING, "cert-11")
+    late.due_at = late.created_at.replace(year=2020)
+    await client.session.commit()
+
+    assert (await client.request("GET", "/api/v1/actions")).json()["overdue_count"] == 1
+    client.become("order_desk")
+    assert (await client.request("GET", "/api/v1/actions")).json()["overdue_count"] == 0
