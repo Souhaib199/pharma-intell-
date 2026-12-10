@@ -628,6 +628,34 @@ async def _ensure_tenant(session: AsyncSession, args) -> list[str]:
     return [f"{'tenant':<12} created      {args.tenant_slug} / {result.email}"]
 
 
+async def _vehicle(session: AsyncSession, tenant_id: UUID) -> list[str]:
+    """One van, so an order can actually leave the depot.
+
+    Dispatch is refused without a vehicle assigned, which is correct —
+    nobody should be able to send goods out on nothing — and it means a
+    demo with no van stops one step short of delivered.
+    """
+    from app.domains.logistics.models import Vehicle
+
+    found = await session.scalar(
+        select(Vehicle).where(Vehicle.tenant_id == tenant_id, Vehicle.vehicle_code == "VAN-01")
+    )
+    if found is not None:
+        return []
+    session.add(
+        Vehicle(
+            tenant_id=tenant_id,
+            vehicle_code="VAN-01",
+            registration_plate="16-00123-119",
+            vehicle_type="van",
+            status="available",
+            maintenance_state="current",
+        )
+    )
+    await session.flush()
+    return [f"{'VAN-01':<12} vehicle        Camionnette Alger"]
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(prog="seed_demo")
     parser.add_argument("--tenant-slug", default="at-pharm")
@@ -674,6 +702,8 @@ async def main() -> int:
                     print(await _seed_lot(session, tenant_id, actor, warehouse, locations, lot))
 
                 for line in await _enrich_catalogue(session, tenant_id):
+                    print(line)
+                for line in await _vehicle(session, tenant_id):
                     print(line)
                 for line in await _pharmacy_and_portal_user(session, tenant_id, settings):
                     print(line)

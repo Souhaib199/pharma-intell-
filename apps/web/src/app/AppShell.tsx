@@ -12,6 +12,7 @@ import {
   LogOut,
   Tags,
   PackageCheck,
+  ShoppingCart,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
@@ -25,6 +26,7 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.warehouse': Boxes,
   'nav.actions': ListChecks,
   'nav.quality': ClipboardCheck,
+  'nav.orders': ShoppingCart,
   'nav.pricing': Tags,
   'nav.accounting': Banknote,
   'nav.owner': LayoutDashboard,

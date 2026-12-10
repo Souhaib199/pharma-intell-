@@ -77,6 +77,15 @@ export const NAV: readonly NavGroup[] = [
     section: 'nav.section_commerce',
     items: [
       {
+        key: 'nav.orders',
+        path: '/orders',
+        // Reading orders is not enough: every button on this screen moves
+        // stock or money.
+        permission: 'orders.manage',
+        title: 'desk.title',
+        subtitle: 'desk.subtitle',
+      },
+      {
         key: 'nav.pricing',
         path: '/pricing',
         permission: 'pricing.read',

@@ -17,6 +17,7 @@ import { money } from '../../lib/format';
 import { api } from '../../lib/api/client';
 import { Badge } from '../../components/ui/primitives';
 import { signInErrorMessage } from '../auth/errors';
+import { BasketSheet } from './BasketSheet';
 import { CatalogueFilterPanel, ColdChainMark } from './CatalogueFilterPanel';
 import {
   type ApiCataloguePage,
@@ -133,6 +134,7 @@ export function PortalCatalogue() {
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   const [panelOpen, setPanelOpen] = useState(false);
+  const [basketOpen, setBasketOpen] = useState(false);
 
   // A request per keystroke would hammer the depot's server from every
   // pharmacy at once; a pause of a few hundred milliseconds is invisible
@@ -157,12 +159,15 @@ export function PortalCatalogue() {
   const facets = useMemo(() => toFacets(page?.facets ?? null), [page]);
   const active = countActive(filters);
 
-  const lines = Object.entries(cart).filter(([, n]) => n > 0);
-  const cartCount = lines.reduce((sum, [, n]) => sum + n, 0);
-  const cartTotal = lines.reduce((sum, [code, n]) => {
-    const item = items.find((candidate) => candidate.code === code);
-    return sum + (item?.price ?? 0) * n;
-  }, 0);
+  // The basket holds what was added, with the line it was added from, so
+  // it survives a filter change that drops the product out of view.
+  const [basket, setBasket] = useState<Record<string, CatalogueItem>>({});
+  const lines = Object.entries(cart)
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => ({ item: basket[id], quantity: n }))
+    .filter((line): line is { item: CatalogueItem; quantity: number } => Boolean(line.item));
+  const cartCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const cartTotal = lines.reduce((sum, line) => sum + (line.item.price ?? 0) * line.quantity, 0);
 
   return (
     <div className="flex min-h-full flex-col bg-ink-50 pb-28">
@@ -279,9 +284,12 @@ export function PortalCatalogue() {
                 </div>
                 {orderable ? (
                   <Stepper
-                    value={cart[item.code] ?? 0}
+                    value={cart[item.id] ?? 0}
                     max={item.available}
-                    onChange={(next) => setCart((current) => ({ ...current, [item.code]: next }))}
+                    onChange={(next) => {
+                      setCart((current) => ({ ...current, [item.id]: next }));
+                      setBasket((current) => ({ ...current, [item.id]: item }));
+                    }}
                   />
                 ) : null}
               </li>
@@ -292,7 +300,11 @@ export function PortalCatalogue() {
 
       {cartCount > 0 ? (
         <div className="fixed inset-x-0 bottom-20 z-30 px-5">
-          <div className="flex items-center gap-3 rounded-2xl bg-navy-950 px-4 py-3 text-white shadow-(--shadow-raise)">
+          <button
+            type="button"
+            onClick={() => setBasketOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl bg-navy-950 px-4 py-3 text-white shadow-(--shadow-raise)"
+          >
             <ShoppingCart className="size-4 shrink-0" aria-hidden />
             <span className="text-sm font-medium">
               <bdi>{t('portal.cart_lines', { count: cartCount })}</bdi>
@@ -300,9 +312,22 @@ export function PortalCatalogue() {
             <span className="ms-auto text-sm font-bold tabular-nums">
               <bdi>{money(cartTotal)}</bdi>
             </span>
-          </div>
+          </button>
         </div>
       ) : null}
+
+      <BasketSheet
+        open={basketOpen}
+        lines={lines}
+        onQuantity={(productId, quantity) =>
+          setCart((current) => ({ ...current, [productId]: Math.max(0, quantity) }))
+        }
+        onClose={() => setBasketOpen(false)}
+        onPlaced={() => {
+          setCart({});
+          setBasket({});
+        }}
+      />
 
       <CatalogueFilterPanel
         open={panelOpen}
