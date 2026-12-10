@@ -1005,6 +1005,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/inventory/put-aways': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Put Away Stock */
+    post: operations['put_away_stock_api_v1_inventory_put_aways_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/inventory/receipts': {
     parameters: {
       query?: never;
@@ -4095,6 +4112,8 @@ export interface components {
       | 'inventory.near_expiry_at_risk'
       | 'inventory.reorder_point_breached'
       | 'inventory.essential_coverage_below_obligation'
+      | 'inventory.putaway_incomplete'
+      | 'inventory.expired_stock_on_hand'
       | 'finance.credit_limit_exceeded'
       | 'finance.payment_overdue'
       | 'logistics.delivery_failed'
@@ -5796,6 +5815,13 @@ export interface components {
       location_type: components['schemas']['LocationType'];
       /** Name */
       name: string;
+      /**
+       * Secure
+       * @default false
+       */
+      secure: boolean;
+      /** @default ambient */
+      temperature_class: components['schemas']['TemperatureClass'];
     };
     /** LocationPage */
     LocationPage: {
@@ -5825,7 +5851,10 @@ export interface components {
       location_type: components['schemas']['LocationType'];
       /** Name */
       name: string;
+      /** Secure */
+      secure: boolean;
       status: components['schemas']['LocationStatus'];
+      temperature_class: components['schemas']['TemperatureClass'];
       /**
        * Tenant Id
        * Format: uuid
@@ -5857,7 +5886,10 @@ export interface components {
       location_type?: components['schemas']['LocationType'] | null;
       /** Name */
       name?: string | null;
+      /** Secure */
+      secure?: boolean | null;
       status?: components['schemas']['LocationStatus'] | null;
+      temperature_class?: components['schemas']['TemperatureClass'] | null;
     };
     /** LoginRequest */
     LoginRequest: {
@@ -7876,6 +7908,34 @@ export interface components {
        */
       warehouse_id: string;
     };
+    /**
+     * PutAwayCreate
+     * @description Gate three, as an instruction rather than an accident.
+     *
+     *     Receiving drops goods on the dock or in quarantine. Put-away is the
+     *     deliberate act of placing them on a pick face that suits them, and it
+     *     is the step that finally lets the gates open — so the movement log can
+     *     answer "when did this become sellable, and who made it so".
+     */
+    PutAwayCreate: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /**
+       * From Location Id
+       * Format: uuid
+       */
+      from_location_id: string;
+      /** Quantity */
+      quantity: number;
+      /**
+       * To Location Id
+       * Format: uuid
+       */
+      to_location_id: string;
+    };
     /** QualityBatchDetail */
     QualityBatchDetail: {
       /** Batch Number */
@@ -9657,6 +9717,11 @@ export interface components {
       legal_name?: string | null;
       status?: components['schemas']['SupplierStatus'] | null;
     };
+    /**
+     * TemperatureClass
+     * @enum {string}
+     */
+    TemperatureClass: 'ambient' | 'refrigerated' | 'frozen';
     /** TenantRead */
     TenantRead: {
       /** Country Code */
@@ -12372,6 +12437,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StockMovementPage'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_away_stock_api_v1_inventory_put_aways_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PutAwayCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InventoryOperation'];
         };
       };
       /** @description Validation Error */

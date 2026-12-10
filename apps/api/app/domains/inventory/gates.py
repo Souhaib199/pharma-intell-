@@ -1,0 +1,170 @@
+"""The three gates a batch passes before anyone can sell it.
+
+One rule, in one place. Before this module the rule lived in a conditional
+expression inside `receive_stock` and nowhere else, so releasing a batch
+changed its status, announced that the lot was sellable, and left two
+hundred and forty boxes at zero available with nothing on any screen
+explaining why.
+
+The gates, and what each one is actually protecting:
+
+  1. Received   Stock nobody booked in cannot be traced back to a supplier.
+                A recall then has no starting point, which is the one thing
+                the récépissé de distribution is supposed to guarantee.
+
+  2. Released   Selling before the pharmacien directeur technique signs is
+                the offence that costs the licence. Not a paperwork slip.
+
+  3. Put away   Insulin in a dry aisle is still insulin on the system's
+                books. It will be picked, loaded and delivered unless
+                something says otherwise, and the only thing that can say
+                otherwise is this.
+
+Availability is derived, never set by hand: `sellable_quantity` is the
+whole of the rule, and every caller that moves stock asks it rather than
+deciding for itself.
+"""
+
+from dataclasses import dataclass
+from datetime import date
+from enum import StrEnum
+
+
+class TemperatureClass(StrEnum):
+    AMBIENT = "ambient"
+    REFRIGERATED = "refrigerated"
+    FROZEN = "frozen"
+
+
+#: Purposes a location can serve. Separate from what it can *do*: a cold
+#: room may be a quarantine bay, because a batch that fails inspection
+#: still has to be held at 2-8 °C while it waits to go back to the
+#: supplier. The old model put `cold_room` in this list, which made a cold
+#: quarantine inexpressible.
+PICKABLE_PURPOSES = frozenset({"storage", "cold_room"})
+
+#: Product storage classes, and the temperature a location must hold.
+#: `controlled` is about the lock, not the thermometer: psychotropes and
+#: stupéfiants are stored at room temperature in a secured store.
+REQUIRED_TEMPERATURE = {
+    "ambient": TemperatureClass.AMBIENT,
+    "refrigerated": TemperatureClass.REFRIGERATED,
+    "frozen": TemperatureClass.FROZEN,
+    "controlled": TemperatureClass.AMBIENT,
+}
+
+SECURE_STORAGE_CLASSES = frozenset({"controlled"})
+
+
+class GateFailure(StrEnum):
+    """Why a quantity is not sellable. These map one-to-one onto Action
+    triggers, so a blocked quantity always names the thing to go and fix."""
+
+    BATCH_BLOCKED = "batch_blocked"
+    NOT_RELEASED = "not_released"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    NOT_PICKABLE_LOCATION = "not_pickable_location"
+    WRONG_TEMPERATURE = "wrong_temperature"
+    NOT_SECURE = "not_secure"
+    LOCATION_INACTIVE = "location_inactive"
+
+
+@dataclass(frozen=True, slots=True)
+class LocationConditions:
+    """What a location can offer. Taken from the row rather than passed
+    around as a bag of booleans, so a new condition is added in one place."""
+
+    purpose: str
+    status: str
+    temperature_class: str
+    secure: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BatchCondition:
+    quality_status: str
+    status: str
+    expiry_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class GateVerdict:
+    sellable: bool
+    failures: tuple[GateFailure, ...]
+
+    @property
+    def reason(self) -> GateFailure | None:
+        """The failure worth telling someone about.
+
+        Ordered by who has to act: a rejected batch is the pharmacist's,
+        a misplaced one is the warehouse's. Reporting all of them at once
+        produces an Action nobody owns.
+        """
+        return self.failures[0] if self.failures else None
+
+
+def evaluate(
+    batch: BatchCondition,
+    location: LocationConditions,
+    storage_class: str,
+    today: date,
+) -> GateVerdict:
+    """Decide whether stock of this batch, in this location, may be sold."""
+    failures: list[GateFailure] = []
+
+    # Gate 2, and the batch's own fitness. Ordered worst-first: a rejected
+    # batch is a different conversation from one merely awaiting review.
+    if batch.quality_status == "rejected":
+        failures.append(GateFailure.REJECTED)
+    elif batch.quality_status != "released":
+        failures.append(GateFailure.NOT_RELEASED)
+    if batch.status == "blocked":
+        failures.append(GateFailure.BATCH_BLOCKED)
+    if batch.expiry_date < today:
+        failures.append(GateFailure.EXPIRED)
+
+    # Gate 3.
+    if location.status != "active":
+        failures.append(GateFailure.LOCATION_INACTIVE)
+    if location.purpose not in PICKABLE_PURPOSES:
+        failures.append(GateFailure.NOT_PICKABLE_LOCATION)
+
+    required = REQUIRED_TEMPERATURE.get(storage_class, TemperatureClass.AMBIENT)
+    if location.temperature_class != required.value:
+        failures.append(GateFailure.WRONG_TEMPERATURE)
+    if storage_class in SECURE_STORAGE_CLASSES and not location.secure:
+        failures.append(GateFailure.NOT_SECURE)
+
+    return GateVerdict(sellable=not failures, failures=tuple(failures))
+
+
+def sellable_quantity(
+    *,
+    on_hand: int,
+    reserved: int,
+    batch: BatchCondition,
+    location: LocationConditions,
+    storage_class: str,
+    today: date,
+) -> int:
+    """How much of `on_hand` a picker may be sent for.
+
+    Reserved stock is subtracted rather than ignored: a recompute that
+    returns the whole on-hand figure would hand the same boxes to a second
+    customer, which is the quiet kind of bug that only shows up at the
+    loading bay.
+    """
+    if not evaluate(batch, location, storage_class, today).sellable:
+        return 0
+    return max(on_hand - reserved, 0)
+
+
+#: Which Action a failed gate should raise. Keeping this mapping beside the
+#: rule means a new gate cannot be added without deciding who gets told.
+FAILURE_TRIGGERS = {
+    GateFailure.WRONG_TEMPERATURE: "quality.storage_condition_mismatch",
+    GateFailure.NOT_SECURE: "quality.storage_condition_mismatch",
+    GateFailure.NOT_PICKABLE_LOCATION: "inventory.putaway_incomplete",
+    GateFailure.EXPIRED: "inventory.expired_stock_on_hand",
+}

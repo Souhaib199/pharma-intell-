@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.domains.inventory.gates import TemperatureClass
 from app.domains.inventory.models import (
     BatchQualityStatus,
     BatchStatus,
@@ -153,7 +154,11 @@ class WarehousePage(BaseModel):
 class LocationCreate(BaseModel):
     location_code: str = Field(min_length=3, max_length=32)
     name: str = Field(min_length=1, max_length=255)
+    #: What the location is for. Separate from what it can hold, below.
     location_type: LocationType = LocationType.STORAGE
+    temperature_class: TemperatureClass = TemperatureClass.AMBIENT
+    #: Locked storage for psychotropes and stupéfiants.
+    secure: bool = False
 
     @field_validator("location_code")
     @classmethod
@@ -169,6 +174,8 @@ class LocationCreate(BaseModel):
 class LocationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     location_type: LocationType | None = None
+    temperature_class: TemperatureClass | None = None
+    secure: bool | None = None
     status: LocationStatus | None = None
 
     @field_validator("name")
@@ -190,6 +197,8 @@ class LocationRead(BaseModel):
     location_code: str
     name: str
     location_type: LocationType
+    temperature_class: TemperatureClass
+    secure: bool
     status: LocationStatus
     created_at: datetime
     updated_at: datetime
@@ -394,3 +403,18 @@ class StockMovementPage(BaseModel):
 class InventoryOperation(BaseModel):
     balances: list[InventoryRead]
     movements: list[StockMovementRead]
+
+
+class PutAwayCreate(BaseModel):
+    """Gate three, as an instruction rather than an accident.
+
+    Receiving drops goods on the dock or in quarantine. Put-away is the
+    deliberate act of placing them on a pick face that suits them, and it
+    is the step that finally lets the gates open — so the movement log can
+    answer "when did this become sellable, and who made it so".
+    """
+
+    batch_id: UUID
+    from_location_id: UUID
+    to_location_id: UUID
+    quantity: int = Field(gt=0)

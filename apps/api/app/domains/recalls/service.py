@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mixins import utc_now
+from app.domains.actions.service import ActionService
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product
@@ -21,7 +22,9 @@ from app.domains.inventory.models import (
     StockLocation,
     StockMovement,
 )
+from app.domains.inventory.service import AvailabilityService
 from app.domains.logistics.models import Delivery, DeliveryStatus
+from app.domains.notifications.service import NotificationService
 from app.domains.orders.models import InventoryReservation, SalesOrder
 from app.domains.pharmacies.models import Pharmacy
 from app.domains.recalls.models import (
@@ -101,6 +104,16 @@ class RecallService:
         self.actor_user_id = actor_user_id
         self.request_id = request_id
         self.audit = AuditService(session)
+        self.availability = AvailabilityService(
+            session,
+            actions=ActionService(
+                session,
+                actor_user_id,
+                notifications=NotificationService(session, actor_user_id)
+                if actor_user_id
+                else None,
+            ),
+        )
 
     async def create_case(self, tenant_id: UUID, data: RecallCaseCreate) -> RecallCaseRecord:
         if self.actor_user_id is None:
@@ -222,6 +235,11 @@ class RecallService:
             )
             batch.status = "blocked"
             link.status = RecallBatchStatus.BLOCKED.value
+            # Blocking the batch is not enough on its own. Until this line
+            # the recalled stock kept whatever availability it already had,
+            # so activating a recall changed a status column while the boxes
+            # stayed pickable and went out on the next round.
+            await self.availability.recompute_batch(tenant_id, batch.id)
         case.status = RecallStatus.ACTIVE.value
         case.approved_by = case.reviewed_by or self.actor_user_id
         case.activated_by = self.actor_user_id

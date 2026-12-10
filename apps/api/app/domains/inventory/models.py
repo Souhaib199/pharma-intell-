@@ -3,6 +3,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -13,12 +14,14 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.db.mixins import CreatedAtMixin, IDMixin, TimestampMixin, utc_now
+from app.domains.inventory.gates import TemperatureClass
 
 
 class WarehouseStatus(StrEnum):
@@ -108,6 +111,10 @@ class StockLocation(IDMixin, TimestampMixin, Base):
             "location_type in ('storage', 'cold_room', 'quarantine', 'returns', 'staging')",
             name="ck_stock_locations_type",
         ),
+        CheckConstraint(
+            "temperature_class in ('ambient', 'refrigerated', 'frozen')",
+            name="ck_stock_locations_temperature_class",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "warehouse_id"],
             ["warehouses.tenant_id", "warehouses.id"],
@@ -129,9 +136,23 @@ class StockLocation(IDMixin, TimestampMixin, Base):
     warehouse_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     location_code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: What the location is *for*: picking, quarantine, staging, returns.
     location_type: Mapped[str] = mapped_column(
         String(24), nullable=False, default=LocationType.STORAGE.value, server_default="storage"
     )
+    #: What the location can *do*, which is a separate question. A cold room
+    #: can be a quarantine bay: a batch that fails inspection still has to
+    #: be held at 2-8 °C while it waits to go back to the supplier, and with
+    #: only `location_type` to work with that was inexpressible.
+    temperature_class: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default=TemperatureClass.AMBIENT.value,
+        server_default="ambient",
+    )
+    #: Locked storage for psychotropes and stupéfiants. Separate from
+    #: temperature because the two conditions are independent.
+    secure: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=LocationStatus.ACTIVE.value, server_default="active"
     )

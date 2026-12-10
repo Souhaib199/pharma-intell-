@@ -28,6 +28,7 @@ from app.domains.inventory.schemas import (
     LocationPage,
     LocationRead,
     LocationUpdate,
+    PutAwayCreate,
     StockAdjustmentCreate,
     StockMovementPage,
     StockMovementRead,
@@ -518,6 +519,27 @@ async def transfer_stock(
 ) -> InventoryOperation:
     try:
         result = await service.transfer_stock(current_tenant_id(actor), data)
+        await commit_or_raise(service.session)
+    except Exception as exc:
+        _raise_inventory_error(exc)
+    return _operation_read(result)
+
+
+@router.post("/inventory/put-aways", response_model=InventoryOperation, status_code=201)
+async def put_away_stock(
+    data: PutAwayCreate,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.INVENTORY_MANAGE))],
+    service: Annotated[InventoryService, Depends(get_inventory_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> InventoryOperation:
+    try:
+        result = await service.put_away(
+            current_tenant_id(actor),
+            data.batch_id,
+            data.from_location_id,
+            data.to_location_id,
+            data.quantity,
+        )
         await commit_or_raise(service.session)
     except Exception as exc:
         _raise_inventory_error(exc)

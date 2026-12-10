@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.mixins import utc_now
+from app.domains.actions.service import ActionService
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, Supplier
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance
+from app.domains.inventory.service import AvailabilityService
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
 from app.domains.quality.models import InspectionStatus, QualityCertificate, QualityInspection
@@ -79,6 +81,10 @@ class QualityService:
         self.audit = AuditService(session)
         self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
         self.storage: DocumentStorage = get_document_storage(settings)
+        self.availability = AvailabilityService(
+            session,
+            actions=ActionService(session, actor_user_id, notifications=self.notifications),
+        )
 
     async def list_batches(
         self,
@@ -255,14 +261,26 @@ class QualityService:
             )
         batch.quality_status = BatchQualityStatus.RELEASED.value
         await self.session.flush()
+        # Release is not a status change, it is a stock movement in all but
+        # name. Before this line the batch was marked released, a
+        # notification said the lot was sellable, and every box stayed at
+        # zero available because nothing recomputed the balance.
+        moved = await self.availability.recompute_batch(tenant_id, batch.id)
         await self._audit(tenant_id, AuditActionCode.BATCH_RELEASED, batch.id)
         await self._notify(
             tenant_id,
             "quality.batch_released",
             batch.id,
             "Batch released for sale",
-            f"Lot {batch.batch_number} passed review and is now sellable.",
-            NotificationSeverity.SUCCESS,
+            (
+                f"Lot {batch.batch_number} passed review and is now sellable."
+                if moved
+                else (
+                    f"Lot {batch.batch_number} passed review. It is not yet sellable: "
+                    f"the stock is still waiting to be put away."
+                )
+            ),
+            NotificationSeverity.SUCCESS if moved else NotificationSeverity.WARNING,
             "inventory.read",
             "batch:released:" + str(batch.id),
         )
@@ -277,6 +295,9 @@ class QualityService:
             raise QualityConflict("Only quarantined or under-review batches can be rejected.")
         batch.quality_status = BatchQualityStatus.REJECTED.value
         await self.session.flush()
+        # A complaint can arrive after release. Without this, rejection
+        # changed a column while the boxes stayed pickable and shipped.
+        await self.availability.recompute_batch(tenant_id, batch.id)
         await self._audit(tenant_id, AuditActionCode.BATCH_REJECTED, batch.id)
         await self._notify(
             tenant_id,

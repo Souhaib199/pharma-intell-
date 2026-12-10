@@ -27,6 +27,8 @@ class ActionTrigger(StrEnum):
     NEAR_EXPIRY_AT_RISK = "inventory.near_expiry_at_risk"
     REORDER_POINT_BREACHED = "inventory.reorder_point_breached"
     ESSENTIAL_COVERAGE_BELOW_OBLIGATION = "inventory.essential_coverage_below_obligation"
+    PUTAWAY_INCOMPLETE = "inventory.putaway_incomplete"
+    EXPIRED_STOCK_ON_HAND = "inventory.expired_stock_on_hand"
 
     # commerce and finance
     CREDIT_LIMIT_EXCEEDED = "finance.credit_limit_exceeded"
@@ -88,6 +90,18 @@ TRIGGER_POLICIES: dict[ActionTrigger, TriggerPolicy] = {
     ),
     ActionTrigger.STORAGE_CONDITION_MISMATCH: TriggerPolicy(
         role="warehouse", severity="high", sla_hours=4, requires_evidence=False
+    ),
+    # Released stock still sitting in quarantine or staging. Not dangerous,
+    # but it is stock the business has paid for and cannot sell, which is
+    # the most common way a warehouse quietly loses working capital.
+    ActionTrigger.PUTAWAY_INCOMPLETE: TriggerPolicy(
+        role="warehouse", severity="normal", sla_hours=24, requires_evidence=False
+    ),
+    # Expired stock that is still physically on a pick face. The sale is
+    # already blocked by the gate; this is about getting it off the shelf
+    # before someone picks it by hand.
+    ActionTrigger.EXPIRED_STOCK_ON_HAND: TriggerPolicy(
+        role="warehouse", severity="high", sla_hours=24, requires_evidence=True
     ),
     ActionTrigger.RECEIPT_MISMATCH: TriggerPolicy(
         role="comptable", severity="high", sla_hours=48, requires_evidence=True

@@ -10,9 +10,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mixins import utc_now
+from app.domains.actions.service import ActionService
+from app.domains.actions.triggers import ActionTrigger
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus, Supplier
+from app.domains.inventory.gates import (
+    FAILURE_TRIGGERS,
+    BatchCondition,
+    LocationConditions,
+    evaluate,
+    sellable_quantity,
+)
 from app.domains.inventory.models import (
     Batch,
     BatchQualityStatus,
@@ -43,6 +52,7 @@ from app.domains.inventory.schemas import (
 )
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
+from app.domains.orders.models import InventoryReservation, ReservationStatus
 from app.services.audit import AuditService
 
 PAGE_SIZE_MAX = 100
@@ -126,6 +136,157 @@ class InventoryOperationResult:
     movements: list[StockMovement]
 
 
+class AvailabilityService:
+    """Recomputes `available_quantity` from the gates.
+
+    Kept apart from InventoryService so the quality domain can call it when
+    a batch is released or rejected without pulling in stock receipts,
+    transfers and adjustments. Both ends need the same rule applied the
+    same way; the bug this replaces was release changing a status column
+    and nothing else.
+    """
+
+    def __init__(self, session: AsyncSession, actions: ActionService | None = None) -> None:
+        self.session = session
+        self.actions = actions
+
+    async def recompute_batch(self, tenant_id: UUID, batch_id: UUID) -> int:
+        """Re-derive availability for every place this batch is held.
+
+        Returns the number of balance rows whose availability changed, so a
+        caller can tell "released and 240 boxes went on sale" from
+        "released, and nothing moved because it is still in quarantine".
+        """
+        rows = (
+            await self.session.execute(
+                select(InventoryBalance, StockLocation, Batch, Product)
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .join(
+                    Batch,
+                    and_(
+                        Batch.tenant_id == InventoryBalance.tenant_id,
+                        Batch.id == InventoryBalance.batch_id,
+                    ),
+                )
+                .join(
+                    Product,
+                    and_(
+                        Product.tenant_id == InventoryBalance.tenant_id,
+                        Product.id == InventoryBalance.product_id,
+                    ),
+                )
+                .where(
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.batch_id == batch_id,
+                )
+                .with_for_update(of=InventoryBalance)
+            )
+        ).all()
+
+        today = _today()
+        changed = 0
+        for balance, location, batch, product in rows:
+            reserved = await self._reserved(tenant_id, balance)
+            wanted = sellable_quantity(
+                on_hand=balance.quantity,
+                reserved=reserved,
+                batch=BatchCondition(
+                    quality_status=batch.quality_status,
+                    status=batch.status,
+                    expiry_date=batch.expiry_date,
+                ),
+                location=LocationConditions(
+                    purpose=location.location_type,
+                    status=location.status,
+                    temperature_class=location.temperature_class,
+                    secure=location.secure,
+                ),
+                storage_class=product.storage_class,
+                today=today,
+            )
+            if balance.available_quantity != wanted:
+                balance.available_quantity = wanted
+                changed += 1
+            await self._raise_gate_action(tenant_id, balance, location, batch, product, today)
+        await self.session.flush()
+        return changed
+
+    async def _reserved(self, tenant_id: UUID, balance: InventoryBalance) -> int:
+        """Stock already promised to an order.
+
+        Subtracted rather than ignored: a recompute that returned the whole
+        on-hand figure would hand the same boxes to a second customer, and
+        that only shows up at the loading bay.
+        """
+        return int(
+            await self.session.scalar(
+                select(func.coalesce(func.sum(InventoryReservation.quantity), 0)).where(
+                    InventoryReservation.tenant_id == tenant_id,
+                    InventoryReservation.batch_id == balance.batch_id,
+                    InventoryReservation.location_id == balance.location_id,
+                    InventoryReservation.status == ReservationStatus.ACTIVE.value,
+                )
+            )
+            or 0
+        )
+
+    async def _raise_gate_action(
+        self,
+        tenant_id: UUID,
+        balance: InventoryBalance,
+        location: StockLocation,
+        batch: Batch,
+        product: Product,
+        today: date,
+    ) -> None:
+        """Stock blocked by a gate is somebody's job, not just a zero.
+
+        Without this the warehouse sees availability it cannot explain and
+        the owner sees capital tied up with no name against it.
+        """
+        if self.actions is None or balance.quantity <= 0:
+            return
+        verdict = evaluate(
+            BatchCondition(
+                quality_status=batch.quality_status,
+                status=batch.status,
+                expiry_date=batch.expiry_date,
+            ),
+            LocationConditions(
+                purpose=location.location_type,
+                status=location.status,
+                temperature_class=location.temperature_class,
+                secure=location.secure,
+            ),
+            product.storage_class,
+            today,
+        )
+        trigger_code = FAILURE_TRIGGERS.get(verdict.reason) if verdict.reason else None
+        if trigger_code is None:
+            return
+        await self.actions.raise_action(
+            tenant_id=tenant_id,
+            trigger=ActionTrigger(trigger_code),
+            dedupe_key=f"gate:{verdict.reason}:{batch.id}:{location.id}",
+            title=(
+                f"{product.commercial_name}: {balance.quantity} unités bloquées "
+                f"en {location.location_code}"
+            ),
+            description=(
+                f"Lot {batch.batch_number}. Motif: {verdict.reason}. "
+                f"Le stock reste sur les livres et ne peut pas être vendu."
+            ),
+            source_type="batch",
+            source_id=batch.id,
+        )
+
+
 class InventoryService:
     def __init__(
         self,
@@ -139,6 +300,14 @@ class InventoryService:
         self.request_id = request_id
         self.audit = AuditService(session)
         self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
+        self.availability = AvailabilityService(
+            session,
+            actions=ActionService(
+                session,
+                actor_user_id,
+                notifications=self.notifications,
+            ),
+        )
 
     async def create_warehouse(self, tenant_id: UUID, data: WarehouseCreate) -> Warehouse:
         warehouse = Warehouse(tenant_id=tenant_id, **data.model_dump())
@@ -651,15 +820,12 @@ class InventoryService:
             raise InventoryConflict("Stock cannot be received for a rejected batch.")
         if batch.expiry_date < _today():
             raise InventoryConflict("Expired batches cannot receive available stock.")
+        # Booked in at zero available. Availability is never decided here:
+        # the gates decide it, and the recompute below applies them. The
+        # expression that used to sit in this argument was the only place
+        # the rule existed, which is why releasing a batch never moved it.
         await self._increment_balance(
-            tenant_id,
-            location.id,
-            product.id,
-            batch.id,
-            data.quantity,
-            available_quantity=(
-                data.quantity if batch.quality_status == BatchQualityStatus.RELEASED.value else 0
-            ),
+            tenant_id, location.id, product.id, batch.id, data.quantity, available_quantity=0
         )
         movement = self._movement(
             tenant_id,
@@ -672,6 +838,7 @@ class InventoryService:
         )
         self.session.add(movement)
         await self.session.flush()
+        await self.availability.recompute_batch(tenant_id, batch.id)
         await self._record(tenant_id, AuditActionCode.INVENTORY_RECEIVED, movement.id)
         if self.notifications is not None:
             await self.notifications.emit(
@@ -745,6 +912,71 @@ class InventoryService:
         return InventoryOperationResult(
             [await self.get_inventory_item(tenant_id, location.id, product.id, batch.id)],
             [movement],
+        )
+
+    async def put_away(
+        self,
+        tenant_id: UUID,
+        batch_id: UUID,
+        from_location_id: UUID,
+        to_location_id: UUID,
+        quantity: int,
+    ) -> InventoryOperationResult:
+        """Gate three: move stock from where it landed to where it belongs.
+
+        This is a transfer with a name. Receiving drops goods on the dock or
+        in quarantine; put-away is the deliberate act of placing them on a
+        pick face that suits them, and it is the step that finally lets the
+        gates open. Naming it separately means the movement log can answer
+        "when did this become sellable, and who made it so".
+        """
+        batch = await self.session.scalar(
+            select(Batch).where(Batch.tenant_id == tenant_id, Batch.id == batch_id)
+        )
+        if batch is None:
+            raise InventoryNotFound
+        source = await self.get_location(tenant_id, from_location_id)
+        destination = await self.get_location(tenant_id, to_location_id)
+        self._ensure_location_active(destination)
+        if source.id == destination.id:
+            raise InventoryConflict("Put-away needs a different destination.")
+
+        await self._decrement_balance(tenant_id, source.id, batch.product_id, batch.id, quantity)
+        await self._increment_balance(
+            tenant_id,
+            destination.id,
+            batch.product_id,
+            batch.id,
+            quantity,
+            available_quantity=0,
+        )
+        # Two half-movements, as every transfer here is recorded: the
+        # movement log reads as a ledger, so each row touches one location.
+        outgoing = self._movement(
+            tenant_id,
+            batch.product_id,
+            batch.id,
+            quantity=quantity,
+            movement_type=MovementType.TRANSFER_OUT,
+            source_location_id=source.id,
+            reference="put-away",
+        )
+        incoming = self._movement(
+            tenant_id,
+            batch.product_id,
+            batch.id,
+            quantity=quantity,
+            movement_type=MovementType.TRANSFER_IN,
+            destination_location_id=destination.id,
+            reference="put-away",
+        )
+        self.session.add_all([outgoing, incoming])
+        await self.session.flush()
+        await self.availability.recompute_batch(tenant_id, batch.id)
+        await self._record(tenant_id, AuditActionCode.INVENTORY_TRANSFERRED, incoming.id)
+        return InventoryOperationResult(
+            [await self.get_inventory_item(tenant_id, destination.id, batch.product_id, batch.id)],
+            [outgoing, incoming],
         )
 
     async def transfer_stock(
