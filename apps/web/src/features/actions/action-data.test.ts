@@ -8,6 +8,7 @@ import {
   availableVerbs,
   cannotWork,
   dueVerdict,
+  elapsedFraction,
   inScope,
   isOverdue,
   rolesVisibleTo,
@@ -158,6 +159,7 @@ describe('summary', () => {
       open: 2,
       critical: 1,
       closedThisWeek: 1,
+      awaitingReview: 0,
     });
   });
 
@@ -312,5 +314,56 @@ describe('which queues a viewer can see', () => {
         );
       }
     }
+  });
+});
+
+describe('the rail that doubles as the clock', () => {
+  it('reads nothing spent at the moment of detection', () => {
+    const fresh = make({
+      created_at: new Date(NOW).toISOString(),
+      due_at: new Date(NOW + 3_600_000).toISOString(),
+    });
+    expect(elapsedFraction(fresh, NOW)).toBe(0);
+  });
+
+  it('reads half spent at the halfway mark', () => {
+    const half = make({
+      created_at: new Date(NOW - 1_800_000).toISOString(),
+      due_at: new Date(NOW + 1_800_000).toISOString(),
+    });
+    expect(elapsedFraction(half, NOW)).toBeCloseTo(0.5);
+  });
+
+  it('goes past one once the deadline is behind, so late work can be drawn full', () => {
+    const late = make({
+      created_at: new Date(NOW - 3 * 3_600_000).toISOString(),
+      due_at: new Date(NOW - 3_600_000).toISOString(),
+    });
+    expect(elapsedFraction(late, NOW)).toBeGreaterThan(1);
+  });
+
+  it('is zero with no deadline rather than dividing by nothing', () => {
+    expect(elapsedFraction(make({ due_at: null }), NOW)).toBe(0);
+  });
+
+  it('survives a window that starts and ends at the same instant', () => {
+    const instant = make({
+      created_at: new Date(NOW).toISOString(),
+      due_at: new Date(NOW).toISOString(),
+    });
+    expect(elapsedFraction(instant, NOW)).toBe(1);
+  });
+});
+
+describe('work waiting on a reviewer', () => {
+  it('is counted separately from open work, because it is a different queue', () => {
+    const rows = [
+      make({ id: 'mine', status: 'pending_review' }),
+      make({ id: 'theirs', status: 'in_progress' }),
+      make({ id: 'done', status: 'closed', closed_at: new Date(NOW).toISOString() }),
+    ];
+    const summary = summarise(rows, NOW);
+    expect(summary.awaitingReview).toBe(1);
+    expect(summary.open).toBe(2);
   });
 });

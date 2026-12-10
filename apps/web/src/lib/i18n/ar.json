@@ -200,7 +200,14 @@
     "guard_read_only": "حسابك للقراءة فقط",
     "queue": "الطابور",
     "queue_hint": "{{count}} إجراء معروض",
-    "filter_open_only": "المفتوحة فقط"
+    "filter_open_only": "المفتوحة فقط",
+    "needs_evidence": "بانتظار دليل",
+    "unassigned": "بلا مسؤول",
+    "none_overdue": "لا تأخير",
+    "today": "اليوم",
+    "yesterday": "أمس",
+    "owner_label": "المكلّف",
+    "tile_review": "بانتظار المراجعة"
   },
   "severity": {
     "low": "منخفضة",

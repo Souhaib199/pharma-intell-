@@ -153,6 +153,7 @@ export function summarise(actions: Action[], now: number) {
     critical: actions.filter((a) => isOpen(a) && a.severity === 'critical').length,
     closedThisWeek: actions.filter((a) => a.closed_at && new Date(a.closed_at).getTime() >= weekAgo)
       .length,
+    awaitingReview: actions.filter((a) => a.status === 'pending_review').length,
   };
 }
 
@@ -257,3 +258,26 @@ export function dueVerdict(action: Action, now: number): DueVerdict {
   const delta = new Date(action.due_at).getTime() - now;
   return delta < 0 ? { kind: 'late', ms: -delta } : { kind: 'due', ms: delta };
 }
+
+/**
+ * How much of an action's window has been spent, from raised to due.
+ *
+ * 0 means just detected, 1 means due this instant, above 1 means late.
+ * This drives the rail at the start of each row: the rail is the severity
+ * colour *and* the clock, so a queue can be read at a glance without a
+ * second column of progress bars competing with the text.
+ */
+export function elapsedFraction(action: Action, now: number): number {
+  if (!action.due_at) return 0;
+  const from = new Date(action.created_at).getTime();
+  const to = new Date(action.due_at).getTime();
+  if (to <= from) return 1;
+  return Math.max(0, (now - from) / (to - from));
+}
+
+export const SEVERITY_RAIL: Record<Severity, string> = {
+  critical: 'bg-sev-critical',
+  high: 'bg-sev-high',
+  normal: 'bg-sev-normal',
+  low: 'bg-sev-low',
+};

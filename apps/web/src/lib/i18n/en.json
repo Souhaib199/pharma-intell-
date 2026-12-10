@@ -200,7 +200,14 @@
     "guard_read_only": "Your account is read-only",
     "queue": "Queue",
     "queue_hint": "{{count}} actions shown",
-    "filter_open_only": "Open only"
+    "filter_open_only": "Open only",
+    "needs_evidence": "Evidence due",
+    "unassigned": "Unassigned",
+    "none_overdue": "Nothing late",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "owner_label": "Assigned to",
+    "tile_review": "Awaiting review"
   },
   "severity": {
     "low": "Low",

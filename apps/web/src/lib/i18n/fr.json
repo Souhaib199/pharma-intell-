@@ -200,7 +200,14 @@
     "guard_read_only": "Votre compte est en lecture seule",
     "queue": "File d'attente",
     "queue_hint": "{{count}} actions affichées",
-    "filter_open_only": "Ouvertes seulement"
+    "filter_open_only": "Ouvertes seulement",
+    "needs_evidence": "Preuve attendue",
+    "unassigned": "Non assignée",
+    "none_overdue": "Aucun retard",
+    "today": "Aujourd'hui",
+    "yesterday": "Hier",
+    "owner_label": "Assignée à",
+    "tile_review": "En relecture"
   },
   "severity": {
     "low": "Faible",
