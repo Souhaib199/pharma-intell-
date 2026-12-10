@@ -71,6 +71,26 @@ class PortalCatalogItem(BaseModel):
     currency_code: str
     unit_price: Decimal | None
     availability: int
+    #: A pharmacy plans its cold chain before it orders, not on delivery.
+    storage_class: str
+    #: Two letters, or null. Worth filtering on in a market where locally
+    #: made and imported lines are priced under different ceilings.
+    country_of_manufacture: str | None
+
+
+class PortalCatalogFacets(BaseModel):
+    """What this catalogue can actually be filtered by, with counts.
+
+    Sent with the page so the panel offers only filters that have stock
+    behind them, rather than a fixed list where half the options return
+    nothing.
+    """
+
+    categories: dict[str, int]
+    dosage_forms: dict[str, int]
+    manufacturers: dict[str, int]
+    cold_chain: int
+    in_stock: int
 
 
 class PortalCatalogPage(BaseModel):
@@ -78,6 +98,7 @@ class PortalCatalogPage(BaseModel):
     page: int
     page_size: int
     total: int
+    facets: PortalCatalogFacets | None = None
 
 
 class PortalOrderLineCreate(BaseModel):

@@ -4,6 +4,7 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, case, func, or_, select, update
@@ -46,6 +47,7 @@ from app.domains.portal.models import (
 )
 from app.domains.portal.schemas import (
     PortalAccessRead,
+    PortalCatalogFacets,
     PortalCatalogPage,
     PortalDeliveryPage,
     PortalFinanceSummary,
@@ -611,7 +613,19 @@ class PortalService:
         )
 
     async def catalog(
-        self, context: PortalContext, *, page: int, page_size: int, search: str | None
+        self,
+        context: PortalContext,
+        *,
+        page: int,
+        page_size: int,
+        search: str | None,
+        category: str | None = None,
+        dosage_form: str | None = None,
+        manufacturer: str | None = None,
+        cold_chain: bool = False,
+        in_stock_only: bool = False,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
     ) -> PortalCatalogPage:
         self._page(page, page_size)
         from app.domains.tenants.models import Tenant
@@ -680,6 +694,23 @@ class PortalService:
                     Product.category.ilike(pattern),
                 )
             )
+        # Filtering happens here rather than over the fetched page, so a
+        # count beside a filter means how many there are and not how many
+        # happened to be on screen.
+        if category:
+            statement = statement.where(Product.category == category)
+        if dosage_form:
+            statement = statement.where(Product.dosage_form == dosage_form)
+        if manufacturer:
+            statement = statement.where(Manufacturer.name == manufacturer)
+        if cold_chain:
+            statement = statement.where(Product.storage_class == "refrigerated")
+        if in_stock_only:
+            statement = statement.where(available > 0)
+        if price_min is not None:
+            statement = statement.where(price >= price_min)
+        if price_max is not None:
+            statement = statement.where(price <= price_max)
         total = int(
             await self.session.scalar(select(func.count()).select_from(statement.subquery())) or 0
         )
@@ -702,10 +733,74 @@ class PortalService:
                 "currency_code": currency,
                 "unit_price": row[2],
                 "availability": int(row[3] or 0),
+                "storage_class": row[0].storage_class,
+                "country_of_manufacture": row[0].country_of_manufacture,
             }
             for row in rows.all()
         ]
-        return PortalCatalogPage(items=items, page=page, page_size=page_size, total=total)
+        return PortalCatalogPage(
+            items=items,
+            page=page,
+            page_size=page_size,
+            total=total,
+            facets=await self._catalog_facets(context),
+        )
+
+    async def _catalog_facets(self, context: PortalContext) -> PortalCatalogFacets:
+        """What the whole catalogue can be filtered by, and by how much.
+
+        Counted over every product rather than over the active filters, so
+        the panel does not collapse to a single option the moment one is
+        chosen.
+        """
+
+        async def tally(column) -> dict[str, int]:
+            rows = await self.session.execute(
+                select(column, func.count())
+                # select_from is explicit because one of these facets reads
+                # a manufacturer column, and SQLAlchemy cannot work out the
+                # left-hand side of the join from that on its own.
+                .select_from(Product)
+                .outerjoin(
+                    Manufacturer,
+                    and_(
+                        Manufacturer.tenant_id == Product.tenant_id,
+                        Manufacturer.id == Product.manufacturer_id,
+                    ),
+                )
+                .where(
+                    Product.tenant_id == context.membership.tenant_id,
+                    Product.status == ProductStatus.ACTIVE.value,
+                    column.is_not(None),
+                )
+                .group_by(column)
+            )
+            return {str(key): int(count) for key, count in rows.all()}
+
+        cold = int(
+            await self.session.scalar(
+                select(func.count())
+                .select_from(Product)
+                .where(
+                    Product.tenant_id == context.membership.tenant_id,
+                    Product.status == ProductStatus.ACTIVE.value,
+                    Product.storage_class == "refrigerated",
+                )
+            )
+            or 0
+        )
+        in_stock_rows = await self.session.execute(
+            self._availability_statement(context.membership.tenant_id, utc_now().date())
+        )
+        in_stock = sum(1 for _, units in in_stock_rows.all() if int(units or 0) > 0)
+
+        return PortalCatalogFacets(
+            categories=await tally(Product.category),
+            dosage_forms=await tally(Product.dosage_form),
+            manufacturers=await tally(Manufacturer.name),
+            cold_chain=cold,
+            in_stock=in_stock,
+        )
 
     async def create_order(
         self, context: PortalContext, data: PortalOrderCreate, idempotency_key: str

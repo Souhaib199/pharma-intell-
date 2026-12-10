@@ -1,3 +1,4 @@
+from decimal import Decimal
 from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
@@ -276,9 +277,28 @@ async def catalog(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     search: str | None = Query(None, max_length=120),
+    category: str | None = Query(None, max_length=32),
+    dosage_form: str | None = Query(None, max_length=32),
+    manufacturer: str | None = Query(None, max_length=255),
+    cold_chain: bool = False,
+    in_stock_only: bool = False,
+    price_min: Annotated[Decimal | None, Query(ge=0)] = None,
+    price_max: Annotated[Decimal | None, Query(ge=0)] = None,
 ) -> PortalCatalogPage:
     try:
-        return await service.catalog(context, page=page, page_size=page_size, search=search)
+        return await service.catalog(
+            context,
+            page=page,
+            page_size=page_size,
+            search=search,
+            category=category,
+            dosage_form=dosage_form,
+            manufacturer=manufacturer,
+            cold_chain=cold_chain,
+            in_stock_only=in_stock_only,
+            price_min=price_min,
+            price_max=price_max,
+        )
     except Exception as exc:
         _raise_portal_error(exc)
 

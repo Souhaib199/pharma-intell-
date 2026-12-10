@@ -536,6 +536,60 @@ async def _prices(session: AsyncSession, tenant_id: UUID) -> list[str]:
     return [f"{'prices':<12} {priced} set"] if priced else []
 
 
+#: Dosage form, maker and origin per product. Kept beside the lots rather
+#: than inside them: a product has these whether or not a lot of it ever
+#: arrives, and the catalogue filters are built on them.
+CATALOGUE_DETAIL = {
+    "SAI-AMX-500": ("capsule", "Groupe SAIDAL", "DZ"),
+    "SAI-PAR-1000": ("tablet", "Groupe SAIDAL", "DZ"),
+    "SAN-DOL-1000": ("tablet", "Sanofi Algérie", "FR"),
+    "NOV-INS-100": ("injection", "Novo Nordisk", "DK"),
+    "GSK-VEN-100": ("inhalation", "GSK Algérie", "GB"),
+    "SAI-IBU-400": ("tablet", "Groupe SAIDAL", "DZ"),
+    "BIO-AMO-125": ("syrup", "Biopharm", "DZ"),
+    "SAI-DIA-10": ("tablet", "Groupe SAIDAL", "DZ"),
+    "SAI-CEF-1G": ("injection", "Groupe SAIDAL", "DZ"),
+}
+
+
+async def _enrich_catalogue(session: AsyncSession, tenant_id: UUID) -> list[str]:
+    """Give each product its form, maker and origin.
+
+    Without these the portal's filter panel has nothing to offer: the
+    facets are counted from real columns, so an empty column is an empty
+    filter rather than an invented one.
+    """
+    from app.domains.catalog.models import Manufacturer
+
+    makers: dict[str, Manufacturer] = {}
+    touched = 0
+    for code, (form, maker_name, origin) in CATALOGUE_DETAIL.items():
+        product = await session.scalar(
+            select(Product).where(Product.tenant_id == tenant_id, Product.product_code == code)
+        )
+        if product is None or product.dosage_form is not None:
+            continue
+        if maker_name not in makers:
+            found = await session.scalar(
+                select(Manufacturer).where(
+                    Manufacturer.tenant_id == tenant_id, Manufacturer.name == maker_name
+                )
+            )
+            if found is None:
+                found = Manufacturer(
+                    tenant_id=tenant_id, name=maker_name, country_code=origin, status="active"
+                )
+                session.add(found)
+                await session.flush()
+            makers[maker_name] = found
+        product.dosage_form = form
+        product.manufacturer_id = makers[maker_name].id
+        product.country_of_manufacture = origin
+        touched += 1
+    await session.flush()
+    return [f"{'catalogue':<12} {touched} products detailed"] if touched else []
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(prog="seed_demo")
     parser.add_argument("--tenant-slug", default="at-pharm")
@@ -571,6 +625,8 @@ async def main() -> int:
                         continue
                     print(await _seed_lot(session, tenant_id, actor, warehouse, locations, lot))
 
+                for line in await _enrich_catalogue(session, tenant_id):
+                    print(line)
                 for line in await _pharmacy_and_portal_user(session, tenant_id, settings):
                     print(line)
                 for line in await _prices(session, tenant_id):
