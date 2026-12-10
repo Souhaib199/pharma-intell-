@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "api:types": "openapi-typescript ../../openapi.json -o src/lib/api/schema.d.ts"
+    "api:spec": "cd ../api && python -m scripts.dump_openapi ../../openapi.json",
+    "api:types": "npm run api:spec && openapi-typescript ../../openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/schema.d.ts",
+    "api:types:check": "npm run api:types && git diff --exit-code -- src/lib/api/schema.d.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

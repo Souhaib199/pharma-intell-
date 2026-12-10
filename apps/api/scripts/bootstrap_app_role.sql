@@ -39,3 +39,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 -- The audit trail is append-only. The trigger blocks UPDATE and DELETE, but
 -- the grant should not suggest otherwise in the first place.
 REVOKE UPDATE, DELETE ON audit_events FROM medixos_app;
+
+-- Action transitions are what the staff performance view is computed from. A
+-- score anyone can edit the inputs of measures nothing, so the log is
+-- append-only at the privilege level and not merely by convention in code.
+REVOKE UPDATE, DELETE ON action_transitions FROM medixos_app;

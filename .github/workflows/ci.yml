@@ -141,6 +141,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The client's types are generated from the API's OpenAPI document. A
+      # backend change that renames a field passes every gate above and only
+      # breaks at runtime, so the generated file has to be checked in and
+      # proved current.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install API for the OpenAPI dump
+        working-directory: apps/api
+        run: pip install -e .
+
+      - name: API types are in step with the API
+        run: npm run api:types:check
+
   compose:
     name: Compose
     runs-on: ubuntu-latest

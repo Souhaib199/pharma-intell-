@@ -14,6 +14,18 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def as_utc(value: datetime) -> datetime:
+    """Read a stored timestamp as what the column means: UTC.
+
+    Every DateTime column here is timezone-aware, but not every driver hands
+    the offset back — SQLite returns naive values. Comparing a loaded
+    timestamp then raises, and the failure depends on whether the row came
+    from the identity map or a reload, which is the worst kind of bug to
+    reproduce. Normalising at the point of comparison removes the question.
+    """
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 class IDMixin:
     id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True),

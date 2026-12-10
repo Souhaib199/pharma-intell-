@@ -53,3 +53,4 @@ tmp/
 temp/
 test-results/
 playwright-report/
+openapi.json

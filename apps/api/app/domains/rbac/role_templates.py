@@ -60,12 +60,20 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.SUPPLIER_RETURN_APPROVE,
             P.QUALITY_RECALL_CREATE,
             P.QUALITY_RECALL_ACTIVATE,
+            # the action queue: raises and reviews, does not work them
+            P.ACTIONS_READ,
+            P.ACTIONS_CREATE,
+            P.ACTIONS_REVIEW,
         ),
         # Explicitly withheld, with the reason, so nobody "fixes" it later.
         "withheld": {
             P.QUALITY_RELEASE: "Pharmacist act. Requires the pharmacien directeur technique.",
             P.QUALITY_RECALL_CLOSE: "Pharmacist act. Closure is a regulated decision.",
             P.INVENTORY_ADJUST: "Raised by the warehouse, approved here, never both.",
+            P.ACTIONS_WORK: (
+                "Reviews what others fixed. Doing the work and signing it off "
+                "is the same hand twice."
+            ),
         },
     },
     # ------------------------------------------------------------------
@@ -95,6 +103,10 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.WAREHOUSES_READ,
             P.SUPPLIERS_READ,
             P.AUDIT_READ,
+            P.ACTIONS_READ,
+            P.ACTIONS_CREATE,
+            P.ACTIONS_WORK,
+            P.ACTIONS_REVIEW,
         ),
         "withheld": {
             P.PAYMENTS_MANAGE: "Quality and money stay apart.",
@@ -136,6 +148,10 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.INVENTORY_READ,
             P.DELIVERIES_READ,
             P.AUDIT_READ,
+            P.ACTIONS_READ,
+            P.ACTIONS_CREATE,
+            P.ACTIONS_WORK,
+            P.ACTIONS_REVIEW,
         ),
         "withheld": {
             P.PURCHASING_APPROVE: (
@@ -174,9 +190,13 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.NOTIFICATIONS_MANAGE,
             P.FINANCE_CREDIT_CONTROL_READ,
             P.PORTAL_ACCESS_MANAGE,
+            P.ACTIONS_READ,
+            P.ACTIONS_CREATE,
+            P.ACTIONS_WORK,
         ),
         "withheld": {
             P.PRICING_MANAGE: "Can quote the price list, cannot change it.",
+            P.ACTIONS_REVIEW: "Reports the error; someone else confirms it was fixed.",
             P.FINANCE_CREDIT_CONTROL_RELEASE: "A credit hold is released by finance, not the desk.",
             P.ORDERS_DELETE: "Orders are cancelled with a reason, never deleted.",
             P.QUALITY_RELEASE: "Not a pharmacist.",
@@ -200,9 +220,13 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.DELIVERIES_READ,
             P.PURCHASING_READ,
             P.QUALITY_READ,
+            P.ACTIONS_READ,
+            P.ACTIONS_CREATE,
+            P.ACTIONS_WORK,
         ),
         "withheld": {
             P.QUALITY_RELEASE: "Receiving stock is not releasing it.",
+            P.ACTIONS_REVIEW: "Fixes the variance; the owner or the comptable confirms it.",
             P.INVENTORY_ADJUST: (
                 "A count variance is raised for approval, never silently written off."
             ),

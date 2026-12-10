@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.actions import router as actions_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.catalog import router as catalog_router
@@ -103,6 +104,7 @@ def create_app() -> FastAPI:
     app.include_router(recalls_router, prefix=API_V1_PREFIX)
     app.include_router(supplier_quality_router, prefix=API_V1_PREFIX)
     app.include_router(intelligence_router, prefix=API_V1_PREFIX)
+    app.include_router(actions_router, prefix=API_V1_PREFIX)
     app.include_router(notifications_router, prefix=API_V1_PREFIX)
     app.include_router(portal_router, prefix=API_V1_PREFIX)
     app.include_router(pharmacy_management_router, prefix=API_V1_PREFIX)

@@ -349,6 +349,10 @@ def test_foundational_permissions_are_bounded() -> None:
         "intelligence.read",
         "notifications.read",
         "notifications.manage",
+        "actions.read",
+        "actions.create",
+        "actions.work",
+        "actions.review",
         "portal.access.manage",
         "entitlements.read",
         "entitlements.manage",
@@ -384,3 +388,15 @@ def test_foundational_permissions_are_bounded() -> None:
         "finance.credit_control.override",
         "finance.credit_control.terms",
     }
+
+
+def test_every_permission_has_a_description() -> None:
+    """The admin API renders PERMISSION_DESCRIPTIONS[code] for every code, so
+    a permission added without one is a KeyError in production, not a gap in
+    the documentation."""
+    from app.domains.rbac.permissions import PERMISSION_DESCRIPTIONS, PermissionCode
+
+    missing = sorted(c.value for c in PermissionCode if c.value not in PERMISSION_DESCRIPTIONS)
+    assert missing == []
+    orphaned = sorted(set(PERMISSION_DESCRIPTIONS) - {c.value for c in PermissionCode})
+    assert orphaned == []

@@ -78,6 +78,10 @@ class PermissionCode(StrEnum):
     INTELLIGENCE_READ = "intelligence.read"
     NOTIFICATIONS_READ = "notifications.read"
     NOTIFICATIONS_MANAGE = "notifications.manage"
+    ACTIONS_READ = "actions.read"
+    ACTIONS_CREATE = "actions.create"
+    ACTIONS_WORK = "actions.work"
+    ACTIONS_REVIEW = "actions.review"
     PORTAL_ACCESS_MANAGE = "portal.access.manage"
     ENTITLEMENTS_READ = "entitlements.read"
     ENTITLEMENTS_MANAGE = "entitlements.manage"
@@ -211,6 +215,34 @@ PERMISSION_DESCRIPTIONS = {
     PermissionCode.INTELLIGENCE_READ.value: "Read tenant-scoped management intelligence.",
     PermissionCode.NOTIFICATIONS_READ.value: "Read tenant-scoped operational notifications.",
     PermissionCode.NOTIFICATIONS_MANAGE.value: "Manage tenant-scoped notification state.",
+    # These eleven had no description, and AdministrationService indexes this
+    # dict directly when it adds a permission to the catalogue — so granting
+    # any of them to a role raised a bare KeyError instead of working.
+    PermissionCode.COMMERCIAL_ACCOUNTS_READ.value: "Read commercial customer accounts.",
+    PermissionCode.COMMERCIAL_ACCOUNTS_MANAGE.value: (
+        "Create and manage commercial customer accounts."
+    ),
+    PermissionCode.COMMERCIAL_PRICING_READ.value: "Read negotiated commercial price lists.",
+    PermissionCode.COMMERCIAL_PRICING_MANAGE.value: "Manage negotiated commercial price lists.",
+    PermissionCode.COMMERCIAL_CREDIT_READ.value: "Read commercial customer credit standing.",
+    PermissionCode.COMMERCIAL_CREDIT_MANAGE.value: "Manage commercial customer credit standing.",
+    PermissionCode.COMMERCIAL_ORDERS_MANAGE.value: (
+        "Place and amend orders for a commercial account."
+    ),
+    PermissionCode.COMMERCIAL_RETURNS_READ.value: "Read returns raised by commercial accounts.",
+    PermissionCode.COMMERCIAL_RETURNS_MANAGE.value: "Authorize and resolve commercial returns.",
+    PermissionCode.COMMERCIAL_CREDIT_NOTES_READ.value: "Read credit notes issued to customers.",
+    PermissionCode.COMMERCIAL_CREDIT_NOTES_MANAGE.value: (
+        "Issue and settle credit notes for customers."
+    ),
+    PermissionCode.ACTIONS_READ.value: "Read the action queue and its history.",
+    PermissionCode.ACTIONS_CREATE.value: "Raise an action manually, such as a reported error.",
+    PermissionCode.ACTIONS_WORK.value: (
+        "Acknowledge, work, evidence, and submit an action for review."
+    ),
+    PermissionCode.ACTIONS_REVIEW.value: (
+        "Close, reject, reopen, or excuse delay on an action raised to someone else."
+    ),
     PermissionCode.PORTAL_ACCESS_MANAGE.value: "Manage pharmacy customer portal access.",
 }
 

@@ -13,6 +13,7 @@ from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
 from app.db.tenancy import bind_request_tenant, platform_scope
+from app.domains.actions.service import ActionService
 from app.domains.catalog.service import CatalogService
 from app.domains.credit_control.service import CreditControlService
 from app.domains.customer_segments.service import CustomerSegmentService
@@ -285,6 +286,19 @@ def get_notification_service(
     actor: Annotated[CurrentActor, Depends(get_current_actor)],
 ) -> NotificationService:
     return NotificationService(session, actor.user_id)
+
+
+def get_action_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    actor: Annotated[CurrentActor, Depends(get_current_actor)],
+) -> ActionService:
+    # Wired to notifications: an Action nobody is told about is a to-do list
+    # entry in a table nobody opens.
+    return ActionService(
+        session,
+        actor.user_id,
+        notifications=NotificationService(session, actor.user_id),
+    )
 
 
 def get_portal_auth_service(
