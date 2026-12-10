@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dateTime, duration } from './format';
+import { dateTime, duration, pct } from './format';
 
 describe('duration', () => {
   it('reads in minutes under an hour and never rounds to zero', () => {
@@ -17,8 +17,14 @@ describe('duration', () => {
   });
 
   it('reads in days past that', () => {
-    expect(duration(3_600_000 * 48)).toBe('2 j');
-    expect(duration(3_600_000 * 52)).toBe('2 j 4 h');
+    expect(duration(3_600_000 * 48)).toBe('2 d');
+    expect(duration(3_600_000 * 52)).toBe('2 d 4 h');
+  });
+
+  it('takes its units from the reader, so no French abbreviation lands in an Arabic sentence', () => {
+    const arabic = { min: 'د', hour: 'سا', day: 'يوم' };
+    expect(duration(3_600_000 * 52, arabic)).toBe('2 يوم 4 سا');
+    expect(duration(90_000, arabic)).toBe('2 د');
   });
 
   it('is sign-blind, because the caller decides late from early', () => {
@@ -42,5 +48,25 @@ describe('dateTime', () => {
   it('drops seconds and the 12-hour clock', () => {
     expect(dateTime(stamp)).not.toMatch(/:\d\d:\d\d/);
     expect(dateTime(stamp)).not.toMatch(/AM|PM/i);
+  });
+});
+
+describe('pct', () => {
+  it('drops a trailing zero so whole percentages read as whole', () => {
+    expect(pct(0.22)).toBe('22%');
+    expect(pct(0.1)).toBe('10%');
+  });
+
+  it('keeps one decimal where the business decision differs', () => {
+    expect(pct(0.115)).toBe('11.5%');
+  });
+
+  it('does not show noise from a multiplication', () => {
+    expect(pct(0.11000000000000001)).toBe('11%');
+  });
+
+  it('handles zero and one', () => {
+    expect(pct(0)).toBe('0%');
+    expect(pct(1)).toBe('100%');
   });
 });

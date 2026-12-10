@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FileText, Paperclip, RotateCcw, ShieldAlert, X } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { useDurationUnits } from '../../lib/useDurationUnits';
 import { clockTime, dayKey, duration } from '../../lib/format';
 import { Button } from '../../components/ui/primitives';
 import {
@@ -36,16 +37,17 @@ const STATUS_DOT: Record<string, string> = {
  */
 function Clock({ action, now }: { action: Action; now: number }) {
   const { t } = useTranslation();
+  const units = useDurationUnits();
   const verdict = dueVerdict(action, now);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
       {verdict.kind === 'late' ? (
         <span className="inline-flex items-center rounded bg-sev-critical px-2 py-1 font-semibold text-white tabular-nums">
-          <bdi>{t('actions.late_by', { value: duration(verdict.ms) })}</bdi>
+          <bdi>{t('actions.late_by', { value: duration(verdict.ms, units) })}</bdi>
         </span>
       ) : verdict.kind === 'due' ? (
         <span className="text-ink-700 tabular-nums">
-          <bdi>{t('actions.due_in', { value: duration(verdict.ms) })}</bdi>
+          <bdi>{t('actions.due_in', { value: duration(verdict.ms, units) })}</bdi>
         </span>
       ) : (
         <span className="text-ink-400">{t('actions.no_due')}</span>
@@ -53,7 +55,9 @@ function Clock({ action, now }: { action: Action; now: number }) {
 
       {action.excused_minutes > 0 ? (
         <span className="text-warn-700 tabular-nums">
-          <bdi>{t('actions.excused', { value: duration(action.excused_minutes * 60_000) })}</bdi>
+          <bdi>
+            {t('actions.excused', { value: duration(action.excused_minutes * 60_000, units) })}
+          </bdi>
         </span>
       ) : null}
 

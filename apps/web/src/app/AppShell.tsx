@@ -6,7 +6,9 @@ import {
   Boxes,
   ClipboardCheck,
   Globe,
+  LayoutDashboard,
   ListChecks,
+  Tags,
   PackageCheck,
   ShoppingCart,
   Store,
@@ -21,9 +23,9 @@ const NAV = [
     section: 'nav.section_operations',
     items: [
       { key: 'nav.receiving', icon: PackageCheck },
+      { key: 'nav.warehouse', icon: Boxes },
       { key: 'nav.actions', icon: ListChecks },
       { key: 'nav.quality', icon: ClipboardCheck },
-      { key: 'nav.inventory', icon: Boxes },
       { key: 'nav.logistics', icon: Truck },
     ],
   },
@@ -32,7 +34,9 @@ const NAV = [
     items: [
       { key: 'nav.orders', icon: ShoppingCart },
       { key: 'nav.pharmacies', icon: Store },
-      { key: 'nav.finance', icon: Banknote },
+      { key: 'nav.pricing', icon: Tags },
+      { key: 'nav.accounting', icon: Banknote },
+      { key: 'nav.owner', icon: LayoutDashboard },
     ],
   },
 ];

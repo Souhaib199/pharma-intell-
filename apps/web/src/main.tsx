@@ -10,6 +10,10 @@ import { ActionCenterPage, OverdueMasthead } from './features/actions/ActionCent
 import { demoActions } from './features/actions/demo-actions';
 import { summarise } from './features/actions/action-data';
 import type { RoleKey } from './features/actions/action-data';
+import { InvoiceIntakePage } from './features/accounting/InvoiceIntakePage';
+import { OwnerPage } from './features/owner/OwnerPage';
+import { PricingPage } from './features/pricing/PricingPage';
+import { PutAwayPage } from './features/warehouse/PutAwayPage';
 import { ReceivingPage } from './features/quality/ReceivingPage';
 import { PortalApp } from './features/portal/PortalApp';
 
@@ -32,29 +36,48 @@ function overdueCount() {
   return summarise(demoActions(), Date.now()).overdue;
 }
 
+/** Each internal surface, keyed by ?view=. Routing proper comes with auth. */
+const SCREENS = {
+  actions: { nav: 'nav.actions', title: 'actions.title', sub: 'actions.subtitle' },
+  warehouse: { nav: 'nav.warehouse', title: 'warehouse.title', sub: 'warehouse.subtitle' },
+  accounting: { nav: 'nav.accounting', title: 'accounting.title', sub: 'accounting.subtitle' },
+  pricing: { nav: 'nav.pricing', title: 'pricing.title', sub: 'pricing.subtitle' },
+  owner: { nav: 'nav.owner', title: 'owner.title', sub: 'owner.subtitle' },
+  receiving: { nav: 'nav.receiving', title: 'receiving.title', sub: 'receiving.subtitle' },
+} as const;
+
+type ScreenKey = keyof typeof SCREENS;
+
+function body(key: ScreenKey) {
+  switch (key) {
+    case 'actions':
+      return <ActionCenterPage viewerRole={role} />;
+    case 'warehouse':
+      return <PutAwayPage />;
+    case 'accounting':
+      return <InvoiceIntakePage />;
+    case 'pricing':
+      return <PricingPage />;
+    case 'owner':
+      return <OwnerPage />;
+    default:
+      return <ReceivingPage />;
+  }
+}
+
 function Workspace() {
   const { t } = useTranslation();
-  if (view === 'actions') {
-    return (
-      <AppShell
-        title={t('actions.title')}
-        subtitle={t('actions.subtitle')}
-        activeNav="nav.actions"
-        badges={{ 'nav.actions': overdueCount() }}
-        masthead={<OverdueMasthead count={overdueCount()} />}
-      >
-        <ActionCenterPage viewerRole={role} />
-      </AppShell>
-    );
-  }
+  const key: ScreenKey = view && view in SCREENS ? (view as ScreenKey) : 'receiving';
+  const screen = SCREENS[key];
   return (
     <AppShell
-      title={t('receiving.title')}
-      subtitle={t('receiving.subtitle')}
-      activeNav="nav.receiving"
+      title={t(screen.title)}
+      subtitle={t(screen.sub)}
+      activeNav={screen.nav}
       badges={{ 'nav.actions': overdueCount() }}
+      masthead={key === 'actions' ? <OverdueMasthead count={overdueCount()} /> : undefined}
     >
-      <ReceivingPage />
+      {body(key)}
     </AppShell>
   );
 }

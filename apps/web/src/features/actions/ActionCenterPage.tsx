@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, Paperclip, Plus, RotateCcw } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { useDurationUnits } from '../../lib/useDurationUnits';
 import { duration, qty } from '../../lib/format';
 import { Button } from '../../components/ui/primitives';
 import { ActionDetailPanel } from './ActionDetailPanel';
@@ -231,6 +232,7 @@ function Rail({ action, now }: { action: Action; now: number }) {
 
 function Due({ action, now }: { action: Action; now: number }) {
   const { t } = useTranslation();
+  const units = useDurationUnits();
   const verdict = dueVerdict(action, now);
   if (verdict.kind === 'none' || verdict.kind === 'done') {
     return <span className="text-xs text-ink-300">—</span>;
@@ -238,13 +240,13 @@ function Due({ action, now }: { action: Action; now: number }) {
   if (verdict.kind === 'late') {
     return (
       <span className="inline-flex items-center rounded bg-sev-critical px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums">
-        <bdi>{t('actions.late_by', { value: duration(verdict.ms) })}</bdi>
+        <bdi>{t('actions.late_by', { value: duration(verdict.ms, units) })}</bdi>
       </span>
     );
   }
   return (
     <span className="text-xs text-ink-500 tabular-nums">
-      <bdi>{t('actions.due_in', { value: duration(verdict.ms) })}</bdi>
+      <bdi>{t('actions.due_in', { value: duration(verdict.ms, units) })}</bdi>
     </span>
   );
 }
