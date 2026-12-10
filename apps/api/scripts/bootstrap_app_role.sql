@@ -23,6 +23,11 @@ BEGIN
 END
 $$;
 
+-- Set the password every run, so rotating it is this one command and so a
+-- first deployment does not end with a role that cannot log in. This file
+-- documented the variable and never used it, which produced exactly that.
+ALTER ROLE medixos_app PASSWORD :app_password;
+
 -- Never let this drift: an ALTER elsewhere must not hand the app a bypass.
 ALTER ROLE medixos_app NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
 

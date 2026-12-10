@@ -276,3 +276,45 @@ async def test_a_portal_cookie_resolves_with_no_tenant_context(
 
     assert resolved is not None, "a valid portal cookie was rejected under row-level security"
     assert resolved.membership.tenant_id == tenant_id
+
+
+# ------------------------------------------------- standing a tenant up
+
+
+async def test_provisioning_a_tenant_is_not_refused_by_its_own_policies(
+    session: AsyncSession,
+) -> None:
+    """The first command run against a new deployment.
+
+    Bringing a tenant into existence is cross-tenant by definition — there
+    is no tenant to be scoped to yet — so the user and role rows it writes
+    are refused by their own policies unless it says so. Without this,
+    standing up a new company fails on the very first command, and the
+    only configuration where it works is the one that must not be used.
+    """
+    from app.domains.tenants.schemas import TenantCreate
+    from app.domains.users.schemas import UserCreate
+    from app.services.provisioning import TenantAdminProvisioningService
+
+    await clear_tenant(session)
+    # provision() owns its transaction, so hand it a session with none open.
+    await session.rollback()
+
+    email = f"owner-{uuid4().hex[:10]}@atpharm.dz"
+    result = await TenantAdminProvisioningService(session, get_settings()).provision(
+        tenant=TenantCreate(
+            legal_name="AT PHARM SARL",
+            display_name="AT PHARM",
+            slug=f"at-pharm-{uuid4().hex[:8]}",
+        ),
+        user=UserCreate(email=email, first_name="Sohaib", last_name="Owner"),
+        password=PASSWORD,
+    )
+
+    assert result.tenant_id is not None
+    assert result.email == email
+    # And the account it just made can be signed in with, which is the
+    # only thing that makes the provisioning useful.
+    assert await AuthenticationService(session, get_settings()).authenticate_password(
+        email, PASSWORD
+    )

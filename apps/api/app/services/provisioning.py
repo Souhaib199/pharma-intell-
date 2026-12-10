@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.db.tenancy import platform_scope
 from app.domains.auth.models import UserCredential
 from app.domains.rbac.permissions import FOUNDATIONAL_PERMISSION_CODES
 from app.domains.rbac.schemas import PermissionCreate, RoleCreate
@@ -49,10 +50,22 @@ class TenantAdminProvisioningService:
         user: UserCreate,
         password: str,
     ) -> TenantAdminProvisioningResult:
-        """Create all security records atomically."""
+        """Create all security records atomically.
+
+        Cross-tenant by definition: this is the call that brings a tenant
+        into existence, so there is no tenant to be scoped to yet. Without
+        saying so, the user and role rows it writes are refused by their
+        own policies and standing up a new company fails on the first
+        command anyone runs.
+
+        The scope is declared inside the transaction rather than around it,
+        because `SET LOCAL` lives for exactly one transaction and this
+        method owns its own.
+        """
 
         async with self.session.begin():
-            return await self._provision(tenant=tenant, user=user, password=password)
+            async with platform_scope(self.session):
+                return await self._provision(tenant=tenant, user=user, password=password)
 
     async def _provision(
         self,

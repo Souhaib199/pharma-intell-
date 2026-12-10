@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -142,6 +142,21 @@ class FakeSession:
 
     def add(self, item) -> None:
         self.added.append(item)
+
+    async def execute(self, statement, *args, **kwargs):
+        """Swallow the scope statements and nothing else.
+
+        Provisioning declares itself cross-tenant, which issues a
+        `set_config` on the way in and out. This test is about what gets
+        written and what happens when a step fails, not about how the
+        scope is applied — that is proved against a real database in
+        test_auth_under_rls.py. Anything other than a scope statement is a
+        query this fake was never meant to answer, so it says so.
+        """
+        text = str(statement)
+        if "set_config" in text:
+            return Mock()
+        raise AssertionError(f"FakeSession was asked to run a real query: {text[:80]}")
 
     class _Transaction:
         def __init__(self, session) -> None:

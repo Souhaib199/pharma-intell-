@@ -1,33 +1,35 @@
 name: medixos
 
+# One command stands the whole thing up:
+#
+#   docker compose up --build
+#
+# Then open http://localhost:8080. The API applies its own migrations,
+# creates the restricted application role and seeds a demo depot on first
+# run; a second run changes nothing.
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-pharma_intelligence}
-      POSTGRES_USER: ${POSTGRES_USER:-pharma_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-db_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-medixos}
+      POSTGRES_USER: ${POSTGRES_USER:-medix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medix}
     ports:
       - "${POSTGRES_PORT:-55433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 10s
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "${REDIS_PORT:-6380}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -36,6 +38,53 @@ services:
       timeout: 5s
       retries: 5
       start_period: 5s
+
+  api:
+    build:
+      context: ./apps/api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Migrations run as the owner. Serving does not.
+      ADMIN_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-medix}:${POSTGRES_PASSWORD:-medix}@postgres:5432/${POSTGRES_DB:-medixos}
+      # The application connects as medixos_app: NOSUPERUSER, NOBYPASSRLS.
+      # A superuser connection ignores every tenant-isolation policy while
+      # looking entirely healthy, so this distinction is load-bearing.
+      DATABASE_URL: postgresql+asyncpg://medixos_app:${APP_DB_PASSWORD:-medixos_app_pass}@postgres:5432/${POSTGRES_DB:-medixos}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-medixos_app_pass}
+      REDIS_URL: redis://redis:6379/0
+      # Same origin through nginx, so no cross-site cookie rules apply.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      # Plain HTTP on a laptop. Set this to true behind HTTPS in Algeria.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SEED_DEMO: ${SEED_DEMO:-1}
+      DEMO_TENANT_SLUG: ${DEMO_TENANT_SLUG:-at-pharm}
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health').status==200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  web:
+    build:
+      context: ./apps/web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "${WEB_PORT:-8080}:80"
 
 volumes:
   postgres_data:

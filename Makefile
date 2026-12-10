@@ -16,10 +16,14 @@ API_UVICORN ?= .venv/bin/uvicorn
 API_RUFF ?= .venv/bin/ruff
 NPM ?= npm
 
-.PHONY: help infra-up infra-down infra-logs api web lint format-check format test check
+.PHONY: help up down logs reset infra-up infra-down infra-logs api web lint format-check format test check
 
 help:
 	@printf "%s\n" "Available commands:"
+	@printf "%s\n" "  make up          Build and run the whole thing on http://localhost:8080"
+	@printf "%s\n" "  make down        Stop it, keeping the data"
+	@printf "%s\n" "  make reset       Stop it and wipe the database"
+	@printf "%s\n" "  make logs        Follow the logs"
 	@printf "%s\n" "  make infra-up    Start PostgreSQL and Redis"
 	@printf "%s\n" "  make infra-down  Stop local infrastructure without deleting volumes"
 	@printf "%s\n" "  make infra-logs  Follow PostgreSQL and Redis logs"
@@ -30,6 +34,22 @@ help:
 	@printf "%s\n" "  make format      Format backend Python with Ruff"
 	@printf "%s\n" "  make test        Run backend tests and frontend build"
 	@printf "%s\n" "  make check       Run local validation checks"
+
+up:
+	docker compose up --build -d
+	@printf "%s\n" "" "MedixOS is starting. Open http://localhost:8080" \
+	  "  staff:    admin@atpharm.dz / Demo!Passw0rd2026" \
+	  "  pharmacy: pharmacie@elnour.dz / Demo!Passw0rd2026" "" \
+	  "First run takes a few minutes. Follow it with: make logs"
+
+down:
+	docker compose down
+
+reset:
+	docker compose down -v
+
+logs:
+	docker compose logs -f api web
 
 infra-up:
 	$(COMPOSE) up -d postgres redis

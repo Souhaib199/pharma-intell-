@@ -37,6 +37,76 @@ The public MedixOS website is available at `/` with workspace access at `/login`
 
 Early product foundation. The authenticated Administration Console, pharmacy/customer network, product catalog, warehouse inventory, ordering, fulfillment, delivery planning, vehicle foundation, core finance workflows, and a separate pharmacy customer portal with private inventory management are available. Supplier purchasing and AI remain future phases.
 
+## Running it
+
+One command, from a clone of this repository, with Docker Desktop open:
+
+```sh
+docker compose up --build
+```
+
+Then open **http://localhost:8080**.
+
+The first run takes a few minutes: it builds the two images, applies the
+migrations, creates the restricted application role and fills a demo depot
+with nine lots, a pharmacy and five open actions. A second run changes
+nothing and starts in seconds.
+
+### Signing in
+
+Two separate doors, because staff and pharmacies are different realms and
+not different roles. The links between them are on each login page.
+
+| Who | Where | Email | Password |
+|---|---|---|---|
+| Depot staff | http://localhost:8080/login | `admin@atpharm.dz` | `Demo!Passw0rd2026` |
+| A pharmacy | http://localhost:8080/portal/login | `pharmacie@elnour.dz` | `Demo!Passw0rd2026` |
+
+Demo passwords, for a laptop. Change them before this is reachable from
+anywhere else.
+
+### What to try first
+
+The three gates are the thing worth seeing, and they are easiest to follow
+in this order:
+
+1. **Receiving** shows nine lots. Three are released, the rest are not.
+2. **Quality control** — open *Doliprane 1000 mg*. Above the release button
+   it says 320 units stay held in `QUAR-01`, because releasing a lot that
+   is standing in the quarantine bay frees nothing. Signing it would not
+   put a single box on sale, and the screen says so before you sign.
+3. **Warehouse** shows what is waiting to be put away, and which locations
+   each lot may go to. The cold room is not offered for an ambient line,
+   and the open shelf is not offered for the diazepam.
+4. **Management** shows the whole of it as one number: 960 of 2 236 units
+   can actually be sold.
+5. **The pharmacy portal**, in a second browser or a private window, shows
+   that same 960 — three products in stock, with an add button, and the
+   rest marked out of stock with no way to order them.
+
+### Stopping, and starting over
+
+```sh
+docker compose down            # stop, keep the data
+docker compose down -v         # stop and wipe the database
+```
+
+### Turning the demo data off
+
+Set `SEED_DEMO=0` in a `.env` file beside `docker-compose.yml` and the
+instance comes up empty, with only the tenant and its administrator.
+
+### Before this leaves the laptop
+
+- Change both demo passwords, and `APP_DB_PASSWORD` and `POSTGRES_PASSWORD`.
+- Set `SESSION_COOKIE_SECURE=true`. The session cookie must not travel
+  over plain HTTP.
+- Keep the application connecting as `medixos_app`. It is
+  `NOSUPERUSER NOBYPASSRLS` on purpose: a superuser connection ignores
+  every tenant-isolation policy in the database while the product carries
+  on looking perfectly healthy. `tests/test_rls.py` fails loudly if a
+  deployment gets this wrong.
+
 ## Local Development
 
 Prerequisites: Python 3.12+, Node.js 20+, npm, Docker, and Docker Compose.

@@ -590,9 +590,54 @@ async def _enrich_catalogue(session: AsyncSession, tenant_id: UUID) -> list[str]
     return [f"{'catalogue':<12} {touched} products detailed"] if touched else []
 
 
+async def _ensure_tenant(session: AsyncSession, args) -> list[str]:
+    """Create the tenant and its first administrator, once.
+
+    Standing up a fresh instance should not need an interactive password
+    prompt; `python -m app.cli create-tenant-admin` is still the way to add
+    one by hand.
+    """
+    from app.domains.tenants.schemas import TenantCreate
+    from app.domains.users.schemas import UserCreate
+    from app.services.provisioning import TenantAdminProvisioningService
+
+    existing = await session.scalar(
+        text("select id from tenants where slug = :slug"), {"slug": args.tenant_slug}
+    )
+    if existing is not None:
+        return []
+
+    # provision() owns its own transaction, and the lookup above opened
+    # one. Close it before handing the session over.
+    await session.rollback()
+
+    settings = get_settings()
+    result = await TenantAdminProvisioningService(session, settings).provision(
+        tenant=TenantCreate(
+            legal_name="AT PHARM SARL",
+            display_name="AT PHARM",
+            slug=args.tenant_slug,
+        ),
+        user=UserCreate(
+            email=args.admin_email,
+            first_name="Sohaib",
+            last_name="Owner",
+        ),
+        password=args.admin_password,
+    )
+    return [f"{'tenant':<12} created      {args.tenant_slug} / {result.email}"]
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(prog="seed_demo")
     parser.add_argument("--tenant-slug", default="at-pharm")
+    parser.add_argument(
+        "--ensure-tenant",
+        action="store_true",
+        help="Create the tenant and its first administrator if they are absent.",
+    )
+    parser.add_argument("--admin-email", default="admin@atpharm.dz")
+    parser.add_argument("--admin-password", default="Demo!Passw0rd2026")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -603,6 +648,9 @@ async def main() -> int:
     factory = create_session_factory(engine)
     try:
         async with factory() as session:
+            if args.ensure_tenant:
+                for line in await _ensure_tenant(session, args):
+                    print(line)
             tenant_id, actor = await _tenant_and_actor(session, args.tenant_slug)
             async with tenant_scope(session, tenant_id):
                 warehouse = await _warehouse(session, tenant_id)
