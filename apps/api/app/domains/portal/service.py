@@ -563,17 +563,22 @@ class PortalService:
             self.session, self.settings
         ).create_password_reset_for_member(tenant_id, pharmacy_id, portal_user_id, actor_user_id)
 
-    async def catalog(
-        self, context: PortalContext, *, page: int, page_size: int, search: str | None
-    ) -> PortalCatalogPage:
-        self._page(page, page_size)
-        from app.domains.tenants.models import Tenant
+    @staticmethod
+    def _availability_statement(tenant_id, today):
+        """How many units of each product a pharmacy may actually order.
 
-        tenant = await self.session.get(Tenant, context.membership.tenant_id)
-        currency = getattr(tenant, "default_currency_code", "DZD")
-        today = utc_now().date()
-        stock = (
-            select(InventoryBalance.product_id, func.sum(InventoryBalance.quantity).label("units"))
+        available_quantity, not quantity. The three gates are already
+        encoded in that column by AvailabilityService: a lot that is
+        released but still standing on the dock, or in a cold room it does
+        not belong in, reads zero there and its full physical count here.
+        Offering stock gate three has not let through is how a depot
+        oversells itself.
+        """
+        return (
+            select(
+                InventoryBalance.product_id,
+                func.sum(InventoryBalance.available_quantity).label("units"),
+            )
             .join(
                 Batch,
                 and_(
@@ -590,7 +595,7 @@ class PortalService:
                 ),
             )
             .where(
-                InventoryBalance.tenant_id == context.membership.tenant_id,
+                InventoryBalance.tenant_id == tenant_id,
                 InventoryBalance.quantity > 0,
                 Batch.status == "active",
                 Batch.quality_status == BatchQualityStatus.RELEASED.value,
@@ -598,8 +603,18 @@ class PortalService:
                 StockLocation.status == "active",
             )
             .group_by(InventoryBalance.product_id)
-            .subquery()
         )
+
+    async def catalog(
+        self, context: PortalContext, *, page: int, page_size: int, search: str | None
+    ) -> PortalCatalogPage:
+        self._page(page, page_size)
+        from app.domains.tenants.models import Tenant
+
+        tenant = await self.session.get(Tenant, context.membership.tenant_id)
+        currency = getattr(tenant, "default_currency_code", "DZD")
+        today = utc_now().date()
+        stock = self._availability_statement(context.membership.tenant_id, today).subquery()
         reserved = (
             select(
                 InventoryReservation.product_id,

@@ -592,3 +592,56 @@ async def test_an_unreleased_lot_is_still_offered_somewhere_to_go(
     offered = set((await service.put_away_queue(tenant)).items[0].suitable_location_ids)
 
     assert aisle.id in offered
+
+
+# ------------------------------------------------ what the pharmacy is offered
+
+
+async def _portal_units(session: AsyncSession, tenant, pharmacy_id, product_id) -> int:
+    """The number the portal catalogue would show for this product.
+
+    Runs the catalogue's own availability subquery rather than a
+    reimplementation of it, so the test fails if that query changes shape.
+    """
+    from app.domains.portal.service import PortalService
+
+    rows = await session.execute(
+        PortalService._availability_statement(tenant, date.today())  # noqa: SLF001
+    )
+    return next((int(units) for pid, units in rows.all() if pid == product_id), 0)
+
+
+async def test_a_released_lot_still_on_the_dock_is_not_offered_for_sale(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """Gate two without gate three is not sellable stock.
+
+    The pharmacist signed; nobody has moved the carton. The catalogue used
+    to sum physical quantity of released lots, which offered a pharmacy
+    goods that could not be picked — the depot overselling itself.
+    """
+    warehouse = await _warehouse(session, tenant)
+    dock = await _location(
+        session, tenant, warehouse, code="REC", location_type=LocationType.STAGING.value
+    )
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, dock, product, quantity=450)
+    await _release(session, tenant, actor, batch)
+
+    balance = await _balance(session, tenant, batch.id, dock.id)
+    assert balance.quantity == 450, "the stock is really there"
+    assert balance.available_quantity == 0, "and gate three has not let it through"
+
+    assert await _portal_units(session, tenant, None, product.id) == 0
+
+
+async def test_a_released_lot_on_a_pick_face_is_offered_in_full(
+    session: AsyncSession, tenant, actor
+) -> None:
+    warehouse = await _warehouse(session, tenant)
+    aisle = await _location(session, tenant, warehouse, code="A-03")
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, aisle, product, quantity=240)
+    await _release(session, tenant, actor, batch)
+
+    assert await _portal_units(session, tenant, None, product.id) == 240
