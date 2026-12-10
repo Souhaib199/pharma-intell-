@@ -16,9 +16,10 @@ from app.db.tenancy import platform_scope, tenant_scope
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
 from app.domains.communications.service import CommunicationService
-from app.domains.fulfillment.models import Fulfillment
+from app.domains.fulfillment.models import Fulfillment, FulfillmentLine
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance, StockLocation
 from app.domains.logistics.models import Delivery, DeliveryStatus
+from app.domains.logistics.proof_models import DeliveryProof, DeliveryProofLine
 from app.domains.notifications.models import (
     Notification,
     NotificationAudience,
@@ -1448,6 +1449,7 @@ class PortalService:
             raise PortalNotFound
         timeline = await self._timeline(context.membership.tenant_id, record)
         status = await self._customer_order_status(context.membership.tenant_id, record)
+        picked, received = await self._line_progress(context.membership.tenant_id, order_id)
         return {
             "id": record.order.id,
             "order_number": record.order.order_number,
@@ -1469,11 +1471,70 @@ class PortalService:
                     "quantity": line.line.requested_quantity,
                     "unit_price": line.line.unit_price,
                     "line_total": line.line.line_subtotal,
+                    "shipped": picked.get(line.product.id),
+                    "received": received.get(line.product.id),
                 }
                 for line in record.lines
             ],
             "timeline": timeline,
         }
+
+    async def _line_progress(
+        self, tenant_id: UUID, order_id: UUID
+    ) -> tuple[dict[UUID, int], dict[UUID, int]]:
+        """What was picked, and what was signed for, per product.
+
+        Two separate numbers on purpose. "Ordered 120, picked 120, received
+        98" is a conversation about the doorstep; "ordered 120, picked 100"
+        is a conversation about the warehouse, and collapsing them into one
+        billable figure hides which one it is.
+
+        Cancelled fulfilments and cancelled deliveries are left out: stock
+        that came back off the van never reached the pharmacy.
+        """
+        picked_rows = await self.session.execute(
+            select(FulfillmentLine.product_id, func.sum(FulfillmentLine.quantity))
+            .join(
+                Fulfillment,
+                and_(
+                    Fulfillment.tenant_id == FulfillmentLine.tenant_id,
+                    Fulfillment.id == FulfillmentLine.fulfillment_id,
+                ),
+            )
+            .where(
+                FulfillmentLine.tenant_id == tenant_id,
+                Fulfillment.order_id == order_id,
+                Fulfillment.status != "cancelled",
+            )
+            .group_by(FulfillmentLine.product_id)
+        )
+        received_rows = await self.session.execute(
+            select(DeliveryProofLine.product_id, func.sum(DeliveryProofLine.received_quantity))
+            .join(
+                DeliveryProof,
+                and_(
+                    DeliveryProof.tenant_id == DeliveryProofLine.tenant_id,
+                    DeliveryProof.id == DeliveryProofLine.proof_id,
+                ),
+            )
+            .join(
+                Delivery,
+                and_(
+                    Delivery.tenant_id == DeliveryProof.tenant_id,
+                    Delivery.id == DeliveryProof.delivery_id,
+                ),
+            )
+            .where(
+                DeliveryProofLine.tenant_id == tenant_id,
+                Delivery.order_id == order_id,
+                Delivery.status != "cancelled",
+            )
+            .group_by(DeliveryProofLine.product_id)
+        )
+        return (
+            {pid: int(n or 0) for pid, n in picked_rows.all()},
+            {pid: int(n or 0) for pid, n in received_rows.all()},
+        )
 
     async def _customer_order_status(self, tenant_id: UUID, record) -> str:
         if record.order.status == "cancelled":

@@ -124,6 +124,12 @@ class PortalOrderLineRead(BaseModel):
     quantity: int
     unit_price: Decimal
     line_total: Decimal
+    #: What was actually picked for this line. None until it is picked.
+    shipped: int | None = None
+    #: What the proof of delivery recorded at the door. None until signed
+    #: for. A pharmacy chasing a short delivery is asking exactly this,
+    #: and asking it by telephone is how the order desk loses its morning.
+    received: int | None = None
 
 
 class PortalOrderRead(BaseModel):

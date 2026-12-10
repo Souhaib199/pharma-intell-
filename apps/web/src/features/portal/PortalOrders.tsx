@@ -1,9 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { Check, PackageCheck, Truck } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Check, Loader2, PackageCheck, Truck } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
 import { money, qty } from '../../lib/format';
-import { PORTAL_ORDERS } from './demo-orders';
+import { api } from '../../lib/api/client';
+import { signInErrorMessage } from '../auth/errors';
+import { type ApiPortalOrderPage, toPortalOrder } from './orders-adapters';
 import {
   type PortalOrder,
   STAGES,
@@ -186,14 +189,40 @@ function OrderCard({ order }: { order: PortalOrder }) {
 
 export function PortalOrders() {
   const { t } = useTranslation();
+  const query = useQuery({
+    queryKey: ['portal', 'orders'],
+    queryFn: () => api.get('/api/v1/portal/orders', { page: 1, page_size: 25 }),
+  });
+
+  const orders = ((query.data as ApiPortalOrderPage | undefined)?.items ?? []).map(toPortalOrder);
+
   return (
     <div className="px-4 pt-5 pb-28">
       <h1 className="text-lg font-semibold text-ink-900">{t('portal.orders_title')}</h1>
-      <div className="mt-4 space-y-3">
-        {PORTAL_ORDERS.map((order) => (
-          <OrderCard key={order.id} order={order} />
-        ))}
-      </div>
+
+      {query.isPending ? (
+        <p className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-500">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          {t('common.loading')}
+        </p>
+      ) : query.error ? (
+        <div className="mt-6 rounded-2xl bg-white px-5 py-10 text-center shadow-(--shadow-card)">
+          <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
+          <p dir="auto" className="mt-1 text-xs text-ink-500">
+            {signInErrorMessage(query.error, t)}
+          </p>
+        </div>
+      ) : orders.length === 0 ? (
+        <p className="mt-6 rounded-2xl bg-white px-5 py-12 text-center text-sm text-ink-500 shadow-(--shadow-card)">
+          {t('portal.no_orders_yet')}
+        </p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          {orders.map((order) => (
+            <OrderCard key={order.id} order={order} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

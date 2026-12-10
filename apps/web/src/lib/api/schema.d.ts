@@ -7333,6 +7333,32 @@ export interface components {
       /** Token */
       token: string;
     };
+    /**
+     * PortalCatalogFacets
+     * @description What this catalogue can actually be filtered by, with counts.
+     *
+     *     Sent with the page so the panel offers only filters that have stock
+     *     behind them, rather than a fixed list where half the options return
+     *     nothing.
+     */
+    PortalCatalogFacets: {
+      /** Categories */
+      categories: {
+        [key: string]: number;
+      };
+      /** Cold Chain */
+      cold_chain: number;
+      /** Dosage Forms */
+      dosage_forms: {
+        [key: string]: number;
+      };
+      /** In Stock */
+      in_stock: number;
+      /** Manufacturers */
+      manufacturers: {
+        [key: string]: number;
+      };
+    };
     /** PortalCatalogItem */
     PortalCatalogItem: {
       /** Availability */
@@ -7341,6 +7367,8 @@ export interface components {
       category: string;
       /** Commercial Name */
       commercial_name: string;
+      /** Country Of Manufacture */
+      country_of_manufacture: string | null;
       /** Currency Code */
       currency_code: string;
       /** Dosage Form */
@@ -7358,6 +7386,8 @@ export interface components {
       presentation: string | null;
       /** Product Code */
       product_code: string;
+      /** Storage Class */
+      storage_class: string;
       /** Strength */
       strength: string | null;
       /** Unit Price */
@@ -7365,6 +7395,7 @@ export interface components {
     };
     /** PortalCatalogPage */
     PortalCatalogPage: {
+      facets?: components['schemas']['PortalCatalogFacets'] | null;
       /** Items */
       items: components['schemas']['PortalCatalogItem'][];
       /** Page */
@@ -7659,6 +7690,10 @@ export interface components {
       product_name: string;
       /** Quantity */
       quantity: number;
+      /** Received */
+      received?: number | null;
+      /** Shipped */
+      shipped?: number | null;
       /** Unit Price */
       unit_price: string;
     };
@@ -14886,6 +14921,13 @@ export interface operations {
         page?: number;
         page_size?: number;
         search?: string | null;
+        category?: string | null;
+        dosage_form?: string | null;
+        manufacturer?: string | null;
+        cold_chain?: boolean;
+        in_stock_only?: boolean;
+        price_min?: number | string | null;
+        price_max?: number | string | null;
       };
       header?: never;
       path?: never;

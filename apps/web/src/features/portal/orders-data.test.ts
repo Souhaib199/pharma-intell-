@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { PORTAL_ORDERS } from './demo-orders';
 import {
   type PortalOrder,
   STAGES,
@@ -113,17 +112,5 @@ describe('confirming receipt', () => {
 
   it('is not asked for on an order still in the depot', () => {
     expect(needsReceiptConfirmation(order({ status: 'preparing' }))).toBe(false);
-  });
-});
-
-describe('the demo orders', () => {
-  it('cover every stage the progress bar can show', () => {
-    const stages = new Set(PORTAL_ORDERS.map((item) => stageOf(item.status)));
-    expect(stages).toEqual(new Set(['placed', 'preparing', 'on_the_way', 'delivered']));
-  });
-
-  it('include a short delivery and one waiting to be confirmed', () => {
-    expect(PORTAL_ORDERS.some((item) => shortfall(item).notReceived > 0)).toBe(true);
-    expect(PORTAL_ORDERS.some(needsReceiptConfirmation)).toBe(true);
   });
 });
