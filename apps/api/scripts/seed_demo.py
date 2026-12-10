@@ -412,6 +412,130 @@ async def _seed_actions(session: AsyncSession, tenant_id: UUID, actor: UUID) -> 
     return lines
 
 
+# ------------------------------------------------------ pharmacy and prices
+
+#: One pharmacy that can actually sign in, so the portal has a customer.
+PHARMACY_CODE = "PH-0442"
+PHARMACY_NAME = "Pharmacie El Nour"
+PORTAL_EMAIL = "pharmacie@elnour.dz"
+PORTAL_PASSWORD = "Demo!Passw0rd2026"
+
+#: A price per product code, so the catalogue has something to show. These
+#: are list prices in DZD, not the regulated ceiling — the pricing engine
+#: works that out from a purchase price.
+PRICES = {
+    "SAI-AMX-500": "744.00",
+    "SAI-PAR-1000": "212.00",
+    "SAN-DOL-1000": "268.00",
+    "NOV-INS-100": "1620.00",
+    "GSK-VEN-100": "486.00",
+    "SAI-IBU-400": "198.00",
+    "BIO-AMO-125": "310.00",
+    "SAI-DIA-10": "420.00",
+    "SAI-CEF-1G": "1180.00",
+}
+
+
+async def _pharmacy_and_portal_user(session: AsyncSession, tenant_id: UUID, settings) -> list[str]:
+    from app.domains.pharmacies.models import Pharmacy
+    from app.domains.portal.models import (
+        PharmacyMembership,
+        PortalMembershipRole,
+        PortalMembershipStatus,
+        PortalUser,
+        PortalUserStatus,
+    )
+    from app.services.passwords import PasswordHasherService
+
+    lines = []
+    pharmacy = await session.scalar(
+        select(Pharmacy).where(
+            Pharmacy.tenant_id == tenant_id, Pharmacy.customer_code == PHARMACY_CODE
+        )
+    )
+    if pharmacy is None:
+        pharmacy = Pharmacy(
+            tenant_id=tenant_id,
+            legal_name=PHARMACY_NAME,
+            customer_code=PHARMACY_CODE,
+            status="active",
+            country_code="DZ",
+        )
+        session.add(pharmacy)
+        await session.flush()
+        lines.append(f"{PHARMACY_CODE:<12} pharmacy       {PHARMACY_NAME}")
+
+    portal_user = await session.scalar(
+        select(PortalUser).where(
+            PortalUser.tenant_id == tenant_id, PortalUser.normalized_email == PORTAL_EMAIL
+        )
+    )
+    if portal_user is None:
+        hasher = PasswordHasherService(
+            time_cost=settings.password_hash_time_cost,
+            memory_cost=settings.password_hash_memory_cost,
+            parallelism=settings.password_hash_parallelism,
+        )
+        portal_user = PortalUser(
+            tenant_id=tenant_id,
+            email=PORTAL_EMAIL,
+            normalized_email=PORTAL_EMAIL,
+            password_hash=hasher.hash_password(PORTAL_PASSWORD),
+            status=PortalUserStatus.ACTIVE.value,
+        )
+        session.add(portal_user)
+        await session.flush()
+        session.add(
+            PharmacyMembership(
+                tenant_id=tenant_id,
+                pharmacy_id=pharmacy.id,
+                portal_user_id=portal_user.id,
+                role=PortalMembershipRole.PHARMACY_ADMIN.value,
+                status=PortalMembershipStatus.ACTIVE.value,
+            )
+        )
+        await session.flush()
+        lines.append(f"{PORTAL_EMAIL:<22} portal login")
+
+    return lines
+
+
+async def _prices(session: AsyncSession, tenant_id: UUID) -> list[str]:
+    from decimal import Decimal
+
+    from app.domains.orders.models import ProductPrice
+
+    priced = 0
+    for code, amount in PRICES.items():
+        product = await session.scalar(
+            select(Product).where(Product.tenant_id == tenant_id, Product.product_code == code)
+        )
+        if product is None:
+            continue
+        existing = await session.scalar(
+            select(ProductPrice).where(
+                ProductPrice.tenant_id == tenant_id,
+                ProductPrice.product_id == product.id,
+                ProductPrice.active.is_(True),
+            )
+        )
+        if existing is not None:
+            continue
+        session.add(
+            ProductPrice(
+                tenant_id=tenant_id,
+                product_id=product.id,
+                currency_code="DZD",
+                unit_price=Decimal(amount),
+                effective_from=TODAY,
+                active=True,
+            )
+        )
+        priced += 1
+    await session.flush()
+    return [f"{'prices':<12} {priced} set"] if priced else []
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(prog="seed_demo")
     parser.add_argument("--tenant-slug", default="at-pharm")
@@ -447,6 +571,10 @@ async def main() -> int:
                         continue
                     print(await _seed_lot(session, tenant_id, actor, warehouse, locations, lot))
 
+                for line in await _pharmacy_and_portal_user(session, tenant_id, settings):
+                    print(line)
+                for line in await _prices(session, tenant_id):
+                    print(line)
                 for line in await _seed_actions(session, tenant_id, actor):
                     print(line)
 

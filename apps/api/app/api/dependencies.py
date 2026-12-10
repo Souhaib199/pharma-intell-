@@ -12,7 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
 from app.core.redis import get_redis_client
 from app.db.session import get_async_session_factory, get_db_session
-from app.db.tenancy import bind_request_tenant, platform_scope
+from app.db.tenancy import bind_request_tenant, platform_scope, set_tenant
 from app.domains.actions.service import ActionService
 from app.domains.catalog.service import CatalogService
 from app.domains.credit_control.service import CreditControlService
@@ -359,6 +359,18 @@ async def get_current_portal_context(
     request.state.portal_user_id = context.user.id
     request.state.portal_tenant_id = context.membership.tenant_id
     request.state.portal_pharmacy_id = context.membership.pharmacy_id
+    # Tell the database which pharmacy is asking. Recording it on
+    # request.state tells the logs and nothing else, and without this every
+    # portal read is filtered down to nothing by row-level security — an
+    # empty catalogue, no orders, no invoices, and no error to explain any
+    # of it.
+    #
+    # Both halves are needed. bind_request_tenant covers any transaction
+    # opened from here on; set_tenant covers the one already open, because
+    # resolving the session had to query the database to get here and
+    # `after_begin` has already fired for it.
+    bind_request_tenant(context.membership.tenant_id)
+    await set_tenant(service.session, context.membership.tenant_id)
     return context
 
 

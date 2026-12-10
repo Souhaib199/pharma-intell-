@@ -153,3 +153,126 @@ async def test_a_nonsense_token_resolves_to_nothing(session: AsyncSession, accou
     service = AuthenticationService(session, get_settings())
     assert await service.resolve_session("not-a-real-token") is None
     assert await service.resolve_session(None) is None
+
+
+# ------------------------------------------------------ the pharmacy's side
+
+
+@pytest.fixture
+async def pharmacy_account(session: AsyncSession):
+    """A pharmacy that can sign in, then the tenant context thrown away."""
+    from app.domains.pharmacies.models import Pharmacy
+    from app.domains.portal.models import (
+        PharmacyMembership,
+        PortalMembershipRole,
+        PortalMembershipStatus,
+        PortalUser,
+        PortalUserStatus,
+    )
+
+    settings = get_settings()
+    tenant_id = uuid4()
+    email = f"pharmacie-{uuid4().hex[:10]}@elnour.dz"
+
+    await session.execute(
+        text(
+            "insert into tenants (id, legal_name, display_name, slug, status, "
+            "country_code, default_currency_code, default_timezone, "
+            "created_at, updated_at) "
+            "values (:id, :name, :name, :slug, 'active', 'DZ', 'DZD', "
+            "'Africa/Algiers', now(), now())"
+        ),
+        {"id": tenant_id, "name": "AT PHARM", "slug": f"at-pharm-{uuid4().hex[:8]}"},
+    )
+
+    hasher = PasswordHasherService(
+        time_cost=settings.password_hash_time_cost,
+        memory_cost=settings.password_hash_memory_cost,
+        parallelism=settings.password_hash_parallelism,
+    )
+
+    async with tenant_scope(session, tenant_id):
+        pharmacy = Pharmacy(
+            tenant_id=tenant_id,
+            legal_name="Pharmacie El Nour",
+            customer_code=f"PH-{uuid4().hex[:4].upper()}",
+            status="active",
+            country_code="DZ",
+        )
+        session.add(pharmacy)
+        portal_user = PortalUser(
+            tenant_id=tenant_id,
+            email=email,
+            normalized_email=email,
+            password_hash=hasher.hash_password(PASSWORD),
+            status=PortalUserStatus.ACTIVE.value,
+        )
+        session.add(portal_user)
+        await session.flush()
+        session.add(
+            PharmacyMembership(
+                tenant_id=tenant_id,
+                pharmacy_id=pharmacy.id,
+                portal_user_id=portal_user.id,
+                role=PortalMembershipRole.PHARMACY_ADMIN.value,
+                status=PortalMembershipStatus.ACTIVE.value,
+            )
+        )
+        await session.flush()
+
+    await clear_tenant(session)
+    return tenant_id, email
+
+
+async def test_a_pharmacy_can_sign_in_with_no_tenant_context(
+    session: AsyncSession, pharmacy_account
+) -> None:
+    """Same shape as staff login, and the same failure if it is missed."""
+    from app.domains.portal.service import PortalAuthService
+
+    _, email = pharmacy_account
+    service = PortalAuthService(session, get_settings())
+
+    result = await service.authenticate(email, PASSWORD)
+
+    assert result is not None, "a pharmacy was refused its own correct password"
+    context, raw_token = result
+    assert context.user.normalized_email == email
+
+
+async def test_writing_the_portal_session_row_is_not_refused(
+    session: AsyncSession, pharmacy_account
+) -> None:
+    """portal_sessions carries a policy, unlike the staff session table.
+
+    At login no tenant is bound — the lookup that just ran is what worked
+    out which tenant this is — so writing the row without binding it first
+    is refused outright, and a correct password ends in a 500.
+    """
+    from app.domains.portal.service import PortalAuthService
+
+    _, email = pharmacy_account
+    service = PortalAuthService(session, get_settings())
+
+    context, raw_token = await service.authenticate(email, PASSWORD)
+    await session.flush()
+
+    assert context.session.id is not None
+    assert raw_token
+
+
+async def test_a_portal_cookie_resolves_with_no_tenant_context(
+    session: AsyncSession, pharmacy_account
+) -> None:
+    from app.domains.portal.service import PortalAuthService
+
+    tenant_id, email = pharmacy_account
+    service = PortalAuthService(session, get_settings())
+    _, raw_token = await service.authenticate(email, PASSWORD)
+    await session.flush()
+    await clear_tenant(session)
+
+    resolved = await service.resolve_session(raw_token)
+
+    assert resolved is not None, "a valid portal cookie was rejected under row-level security"
+    assert resolved.membership.tenant_id == tenant_id

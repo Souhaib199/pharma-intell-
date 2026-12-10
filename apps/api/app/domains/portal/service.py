@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.mixins import utc_now
-from app.db.tenancy import platform_scope
+from app.db.tenancy import platform_scope, tenant_scope
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
 from app.domains.communications.service import CommunicationService
@@ -543,7 +543,12 @@ class PortalAuthService:
     async def _create_context(
         self, user: PortalUser, membership: PharmacyMembership, pharmacy: Pharmacy
     ) -> tuple[PortalContext, str]:
-        session, raw_token = await self.create_session(user.id)
+        # portal_sessions carries a policy, and at login no tenant is bound
+        # yet — the lookup that just ran was the thing that worked out which
+        # tenant this is. Writing the row without binding it first is refused
+        # outright, so a correct password ends in a 500 rather than a session.
+        async with tenant_scope(self.session, user.tenant_id):
+            session, raw_token = await self.create_session(user.id)
         return PortalContext(user, membership, pharmacy, session), raw_token
 
 
