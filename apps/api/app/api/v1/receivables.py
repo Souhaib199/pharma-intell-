@@ -176,6 +176,7 @@ async def list_invoices(
     page_size: int = Query(default=25, ge=1, le=100),
     status: InvoiceStatus | None = None,
     pharmacy_id: UUID | None = None,
+    order_id: UUID | None = None,
     search: str | None = Query(default=None, max_length=100),
     overdue: bool | None = None,
 ) -> InvoicePage:
@@ -186,6 +187,7 @@ async def list_invoices(
             page_size=page_size,
             status=status,
             pharmacy_id=pharmacy_id,
+            order_id=order_id,
             search=search,
             overdue=overdue,
         )

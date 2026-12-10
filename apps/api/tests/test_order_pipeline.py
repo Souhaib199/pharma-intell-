@@ -22,6 +22,7 @@ from app.db.session import create_db_engine, create_session_factory
 from app.db.tenancy import tenant_scope
 from app.domains.actions.service import ActionService
 from app.domains.catalog.models import Product, ProductStatus
+from app.domains.documents.service import DocumentNotFound, DocumentService
 from app.domains.fulfillment.models import FulfillmentStatus
 from app.domains.fulfillment.schemas import FulfillmentCreate
 from app.domains.fulfillment.service import FulfillmentService
@@ -734,3 +735,159 @@ async def test_an_order_being_picked_is_not_swept(depot, session) -> None:
         session, depot.tenant, now=datetime.now(UTC) + timedelta(days=30)
     )
     assert result.released_reservations == 0
+
+
+# ------------------------------------------------------------------ paperwork
+
+
+async def test_the_delivery_note_names_the_lot_and_its_expiry(depot, session) -> None:
+    """A recall starts from a lot number on a bon de livraison. A note that
+    lists only products cannot answer which pharmacy has the bad lot."""
+    _record, delivery_id = await _to_the_door(depot, session, quantity=90)
+
+    note = await DocumentService(session).delivery_document(depot.tenant, delivery_id)
+
+    assert [line.batch_number for line in note.lines] == [depot.batch.batch_number]
+    assert note.lines[0].expiry_date == depot.batch.expiry_date
+    assert note.total_units_loaded == 90
+    assert note.vehicle_registration is not None
+
+
+async def test_the_delivery_note_shows_no_received_column_until_someone_counts(
+    depot, session
+) -> None:
+    """Printing a zero in the received column of an uncounted delivery
+    reads as "the pharmacy got nothing", which is a different claim."""
+    _record, delivery_id = await _to_the_door(depot, session, quantity=90)
+
+    before = await DocumentService(session).delivery_document(depot.tenant, delivery_id)
+    assert before.total_units_received is None
+    assert before.lines[0].quantity_received is None
+    assert before.proof is None
+
+    await DeliveryProofService(session, depot.actor).record(
+        depot.tenant,
+        delivery_id,
+        source="order_desk",
+        received_by_name="Dr. Leïla Ait Saada",
+        received_by_capacity="pharmacist",
+        counted=[CountedLine(batch_id=depot.batch.id, received_quantity=88)],
+    )
+
+    after = await DocumentService(session).delivery_document(depot.tenant, delivery_id)
+    assert after.lines[0].quantity_received == 88
+    assert after.total_units_received == 88
+    assert after.proof is not None
+    assert after.proof.received_by_name == "Dr. Leïla Ait Saada"
+
+
+async def test_the_invoice_shows_the_total_twice(depot, session) -> None:
+    """Décret 05-468 asks for the total in figures and in letters."""
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+
+    document = await DocumentService(session).invoice_document(depot.tenant, invoice.invoice.id)
+
+    assert document.grand_total == Decimal("165600.00")
+    assert document.total_in_words == (
+        "cent soixante-cinq mille six cents dinars algériens et zéro centime"
+    )
+    assert document.order_number == record.order.order_number
+    assert document.delivery_numbers  # the invoice names the notes it covers
+
+
+async def test_a_reprinted_invoice_says_what_the_original_said(depot, session) -> None:
+    """A pharmacy that corrects its NIF must not retroactively change the
+    invoice it already holds. The fine attaches to the paper, not the file."""
+    await session.execute(
+        text(
+            "update pharmacies set tax_id = :nif, statistical_id = :nis, "
+            "register_number = :rc where tenant_id = :t and id = :p"
+        ),
+        {
+            "nif": "000000000000001",
+            "nis": "000000000000002",
+            "rc": "16/00-0000001A26",
+            "t": depot.tenant,
+            "p": depot.pharmacy.id,
+        },
+    )
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+
+    await session.execute(
+        text("update pharmacies set tax_id = :nif where tenant_id = :t and id = :p"),
+        {"nif": "999999999999999", "t": depot.tenant, "p": depot.pharmacy.id},
+    )
+    await session.flush()
+
+    document = await DocumentService(session).invoice_document(depot.tenant, invoice.invoice.id)
+    assert document.buyer.tax_id == "000000000000001"
+    assert document.buyer.statistical_id == "000000000000002"
+    assert document.buyer.register_number == "16/00-0000001A26"
+
+
+async def test_an_invoice_reports_the_mentions_it_cannot_show(depot, session) -> None:
+    """The depot in this fixture has typed in none of its papers. Better the
+    person at the printer finds out than the customer's accountant."""
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+
+    document = await DocumentService(session).invoice_document(depot.tenant, invoice.invoice.id)
+
+    assert "seller.tax_id" in document.missing_mentions
+    assert "buyer.tax_id" in document.missing_mentions
+    assert "seller.register_number" in document.missing_mentions
+
+
+async def test_a_label_for_a_split_lot_sums_it_and_names_no_shelf(depot, session) -> None:
+    """One lot in two places has no single location. A label that picks one
+    of them sends someone to the wrong shelf for half the stock."""
+    sheet = await DocumentService(session).batch_labels(depot.tenant, [depot.batch.id])
+    assert len(sheet.labels) == 1
+    first = sheet.labels[0]
+    assert first.batch_number == depot.batch.batch_number
+    assert first.location_code is not None
+
+    # Split the lot across a second shelf.
+    second = StockLocation(
+        tenant_id=depot.tenant,
+        warehouse_id=depot.warehouse.id,
+        location_code=f"B2-{uuid4().hex[:4].upper()}",
+        name="Allée B2",
+        location_type=LocationType.STORAGE.value,
+        status=LocationStatus.ACTIVE.value,
+        temperature_class="ambient",
+        secure=False,
+    )
+    session.add(second)
+    await session.flush()
+    await session.execute(
+        text(
+            "insert into inventory_balances (tenant_id, location_id, product_id, "
+            "batch_id, quantity, available_quantity, created_at, updated_at) "
+            "values (:t, :l, :p, :b, 10, 0, now(), now())"
+        ),
+        {
+            "t": depot.tenant,
+            "l": second.id,
+            "p": depot.product.id,
+            "b": depot.batch.id,
+        },
+    )
+    await session.flush()
+
+    split = await DocumentService(session).batch_labels(depot.tenant, [depot.batch.id])
+    assert split.labels[0].location_code is None
+    assert split.labels[0].quantity == first.quantity + 10
+
+
+async def test_a_document_from_another_tenant_is_not_found(depot, session) -> None:
+    record, delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+    service = DocumentService(session)
+
+    with pytest.raises(DocumentNotFound):
+        await service.invoice_document(uuid4(), invoice.invoice.id)
+    with pytest.raises(DocumentNotFound):
+        await service.delivery_document(uuid4(), delivery_id)

@@ -460,6 +460,18 @@ async def _pharmacy_and_portal_user(session: AsyncSession, tenant_id: UUID, sett
             customer_code=PHARMACY_CODE,
             status="active",
             country_code="DZ",
+            postal_address="12 rue Didouche Mourad, Alger Centre, Alger",
+            business_phone="+213 21 00 00 00",
+            legal_form="Officine",
+            # Placeholders, and deliberately unmistakable: a real NIF is
+            # fifteen digits belonging to a real company, and typing a
+            # plausible one into a demo risks printing somebody else's.
+            # Every customer's real papers go in before the first invoice.
+            register_number="00/00-0000000X00",
+            tax_id="000000000000000",
+            statistical_id="000000000000000",
+            taxation_article="00000000000",
+            pharmacist_licence_number="AGR-0000-00",
         )
         session.add(pharmacy)
         await session.flush()
@@ -625,6 +637,40 @@ async def _ensure_tenant(session: AsyncSession, args) -> list[str]:
         ),
         password=args.admin_password,
     )
+    # The company's own papers, which every printed document carries. The
+    # identifiers are placeholders of obviously-fake digits; the real ones
+    # go in from the registre de commerce before a single invoice is issued,
+    # because law 04-02 fines a wrong one at 80% of the invoice.
+    await session.execute(
+        text(
+            "update tenants set legal_form = :form, activity_nature = :activity, "
+            "share_capital = :capital, register_number = :rc, tax_id = :nif, "
+            "statistical_id = :nis, taxation_article = :ai, "
+            "postal_address = :address, business_phone = :phone, "
+            "business_email = :email, bank_name = :bank, "
+            "bank_account_number = :rib, invoice_tax_mention = :tax "
+            "where slug = :slug"
+        ),
+        {
+            "form": "SARL",
+            "activity": "Distribution en gros de produits pharmaceutiques",
+            "capital": "20000000.00",
+            "rc": "00/00-0000000X00",
+            "nif": "000000000000000",
+            "nis": "000000000000000",
+            "ai": "00000000000",
+            "address": "Zone d'activité, Route de Baraki, Alger",
+            "phone": "+213 21 00 00 01",
+            "email": args.admin_email,
+            "bank": "Banque (à renseigner)",
+            "rib": "00000000000000000000",
+            # Printed verbatim on every invoice. MedixOS does not decide the
+            # TVA treatment of a medicine; the accountant writes this line.
+            "tax": "Régime à confirmer par le comptable avant la première émission.",
+            "slug": args.tenant_slug,
+        },
+    )
+    await session.commit()
     return [f"{'tenant':<12} created      {args.tenant_slug} / {result.email}"]
 
 

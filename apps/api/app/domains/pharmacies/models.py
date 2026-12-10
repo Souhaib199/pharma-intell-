@@ -104,4 +104,15 @@ class Pharmacy(IDMixin, TimestampMixin, Base):
     grace_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payment_terms_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
+    # The buyer's identifiers. A missing or wrong NIF on an invoice is a
+    # billing default under law 04-02 article 33, fined at 80% of the
+    # amount, so these are the most expensive blank fields in the system.
+    legal_form: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    register_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    tax_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    statistical_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    taxation_article: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Who is licensed to receive medicines at this address.
+    pharmacist_licence_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
     tenant: Mapped[Tenant] = relationship()

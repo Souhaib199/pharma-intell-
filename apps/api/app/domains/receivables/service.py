@@ -246,6 +246,10 @@ class ReceivablesService:
             pharmacy_code_snapshot=pharmacy.customer_code,
             pharmacy_name_snapshot=pharmacy.trade_name or pharmacy.legal_name,
             pharmacy_address_snapshot=pharmacy.postal_address,
+            pharmacy_register_number_snapshot=pharmacy.register_number,
+            pharmacy_tax_id_snapshot=pharmacy.tax_id,
+            pharmacy_statistical_id_snapshot=pharmacy.statistical_id,
+            pharmacy_taxation_article_snapshot=pharmacy.taxation_article,
             status=InvoiceStatus.DRAFT.value,
             currency_code=order.currency_code,
             subtotal=subtotal,
@@ -536,6 +540,7 @@ class ReceivablesService:
         page_size: int,
         status: InvoiceStatus | None = None,
         pharmacy_id: UUID | None = None,
+        order_id: UUID | None = None,
         search: str | None = None,
         overdue: bool | None = None,
     ) -> InvoicePageResult:
@@ -545,6 +550,10 @@ class ReceivablesService:
             statement = statement.where(Invoice.status == status.value)
         if pharmacy_id is not None:
             statement = statement.where(Invoice.pharmacy_id == pharmacy_id)
+        # One invoice per order, by unique constraint, so this answers
+        # "has this order been invoiced, and which one is it".
+        if order_id is not None:
+            statement = statement.where(Invoice.order_id == order_id)
         if search and (term := search.strip()):
             pattern = f"%{term}%"
             statement = statement.where(

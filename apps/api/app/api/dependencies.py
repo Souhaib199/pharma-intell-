@@ -17,6 +17,7 @@ from app.domains.actions.service import ActionService
 from app.domains.catalog.service import CatalogService
 from app.domains.credit_control.service import CreditControlService
 from app.domains.customer_segments.service import CustomerSegmentService
+from app.domains.documents.service import DocumentService
 from app.domains.fulfillment.service import FulfillmentService
 from app.domains.intelligence.service import IntelligenceService
 from app.domains.inventory.service import InventoryService
@@ -141,6 +142,13 @@ def get_catalog_service(
         actor_user_id=actor.user_id,
         request_id=request.state.request_id,
     )
+
+
+def get_document_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> DocumentService:
+    # Printing reads; it records nothing and needs no actor.
+    return DocumentService(session)
 
 
 def get_inventory_service(

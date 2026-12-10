@@ -101,14 +101,19 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-type Query = Record<string, string | number | boolean | undefined | null>;
+type Scalar = string | number | boolean | undefined | null;
+type Query = Record<string, Scalar | readonly Scalar[]>;
 
 function withQuery(path: string, query?: Query) {
   if (!query) return path;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null && value !== '') {
-      params.set(key, String(value));
+    // A repeated parameter, which is how the API spells a list: appended
+    // rather than set, or each value would overwrite the last.
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null && item !== '') {
+        params.append(key, String(item));
+      }
     }
   }
   const qs = params.toString();

@@ -507,5 +507,20 @@
     "verb_fulfill": "Prélever",
     "verb_plan_delivery": "Planifier la livraison",
     "verb_ready": "Marquer prête"
+  },
+  "print": {
+    "action": "Imprimer",
+    "copies": "Exemplaires",
+    "delivery_note": "Bon de livraison",
+    "failed": "Le document n'a pas pu être chargé.",
+    "invoice": "Facture",
+    "labels": "Étiquettes de lot",
+    "loading": "Chargement du document…",
+    "missing_body": "ce document doit porter les mentions suivantes, qui ne sont pas encore renseignées —",
+    "missing_title": "À vérifier avant d'imprimer :",
+    "no_batches": "Aucun lot sélectionné pour l'impression.",
+    "print_invoice": "Imprimer la facture",
+    "print_labels": "Imprimer les étiquettes",
+    "print_note": "Imprimer le bon"
   }
 }

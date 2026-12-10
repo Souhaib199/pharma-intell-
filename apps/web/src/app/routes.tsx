@@ -14,6 +14,9 @@ import { InvoiceIntakePage } from '../features/accounting/InvoiceIntakePage';
 import { OrderDeskPage } from '../features/desk/OrderDeskPage';
 import { OwnerPage } from '../features/owner/OwnerPage';
 import { PricingPage } from '../features/pricing/PricingPage';
+import { DeliveryNotePage } from '../features/print/DeliveryNotePage';
+import { InvoicePage } from '../features/print/InvoicePage';
+import { LabelSheetPage } from '../features/print/LabelSheetPage';
 import { PutAwayPage } from '../features/warehouse/PutAwayPage';
 import { QualityReviewPage } from '../features/quality/QualityReviewPage';
 import { ReceivingPage } from '../features/quality/ReceivingPage';
@@ -119,6 +122,17 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/owner', permission: 'intelligence.read', element: <OwnerPage /> },
 ];
 
+/** The printable documents, each behind the permission that reads it. */
+const PRINT_SCREENS: readonly { path: string; permission: string; element: React.ReactNode }[] = [
+  {
+    path: '/print/deliveries/:deliveryId',
+    permission: 'deliveries.read',
+    element: <DeliveryNotePage />,
+  },
+  { path: '/print/invoices/:invoiceId', permission: 'invoices.read', element: <InvoicePage /> },
+  { path: '/print/labels', permission: 'inventory.read', element: <LabelSheetPage /> },
+];
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -127,6 +141,14 @@ export function AppRoutes() {
 
       <Route element={<RequireAuth />}>
         <Route path="/" element={<Landing />} />
+        {/* Documents open outside the workspace shell: the rail, the
+            masthead and the nav have no business on a page whose only job
+            is to become paper. */}
+        {PRINT_SCREENS.map((screen) => (
+          <Route key={screen.path} element={<RequirePermission permission={screen.permission} />}>
+            <Route path={screen.path} element={screen.element} />
+          </Route>
+        ))}
         {STAFF_SCREENS.map((screen) => (
           <Route key={screen.path} element={<RequirePermission permission={screen.permission} />}>
             <Route path={screen.path} element={<Workspace>{screen.element}</Workspace>} />

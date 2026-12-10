@@ -507,5 +507,20 @@
     "verb_fulfill": "Pick it",
     "verb_plan_delivery": "Plan the delivery",
     "verb_ready": "Mark ready"
+  },
+  "print": {
+    "action": "Print",
+    "copies": "Copies",
+    "delivery_note": "Delivery note",
+    "failed": "The document could not be loaded.",
+    "invoice": "Invoice",
+    "labels": "Batch labels",
+    "loading": "Loading the document…",
+    "missing_body": "this document is required to carry the following, and they are not filled in yet —",
+    "missing_title": "Check before printing:",
+    "no_batches": "No batch selected to print.",
+    "print_invoice": "Print the invoice",
+    "print_labels": "Print labels",
+    "print_note": "Print the note"
   }
 }

@@ -1,0 +1,480 @@
+/* Paper.
+ *
+ * These documents are not screens. A bon de livraison is read at a counter
+ * with the boxes still on the trolley, an invoice is opened out of a file
+ * two years later by someone checking it against a tax return, and a label
+ * is read at knee height in an aisle. So the rules here are physical:
+ * millimetres, not rems, and one ink.
+ *
+ * Every identifier, date, quantity and amount is set in the monospaced
+ * face. The app already does this for lot numbers, for the reason given in
+ * styles/index.css — they are machine-read strings — and on a document
+ * whose whole purpose is identifiers that must not be misread, it also
+ * makes a column of figures read as a column and keeps a 0 from passing
+ * for an O.
+ *
+ * No colour. These get photocopied, faxed and scanned, and a mid-grey
+ * disappears on the second generation. The one emphasis the page allows
+ * itself is inverted: white on black, which survives anything.
+ */
+
+@page {
+  size: A4 portrait;
+  /* One margin for every document, so a long invoice paginates with the
+     same frame on page four as on page one. */
+  margin: 12mm;
+}
+
+.sheet {
+  /* A French-language commercial document, whatever language the screen
+     is in. Without this the interface's Arabic direction flips the whole
+     page: the identity block swaps sides, "Tél." prints as ".Tél", and
+     the quantity columns read in the wrong order. The Arabic headings
+     inside are their own RTL islands. */
+  direction: ltr;
+  text-align: start;
+  /* On screen the sheet is shown at its real width on the app's board, so
+     what you check before printing is the page itself. */
+  width: 186mm;
+  margin: 0 auto;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: var(--font-sans);
+  font-size: 9pt;
+  line-height: 1.35;
+  padding: 12mm;
+  box-shadow: var(--shadow-card);
+}
+
+.sheet--labels {
+  padding: 0;
+}
+
+/* --------------------------------------------------------------- texture */
+
+.doc-code {
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.doc-label {
+  color: #595959;
+  font-size: 7.5pt;
+}
+
+/* A mention the document is required to carry and cannot. Printing a ruled
+ * blank rather than nothing means an inspector sees a gap instead of an
+ * omission, and whoever files it knows to go and find the number. */
+.doc-blank::after {
+  content: '';
+  display: inline-block;
+  width: 24mm;
+  border-bottom: 0.4mm dotted #8c8c8c;
+  vertical-align: baseline;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.doc-head {
+  display: grid;
+  grid-template-columns: 1fr 62mm;
+  gap: 8mm;
+  align-items: start;
+  padding-bottom: 3mm;
+  border-bottom: 0.6mm solid #000;
+}
+
+.doc-seller-name {
+  font-size: 13pt;
+  font-weight: 600;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.doc-seller-activity {
+  margin: 0.5mm 0 2mm;
+  color: #595959;
+}
+
+.doc-identity {
+  display: grid;
+  grid-template-columns: 22mm 1fr;
+  row-gap: 0.4mm;
+  column-gap: 2mm;
+  font-size: 7.5pt;
+}
+
+.doc-type {
+  border: 0.4mm solid #000;
+}
+
+.doc-type-title {
+  margin: 0;
+  padding: 1.5mm 2mm;
+  border-bottom: 0.4mm solid #000;
+  font-size: 14pt;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+}
+
+.doc-type-arabic {
+  display: block;
+  font-size: 10pt;
+  font-weight: 500;
+  /* The Arabic heading is the document's own name, not a translation of
+     the screen's language. */
+  direction: rtl;
+}
+
+.doc-type-rows {
+  display: grid;
+  grid-template-columns: 20mm 1fr;
+  row-gap: 0.6mm;
+  column-gap: 2mm;
+  padding: 1.5mm 2mm;
+  font-size: 8pt;
+}
+
+/* ------------------------------------------------------------- the party */
+
+.doc-party {
+  margin-top: 4mm;
+  border: 0.3mm solid #000;
+}
+
+.doc-party-head {
+  padding: 1mm 2mm;
+  border-bottom: 0.3mm solid #000;
+  background: #f2f2f2;
+  font-size: 7.5pt;
+  color: #1a1a1a;
+}
+
+.doc-party-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1mm 6mm;
+  padding: 2mm;
+}
+
+.doc-party-name {
+  grid-column: 1 / -1;
+  font-size: 11pt;
+  font-weight: 600;
+  margin: 0 0 0.5mm;
+}
+
+/* -------------------------------------------------------------- the table */
+
+.doc-table {
+  width: 100%;
+  margin-top: 4mm;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+}
+
+.doc-table thead {
+  /* Page four of a long invoice needs the column headings too. */
+  display: table-header-group;
+}
+
+.doc-table tr {
+  break-inside: avoid;
+}
+
+.doc-table th {
+  padding: 1.2mm 1.5mm;
+  border: 0.3mm solid #000;
+  border-bottom-width: 0.6mm;
+  background: #f2f2f2;
+  font-size: 7.5pt;
+  font-weight: 600;
+  text-align: start;
+}
+
+.doc-table-ref th {
+  border: none;
+  border-bottom: 0.3mm solid #000;
+  padding: 0 0 0.8mm;
+  background: #fff;
+  font-weight: 400;
+  color: #595959;
+  font-size: 7pt;
+}
+
+.doc-table td {
+  padding: 1.2mm 1.5mm;
+  border: 0.3mm solid #8c8c8c;
+  vertical-align: top;
+}
+
+.doc-table .num {
+  text-align: end;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.doc-table tfoot td {
+  border: 0.3mm solid #000;
+  border-top-width: 0.6mm;
+  background: #f2f2f2;
+  font-weight: 600;
+}
+
+/* A line that is not ambient. Inverted so it survives a photocopy, because
+ * the consequence of missing it is a broken cold chain. */
+.doc-cold {
+  display: inline-block;
+  margin-inline-start: 1.5mm;
+  padding: 0.2mm 1.2mm;
+  background: #000;
+  color: #fff;
+  font-size: 6.5pt;
+  font-weight: 600;
+  white-space: nowrap;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* -------------------------------------------------------------- the money */
+
+.doc-after {
+  display: grid;
+  grid-template-columns: 1fr 78mm;
+  gap: 6mm;
+  margin-top: 4mm;
+  align-items: start;
+}
+
+.doc-totals {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+}
+
+.doc-totals th {
+  padding: 1.2mm 2mm;
+  border: 0.3mm solid #8c8c8c;
+  font-weight: 400;
+  text-align: start;
+}
+
+.doc-totals td {
+  padding: 1.2mm 2mm;
+  border: 0.3mm solid #8c8c8c;
+  text-align: end;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.doc-totals .grand th,
+.doc-totals .grand td {
+  border-color: #000;
+  border-width: 0.5mm;
+  font-size: 10.5pt;
+  font-weight: 600;
+}
+
+.doc-words {
+  margin-top: 4mm;
+  padding: 2mm;
+  border: 0.3mm solid #000;
+  break-inside: avoid;
+}
+
+.doc-words-value {
+  /* The sentence is the thing that makes the figure hard to alter, so it
+     is set to be read, not tucked away. */
+  font-size: 9.5pt;
+  font-weight: 600;
+  font-variant: small-caps;
+}
+
+/* ---------------------------------------------------------- signing it off */
+
+.doc-signatures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4mm;
+  margin-top: 6mm;
+  break-inside: avoid;
+}
+
+.doc-signature {
+  min-height: 24mm;
+  padding: 1.5mm 2mm;
+  border: 0.3mm solid #8c8c8c;
+  font-size: 7.5pt;
+  color: #595959;
+}
+
+/* A draft or a cancelled document must not be mistaken for a live one.
+ * Décret 05-468 keeps cancelled invoices rather than deleting them, marked
+ * across the page, which is what this is. */
+.doc-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.doc-stamp span {
+  transform: rotate(-24deg);
+  border: 1.2mm solid #000;
+  padding: 3mm 8mm;
+  font-size: 30pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.14;
+  white-space: nowrap;
+}
+
+.doc-frame {
+  position: relative;
+}
+
+/* ---------------------------------------------------------------- labels */
+
+.label-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 68mm;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  padding: 4mm;
+  /* Dashed, because this is plain A4 to be guillotined. Adhesive stock in
+     a named format needs the grid re-measured to that sheet. */
+  outline: 0.2mm dashed #8c8c8c;
+  outline-offset: -0.1mm;
+  break-inside: avoid;
+}
+
+.label-name {
+  font-size: 11pt;
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.label-form {
+  margin: 0.5mm 0 0;
+  font-size: 7.5pt;
+  color: #595959;
+}
+
+.label-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm;
+  margin: 2.5mm 0;
+  padding: 2mm 0;
+  border-top: 0.3mm solid #8c8c8c;
+  border-bottom: 0.3mm solid #8c8c8c;
+}
+
+.label-figure-value {
+  display: block;
+  font-size: 15pt;
+  font-weight: 600;
+  line-height: 1.1;
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.label-barcode {
+  margin-top: auto;
+}
+
+.label-barcode svg {
+  display: block;
+  width: 100%;
+  height: 14mm;
+}
+
+.label-foot {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+  margin-top: 1.5mm;
+  padding-top: 1.5mm;
+  border-top: 0.3mm solid #8c8c8c;
+  font-size: 7.5pt;
+}
+
+.label-foot .doc-label {
+  display: block;
+  font-size: 6pt;
+}
+
+/* ----------------------------------------------------------------- screen */
+
+/* The chrome that gets you to the printer, and never onto the paper. */
+.print-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--color-navy-900);
+  color: #fff;
+}
+
+.print-warning {
+  margin: 1rem auto 0;
+  width: 186mm;
+  max-width: 100%;
+  padding: 0.75rem 1rem;
+  border-inline-start: 4px solid var(--color-danger-700);
+  background: var(--color-danger-100);
+  color: #4a1010;
+  font-size: 0.8125rem;
+}
+
+.print-board {
+  padding: 1rem 0 3rem;
+}
+
+@media print {
+  /* The app's board is a screen surface. Left alone it prints as a grey
+     block below the last signature box. */
+  html,
+  body {
+    background: #fff;
+  }
+
+  .print-bar,
+  .print-warning {
+    display: none !important;
+  }
+
+  .print-board {
+    padding: 0;
+  }
+
+  .sheet {
+    width: auto;
+    margin: 0;
+    /* A hair of inset so no rule sits exactly on the page boundary. A
+       border landing on it is dropped by the renderer — the third
+       signature box printed with three sides — and real printers lose a
+       few millimetres at the edge anyway. */
+    padding: 0 1mm;
+    box-shadow: none;
+  }
+}

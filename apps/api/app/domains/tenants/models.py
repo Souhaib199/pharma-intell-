@@ -1,6 +1,7 @@
+from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Index, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -78,3 +79,25 @@ class Tenant(IDMixin, TimestampMixin, Base):
     payment_terms_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+
+    # Who this company legally is, as it must appear on a printed invoice
+    # (décret exécutif 05-468). Nullable: a depot still works while its
+    # papers are being typed in, and the document shows the gap instead of
+    # inventing a number.
+    legal_form: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    activity_nature: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    share_capital: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    register_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    tax_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    statistical_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    taxation_article: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    postal_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    business_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    business_fax: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    business_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    bank_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    bank_account_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Printed verbatim in the tax block of every invoice. MedixOS does not
+    # decide the TVA treatment of a medicine; the accountant writes this
+    # sentence once.
+    invoice_tax_mention: Mapped[str | None] = mapped_column(String(240), nullable=True)

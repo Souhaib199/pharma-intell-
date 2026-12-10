@@ -595,6 +595,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/deliveries/{delivery_id}/document': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Delivery Document */
+    get: operations['delivery_document_api_v1_deliveries__delivery_id__document_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries/{delivery_id}/proof': {
     parameters: {
       query?: never;
@@ -991,6 +1008,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/inventory/batch-labels': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Batch Labels */
+    get: operations['batch_labels_api_v1_inventory_batch_labels_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/inventory/batches': {
     parameters: {
       query?: never;
@@ -1141,6 +1175,23 @@ export interface paths {
     };
     /** Get Invoice */
     get: operations['get_invoice_api_v1_invoices__invoice_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/invoices/{invoice_id}/document': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Invoice Document */
+    get: operations['invoice_document_api_v1_invoices__invoice_id__document_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -4723,6 +4774,46 @@ export interface components {
       /** Supplier Id */
       supplier_id?: string | null;
     };
+    /** BatchLabel */
+    BatchLabel: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Batch Number */
+      batch_number: string;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /** Location Code */
+      location_code: string | null;
+      /** Manufacturer */
+      manufacturer: string | null;
+      /** Presentation */
+      presentation: string | null;
+      /** Product Code */
+      product_code: string;
+      /** Product Name */
+      product_name: string;
+      /** Quality Status */
+      quality_status: string;
+      /** Quantity */
+      quantity: number;
+      /** Received Date */
+      received_date: string | null;
+      /** Storage Class */
+      storage_class: string;
+      /** Strength */
+      strength: string | null;
+    };
+    /** BatchLabelSheet */
+    BatchLabelSheet: {
+      /** Labels */
+      labels: components['schemas']['BatchLabel'][];
+    };
     /** BatchPage */
     BatchPage: {
       /** Items */
@@ -5106,6 +5197,60 @@ export interface components {
       /** Planned Date */
       planned_date?: string | null;
     };
+    /** DeliveryDocument */
+    DeliveryDocument: {
+      buyer: components['schemas']['PartyIdentity'];
+      /** Delivered At */
+      delivered_at: string | null;
+      /** Delivery Number */
+      delivery_number: string;
+      /** Dispatched At */
+      dispatched_at: string | null;
+      /** Invoice Number */
+      invoice_number: string | null;
+      /** Lines */
+      lines: components['schemas']['DeliveryDocumentLine'][];
+      /** Missing Mentions */
+      missing_mentions: string[];
+      /** Notes */
+      notes: string | null;
+      /** Order Number */
+      order_number: string;
+      /** Planned Date */
+      planned_date: string | null;
+      proof: components['schemas']['DeliveryProofSummary'] | null;
+      seller: components['schemas']['PartyIdentity'];
+      /** Status */
+      status: string;
+      /** Total Units Loaded */
+      total_units_loaded: number;
+      /** Total Units Received */
+      total_units_received: number | null;
+      /** Vehicle Registration */
+      vehicle_registration: string | null;
+    };
+    /** DeliveryDocumentLine */
+    DeliveryDocumentLine: {
+      /** Batch Number */
+      batch_number: string;
+      /** Designation */
+      designation: string;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /** Product Code */
+      product_code: string;
+      /** Quantity Loaded */
+      quantity_loaded: number;
+      /** Quantity Received */
+      quantity_received: number | null;
+      /** Registration Reference */
+      registration_reference: string | null;
+      /** Storage Class */
+      storage_class: string;
+    };
     /** DeliveryPage */
     DeliveryPage: {
       /** Items */
@@ -5197,6 +5342,20 @@ export interface components {
       signature_document_id: string | null;
       /** Source */
       source: string;
+    };
+    /** DeliveryProofSummary */
+    DeliveryProofSummary: {
+      /** Notes */
+      notes: string | null;
+      /**
+       * Received At
+       * Format: date-time
+       */
+      received_at: string;
+      /** Received By Capacity */
+      received_by_capacity: string;
+      /** Received By Name */
+      received_by_name: string;
     };
     /** DeliveryRead */
     DeliveryRead: {
@@ -6045,6 +6204,55 @@ export interface components {
       /** Due Date */
       due_date?: string | null;
     };
+    /** InvoiceDocument */
+    InvoiceDocument: {
+      buyer: components['schemas']['PartyIdentity'];
+      /** Currency Code */
+      currency_code: string;
+      /** Delivery Numbers */
+      delivery_numbers: string[];
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string;
+      /** Grand Total */
+      grand_total: string;
+      /** Invoice Number */
+      invoice_number: string;
+      /** Issue Date */
+      issue_date: string | null;
+      /** Lines */
+      lines: components['schemas']['InvoiceDocumentLine'][];
+      /** Missing Mentions */
+      missing_mentions: string[];
+      /** Order Number */
+      order_number: string;
+      /** Payment Term Days */
+      payment_term_days: number | null;
+      seller: components['schemas']['PartyIdentity'];
+      /** Status */
+      status: string;
+      /** Subtotal */
+      subtotal: string;
+      /** Tax Mention */
+      tax_mention: string | null;
+      /** Total In Words */
+      total_in_words: string;
+    };
+    /** InvoiceDocumentLine */
+    InvoiceDocumentLine: {
+      /** Designation */
+      designation: string;
+      /** Line Total */
+      line_total: string;
+      /** Product Code */
+      product_code: string;
+      /** Quantity */
+      quantity: number;
+      /** Unit Price */
+      unit_price: string;
+    };
     /** InvoiceLineRead */
     InvoiceLineRead: {
       /**
@@ -6656,6 +6864,44 @@ export interface components {
       retail_price: string;
       /** Stock Unit */
       stock_unit: string;
+    };
+    /**
+     * PartyIdentity
+     * @description A company as it must appear on a tax document.
+     */
+    PartyIdentity: {
+      /** Activity Nature */
+      activity_nature?: string | null;
+      /** Address */
+      address?: string | null;
+      /** Bank Account Number */
+      bank_account_number?: string | null;
+      /** Bank Name */
+      bank_name?: string | null;
+      /** Customer Code */
+      customer_code?: string | null;
+      /** Email */
+      email?: string | null;
+      /** Fax */
+      fax?: string | null;
+      /** Legal Form */
+      legal_form?: string | null;
+      /** Name */
+      name: string;
+      /** Pharmacist Licence Number */
+      pharmacist_licence_number?: string | null;
+      /** Phone */
+      phone?: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Share Capital */
+      share_capital?: string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
     };
     /** PaymentAllocationCreate */
     PaymentAllocationCreate: {
@@ -12091,6 +12337,37 @@ export interface operations {
       };
     };
   };
+  delivery_document_api_v1_deliveries__delivery_id__document_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        delivery_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeliveryDocument'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   get_delivery_proof_api_v1_deliveries__delivery_id__proof_get: {
     parameters: {
       query?: never;
@@ -12965,6 +13242,37 @@ export interface operations {
       };
     };
   };
+  batch_labels_api_v1_inventory_batch_labels_get: {
+    parameters: {
+      query: {
+        batch_id: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BatchLabelSheet'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   list_batches_api_v1_inventory_batches_get: {
     parameters: {
       query?: {
@@ -13258,6 +13566,7 @@ export interface operations {
         page_size?: number;
         status?: components['schemas']['InvoiceStatus'] | null;
         pharmacy_id?: string | null;
+        order_id?: string | null;
         search?: string | null;
         overdue?: boolean | null;
       };
@@ -13305,6 +13614,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['InvoiceRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  invoice_document_api_v1_invoices__invoice_id__document_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invoice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvoiceDocument'];
         };
       };
       /** @description Validation Error */

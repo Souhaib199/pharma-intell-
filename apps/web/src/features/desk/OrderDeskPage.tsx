@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Loader2, Phone, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, Loader2, Phone, Printer, TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { cn } from '../../lib/cn';
 import { money, qty } from '../../lib/format';
@@ -173,6 +174,17 @@ export function OrderDeskPage() {
     ? (deliveries.find((item) => item.orderId === selected.id) ?? null)
     : null;
   const step = selected ? nextStep(selected, delivery) : null;
+
+  // One invoice per order, by unique constraint, so this answers whether
+  // there is a facture to print and which one. Asked only once an order is
+  // selected, because the queue does not need it.
+  const invoiceQuery = useQuery({
+    queryKey: ['desk-invoice', selected?.id],
+    queryFn: () => api.get('/api/v1/invoices', { order_id: selected!.id, page_size: 1 }),
+    enabled: Boolean(selected),
+  });
+  const invoiceId =
+    ((invoiceQuery.data as { items?: { id: string }[] } | undefined)?.items ?? [])[0]?.id ?? null;
 
   // The count at the door is only fetched when it is about to be taken.
   const { lines: proofLines, loading: proofLoading } = useProofLines(
@@ -538,6 +550,35 @@ export function OrderDeskPage() {
                 {t('desk.report')}
               </Button>
             </div>
+
+            {/* The paperwork that goes with the van, and the one the
+                pharmacist rings up asking for. Both open on their own page,
+                because a document with a nav rail printed down the side of
+                it is not a document. */}
+            {delivery || invoiceId ? (
+              <div className="mt-3 flex flex-wrap gap-4 border-t border-ink-200 pt-3">
+                {delivery ? (
+                  <Link
+                    to={`/print/deliveries/${delivery.id}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    <Printer className="size-3.5" aria-hidden />
+                    {t('print.print_note')}
+                  </Link>
+                ) : null}
+                {invoiceId ? (
+                  <Link
+                    to={`/print/invoices/${invoiceId}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    <Printer className="size-3.5" aria-hidden />
+                    {t('print.print_invoice')}
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         </div>
       ) : null}

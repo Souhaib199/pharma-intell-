@@ -119,6 +119,14 @@ class Invoice(IDMixin, TimestampMixin, Base):
     pharmacy_code_snapshot: Mapped[str] = mapped_column(String(32), nullable=False)
     pharmacy_name_snapshot: Mapped[str] = mapped_column(String(255), nullable=False)
     pharmacy_address_snapshot: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Frozen with the name and address above: a pharmacy that corrects its
+    # NIF next year must not change what last year's invoice said.
+    pharmacy_register_number_snapshot: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    pharmacy_tax_id_snapshot: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pharmacy_statistical_id_snapshot: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pharmacy_taxation_article_snapshot: Mapped[str | None] = mapped_column(
+        String(40), nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=InvoiceStatus.DRAFT.value, server_default="draft"
     )

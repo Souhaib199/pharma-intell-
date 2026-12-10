@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
   Loader2,
   Lock,
   LockOpen,
+  Printer,
   Snowflake,
   Thermometer,
   TriangleAlert,
@@ -274,6 +276,20 @@ export function PutAwayPage() {
               }
             }}
           />
+        </div>
+
+        {/* Labels for everything on the dock, printed before the cartons
+            go up: the barcode on them is what this screen's scanner reads
+            back, so an unlabelled carton is a carton nobody can scan. */}
+        <div className="border-t border-ink-100 px-5 py-2">
+          <Link
+            to={`/print/labels?${batches.map((item) => `batch=${item.batchId}`).join('&')}`}
+            target="_blank"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
+          >
+            <Printer className="size-3.5" aria-hidden />
+            {t('print.print_labels')}
+          </Link>
         </div>
 
         {/* The three cartons on the dock, as a strip: this screen is used
