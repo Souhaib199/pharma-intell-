@@ -17,6 +17,7 @@ from app.core.errors import ApplicationError
 from app.domains.inventory.models import BatchQualityStatus
 from app.domains.quality.models import QualityCertificate, QualityInspection
 from app.domains.quality.schemas import (
+    BatchPlacement,
     CertificateRead,
     InspectionComplete,
     InspectionCreate,
@@ -99,8 +100,23 @@ def _certificate_read(certificate: QualityCertificate) -> CertificateRead:
 def _detail_read(detail: QualityBatchDetailRecord) -> QualityBatchDetail:
     return QualityBatchDetail(
         **_batch_read(detail.summary).model_dump(),
+        storage_class=detail.summary.product.storage_class,
         inspections=[_inspection_read(item) for item in detail.inspections],
         certificates=[_certificate_read(item) for item in detail.certificates],
+        placements=[
+            BatchPlacement(
+                location_id=placement.location_id,
+                location_code=placement.location_code,
+                location_name=placement.location_name,
+                quantity=placement.quantity,
+                available_quantity=placement.available_quantity,
+                sellable_after_release=placement.sellable_after_release,
+                failures=[failure.value for failure in placement.failures],
+            )
+            for placement in detail.placements
+        ],
+        units_sellable_after_release=detail.units_sellable_after_release,
+        units_held_after_release=detail.units_held_after_release,
     )
 
 

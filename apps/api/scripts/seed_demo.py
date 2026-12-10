@@ -1,0 +1,378 @@
+"""Fill one tenant with a day's worth of plausible depot activity.
+
+For looking at the screens before real data exists. Everything goes in
+through the services rather than straight into the tables, so the stock it
+creates has passed the same gates real stock passes — a lot sitting in
+staging is genuinely unsellable here, not merely labelled so.
+
+Idempotent by product code and batch number: running it twice adds nothing.
+
+    python -I scripts/seed_demo.py --tenant-slug at-pharm
+
+It writes nothing outside the named tenant, and connects as the ordinary
+runtime role, so row-level security applies exactly as it does in service.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.db.metadata  # noqa: F401  (registers every model)
+from app.core.config import get_settings
+from app.db.session import create_db_engine, create_session_factory
+from app.db.tenancy import tenant_scope
+from app.domains.catalog.models import Product, ProductStatus, Supplier, SupplierStatus
+from app.domains.inventory.models import (
+    LocationStatus,
+    LocationType,
+    StockLocation,
+    Warehouse,
+    WarehouseStatus,
+)
+from app.domains.inventory.schemas import StockReceiptCreate
+from app.domains.inventory.service import InventoryService
+from app.domains.quality.models import InspectionStatus, QualityInspection
+from app.domains.quality.service import QualityService
+from app.domains.users.models import User
+
+TODAY = date.today()
+
+
+@dataclass(frozen=True, slots=True)
+class LotPlan:
+    """One lot, and how far through the three gates it has got."""
+
+    product_code: str
+    name: str
+    storage_class: str
+    batch_number: str
+    quantity: int
+    expiry_days: int
+    location: str
+    #: quarantined | under_review | released | rejected
+    gate: str
+    inspection: str | None = None
+    inspection_note: str | None = None
+
+
+LOCATIONS = [
+    ("REC-01", "Quai de réception", LocationType.STAGING.value, "ambient", False),
+    ("QUAR-01", "Zone de quarantaine", LocationType.QUARANTINE.value, "ambient", False),
+    ("A-03", "Allée A-03", LocationType.STORAGE.value, "ambient", False),
+    ("A-07", "Allée A-07", LocationType.STORAGE.value, "ambient", False),
+    ("CF-2", "Chambre froide 2", LocationType.COLD_ROOM.value, "refrigerated", False),
+    ("SEC-01", "Armoire sécurisée", LocationType.STORAGE.value, "ambient", True),
+]
+
+LOTS = [
+    # Released and properly put away: this is what sellable stock looks like.
+    LotPlan(
+        "SAI-AMX-500",
+        "Amoxicilline 500 mg gélules",
+        "ambient",
+        "AMX-4471",
+        240,
+        540,
+        "A-03",
+        "released",
+        "passed",
+    ),
+    LotPlan(
+        "SAI-PAR-1000",
+        "Paracétamol 1000 mg comprimés",
+        "ambient",
+        "PAR-8832",
+        600,
+        720,
+        "A-07",
+        "released",
+        "passed",
+    ),
+    # Waiting on the pharmacist, and standing in the quarantine bay: releasing
+    # these frees nothing until somebody puts them away.
+    LotPlan(
+        "SAN-DOL-1000",
+        "Doliprane 1000 mg",
+        "ambient",
+        "DOL-1000-A",
+        320,
+        480,
+        "QUAR-01",
+        "under_review",
+        "passed",
+    ),
+    LotPlan(
+        "NOV-INS-100",
+        "Insuline glargine 100 UI/ml",
+        "refrigerated",
+        "INS-2208",
+        80,
+        300,
+        "CF-2",
+        "under_review",
+        "passed",
+    ),
+    # The cold-chain failure: a decision, not a task.
+    LotPlan(
+        "GSK-VEN-100",
+        "Ventoline 100 µg suspension",
+        "ambient",
+        "VEN-2208",
+        166,
+        420,
+        "QUAR-01",
+        "under_review",
+        "failed",
+        "Rupture de chaîne du froid : 11,4 °C pendant 2 h 40 au transport.",
+    ),
+    # Not yet looked at.
+    LotPlan(
+        "SAI-IBU-400",
+        "Ibuprofène 400 mg comprimés",
+        "ambient",
+        "IBU-5510",
+        450,
+        600,
+        "REC-01",
+        "quarantined",
+    ),
+    LotPlan(
+        "BIO-AMO-125",
+        "Amoxicilline 125 mg suspension",
+        "ambient",
+        "AMO-1192",
+        200,
+        210,
+        "REC-01",
+        "quarantined",
+    ),
+    # A controlled substance in the locked cupboard.
+    LotPlan(
+        "SAI-DIA-10",
+        "Diazépam 10 mg comprimés",
+        "controlled",
+        "DIA-3301",
+        60,
+        540,
+        "SEC-01",
+        "under_review",
+        "passed",
+    ),
+    # Near expiry: the discount ladder has something to work on.
+    LotPlan(
+        "SAI-CEF-1G",
+        "Céfazoline 1 g injectable",
+        "ambient",
+        "CEF-7740",
+        120,
+        46,
+        "A-03",
+        "released",
+        "passed",
+    ),
+]
+
+
+async def _tenant_and_actor(session: AsyncSession, slug: str) -> tuple[UUID, UUID]:
+    tenant_id = await session.scalar(
+        text("select id from tenants where slug = :slug"), {"slug": slug}
+    )
+    if tenant_id is None:
+        raise SystemExit(f"No tenant with slug {slug!r}. Create one with create-tenant-admin.")
+    async with tenant_scope(session, tenant_id):
+        user_id = await session.scalar(select(User.id).where(User.tenant_id == tenant_id).limit(1))
+    if user_id is None:
+        raise SystemExit(f"Tenant {slug!r} has no users. Create one with create-tenant-admin.")
+    return tenant_id, user_id
+
+
+async def _warehouse(session: AsyncSession, tenant_id: UUID) -> Warehouse:
+    existing = await session.scalar(select(Warehouse).where(Warehouse.tenant_id == tenant_id))
+    if existing is not None:
+        return existing
+    warehouse = Warehouse(
+        tenant_id=tenant_id,
+        warehouse_code="ALG-01",
+        name="Dépôt Alger",
+        status=WarehouseStatus.ACTIVE.value,
+        country_code="DZ",
+    )
+    session.add(warehouse)
+    await session.flush()
+    return warehouse
+
+
+async def _locations(
+    session: AsyncSession, tenant_id: UUID, warehouse: Warehouse
+) -> dict[str, StockLocation]:
+    by_code: dict[str, StockLocation] = {}
+    for code, name, purpose, temperature, secure in LOCATIONS:
+        found = await session.scalar(
+            select(StockLocation).where(
+                StockLocation.tenant_id == tenant_id, StockLocation.location_code == code
+            )
+        )
+        if found is None:
+            found = StockLocation(
+                tenant_id=tenant_id,
+                warehouse_id=warehouse.id,
+                location_code=code,
+                name=name,
+                location_type=purpose,
+                status=LocationStatus.ACTIVE.value,
+                temperature_class=temperature,
+                secure=secure,
+            )
+            session.add(found)
+            await session.flush()
+        by_code[code] = found
+    return by_code
+
+
+async def _supplier(session: AsyncSession, tenant_id: UUID) -> Supplier:
+    found = await session.scalar(
+        select(Supplier).where(Supplier.tenant_id == tenant_id, Supplier.supplier_code == "SAIDAL")
+    )
+    if found is not None:
+        return found
+    supplier = Supplier(
+        tenant_id=tenant_id,
+        supplier_code="SAIDAL",
+        legal_name="Groupe SAIDAL",
+        status=SupplierStatus.ACTIVE.value,
+        country_code="DZ",
+    )
+    session.add(supplier)
+    await session.flush()
+    return supplier
+
+
+async def _product(session: AsyncSession, tenant_id: UUID, lot: LotPlan) -> Product:
+    found = await session.scalar(
+        select(Product).where(
+            Product.tenant_id == tenant_id, Product.product_code == lot.product_code
+        )
+    )
+    if found is not None:
+        return found
+    product = Product(
+        tenant_id=tenant_id,
+        product_code=lot.product_code,
+        commercial_name=lot.name,
+        category="medicine",
+        storage_class=lot.storage_class,
+        status=ProductStatus.ACTIVE.value,
+    )
+    session.add(product)
+    await session.flush()
+    return product
+
+
+async def _seed_lot(
+    session: AsyncSession,
+    tenant_id: UUID,
+    actor: UUID,
+    warehouse: Warehouse,
+    locations: dict[str, StockLocation],
+    lot: LotPlan,
+) -> str:
+    product = await _product(session, tenant_id, lot)
+
+    inventory = InventoryService(session, actor_user_id=actor)
+    result = await inventory.receive_stock(
+        tenant_id,
+        StockReceiptCreate(
+            warehouse_id=warehouse.id,
+            location_id=locations[lot.location].id,
+            product_id=product.id,
+            quantity=lot.quantity,
+            batch_number=lot.batch_number,
+            expiry_date=TODAY + timedelta(days=lot.expiry_days),
+            reference=f"BL-SAIDAL-{TODAY.year}-{lot.batch_number[-4:]}",
+        ),
+    )
+    await session.flush()
+    batch = result.balances[0].batch
+
+    if lot.inspection:
+        session.add(
+            QualityInspection(
+                tenant_id=tenant_id,
+                batch_id=batch.id,
+                product_id=product.id,
+                test_type="cold_chain" if lot.storage_class == "refrigerated" else "identity",
+                status=(
+                    InspectionStatus.PASSED.value
+                    if lot.inspection == "passed"
+                    else InspectionStatus.FAILED.value
+                ),
+                test_date=datetime.now(UTC),
+                result_summary=lot.inspection_note,
+                created_by=actor,
+            )
+        )
+        await session.flush()
+
+    quality = QualityService(session, actor_user_id=actor, settings=get_settings())
+    if lot.gate in {"under_review", "released", "rejected"}:
+        await quality.start_review(tenant_id, batch.id)
+    if lot.gate == "released":
+        await quality.release_batch(tenant_id, batch.id)
+    elif lot.gate == "rejected":
+        await quality.reject_batch(tenant_id, batch.id)
+
+    return f"{lot.batch_number:<12} {lot.gate:<13} {lot.location:<8} {lot.quantity:>5}"
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(prog="seed_demo")
+    parser.add_argument("--tenant-slug", default="at-pharm")
+    args = parser.parse_args()
+
+    settings = get_settings()
+    if not settings.database_url:
+        raise SystemExit("DATABASE_URL is required.")
+
+    engine = create_db_engine(settings.database_url)
+    factory = create_session_factory(engine)
+    try:
+        async with factory() as session:
+            tenant_id, actor = await _tenant_and_actor(session, args.tenant_slug)
+            async with tenant_scope(session, tenant_id):
+                warehouse = await _warehouse(session, tenant_id)
+                locations = await _locations(session, tenant_id, warehouse)
+                await _supplier(session, tenant_id)
+
+                existing = set(
+                    (
+                        await session.scalars(
+                            text(
+                                "select batch_number from batches where tenant_id = :t"
+                            ).bindparams(t=tenant_id)
+                        )
+                    ).all()
+                )
+
+                for lot in LOTS:
+                    if lot.batch_number in existing:
+                        print(f"{lot.batch_number:<12} already there, left alone")
+                        continue
+                    print(await _seed_lot(session, tenant_id, actor, warehouse, locations, lot))
+
+                await session.commit()
+    finally:
+        await engine.dispose()
+
+    print(f"\nSeeded tenant {args.tenant_slug}.", file=sys.stderr)
+    return 0
+
+
+raise SystemExit(asyncio.run(main()))

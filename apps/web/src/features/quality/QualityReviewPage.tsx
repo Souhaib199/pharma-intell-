@@ -1,18 +1,30 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, FileCheck2, FlaskConical, Snowflake, TriangleAlert, Upload, X } from 'lucide-react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Check,
+  FileCheck2,
+  FlaskConical,
+  Loader2,
+  Snowflake,
+  TriangleAlert,
+  Upload,
+  X,
+} from 'lucide-react';
 
 import { cn } from '../../lib/cn';
 import { qty } from '../../lib/format';
+import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
-import { REVIEW_BATCHES } from './demo-review';
+import { signInErrorMessage } from '../auth/errors';
+import { type ApiBatchDetail, type ApiBatchSummary, toQueueRow, toReviewBatch } from './adapters';
 import {
+  OPEN_STATUSES,
   type Inspection,
   type ReleaseBlocker,
   type ReviewBatch,
   daysWaiting,
   hasFailedInspection,
-  isOpen,
   releaseBlockers,
   releaseOutcome,
   sortQueue,
@@ -139,21 +151,112 @@ function Declared({ batch }: { batch: ReviewBatch }) {
 export function QualityReviewPage() {
   const { t } = useTranslation();
   const now = useMemo(() => Date.now(), []);
-  const queue = useMemo(() => sortQueue(REVIEW_BATCHES.filter(isOpen), now), [now]);
-  const [selectedId, setSelectedId] = useState(queue[0]?.id ?? '');
+  const queryClient = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
-  const batch = queue.find((item) => item.id === selectedId) ?? queue[0];
+  // Two queries rather than one: the endpoint filters on a single status,
+  // and fetching unfiltered would let a page of released lots crowd the
+  // ones actually waiting off the first page.
+  const queues = useQueries({
+    queries: OPEN_STATUSES.map((status) => ({
+      queryKey: ['quality', 'batches', status] as const,
+      queryFn: () =>
+        api.get('/api/v1/quality/batches', { page: 1, page_size: 50, quality_status: status }),
+    })),
+  });
+
+  const loadingQueue = queues.some((query) => query.isPending);
+  const queueError = queues.find((query) => query.error)?.error ?? null;
+
+  const queue = useMemo(() => {
+    const rows = queues.flatMap(
+      (query) => (query.data as { items?: ApiBatchSummary[] } | undefined)?.items ?? [],
+    );
+    return sortQueue(
+      rows.map((row) => toQueueRow(row)),
+      now,
+    );
+  }, [queues, now]);
+
+  // The selection follows the queue: on first load, and whenever the lot in
+  // hand leaves it — released, rejected, or claimed by someone else.
+  const selected = queue.find((item) => item.id === selectedId) ?? queue[0] ?? null;
+
+  const detailQuery = useQuery({
+    queryKey: ['quality', 'batch', selected?.id],
+    queryFn: () => api.get(`/api/v1/quality/batches/${selected!.id}` as '/api/v1/quality/batches'),
+    enabled: Boolean(selected),
+  });
+
+  /** Refresh everything a decision touches: the queue, the lot, the tiles. */
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ['quality'] });
+  }
+
+  const act = useMutation({
+    mutationFn: (verb: 'review' | 'release' | 'reject') =>
+      api.post(`/api/v1/quality/batches/${selected!.id}/${verb}`),
+    onSuccess: async (_data, verb) => {
+      setFailure(null);
+      // A decided lot leaves the queue, so the confirmation must not carry
+      // over to whichever lot slides into its place.
+      if (verb !== 'review') {
+        setSelectedId(null);
+        setConfirmed(false);
+      }
+      await refresh();
+    },
+    onError: (error) => setFailure(signInErrorMessage(error, t)),
+  });
+
+  if (loadingQueue) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-16 text-sm text-ink-500">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        {t('common.loading')}
+      </p>
+    );
+  }
+
+  if (queueError) {
+    return (
+      <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
+        <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
+        <p dir="auto" className="mt-1 text-xs text-ink-500">
+          {signInErrorMessage(queueError, t)}
+        </p>
+      </div>
+    );
+  }
+
+  // The detail carries the inspections, certificates and placements; the
+  // queue row carries none of them, and reading an unloaded lot as one with
+  // no certificate would offer a release that must not be offered.
+  const detail = detailQuery.data as ApiBatchDetail | undefined;
+  const batch = detail && selected && detail.id === selected.id ? toReviewBatch(detail) : null;
   const blockers = batch ? releaseBlockers(batch, confirmed) : [];
   const outcome = batch ? releaseOutcome(batch) : null;
 
-  if (!batch) {
+  if (!selected) {
     return (
       <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
         <p className="text-sm text-ink-500">{t('quality.empty_queue')}</p>
       </div>
     );
   }
+
+  if (!batch) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-16 text-sm text-ink-500">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        {t('common.loading')}
+      </p>
+    );
+  }
+
+  const busy = act.isPending;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
@@ -194,7 +297,13 @@ export function QualityReviewPage() {
               </h2>
             </div>
             {batch.status === 'quarantined' ? (
-              <Button size="sm" variant="primary" className="shrink-0 whitespace-nowrap">
+              <Button
+                size="sm"
+                variant="primary"
+                className="shrink-0 whitespace-nowrap"
+                disabled={busy}
+                onClick={() => act.mutate('review')}
+              >
                 {t('quality.start_review')}
               </Button>
             ) : null}
@@ -335,11 +444,21 @@ export function QualityReviewPage() {
               <span className="text-warn-700">
                 <bdi className="font-semibold tabular-nums">{qty(outcome.unitsHeld)}</bdi>{' '}
                 {t(
-                  outcome.heldReason === 'wrong_conditions'
-                    ? 'quality.outcome_held_conditions'
+                  outcome.heldReason
+                    ? `quality.held_${outcome.heldReason}`
                     : 'quality.outcome_held_pickface',
                 )}
               </span>
+            </p>
+          ) : null}
+
+          {/* Nothing booked in against the lot yet. Not an error — stock can
+              be inspected on the dock before it is received — but releasing
+              it would free nothing, and silence would read as "all clear". */}
+          {batch.placements.length === 0 ? (
+            <p className="mt-2 flex items-start gap-2 text-xs text-ink-500">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden />
+              {t('quality.no_stock_booked')}
             </p>
           ) : null}
           {outcome && outcome.unitsSellable > 0 && blockers.length === 0 ? (
@@ -363,15 +482,68 @@ export function QualityReviewPage() {
             </ul>
           ) : null}
 
+          {/* Named places, because "166 units held" sends nobody anywhere.
+              A location code sends someone to the right aisle. */}
+          {batch.placements.length > 0 ? (
+            <ul className="mt-3 space-y-1 border-t border-ink-200/70 pt-3">
+              {batch.placements.map((placement) => (
+                <li
+                  key={placement.locationId}
+                  className="flex items-baseline gap-2 text-[0.6875rem]"
+                >
+                  <span className="code shrink-0 text-ink-500">
+                    <bdi>{placement.locationCode}</bdi>
+                  </span>
+                  <span className="shrink-0 text-ink-700 tabular-nums">
+                    <bdi>{qty(placement.quantity)}</bdi>
+                  </span>
+                  <span
+                    className={cn(
+                      'truncate',
+                      placement.sellableAfterRelease ? 'text-accent-700' : 'text-warn-700',
+                    )}
+                  >
+                    {t(
+                      placement.sellableAfterRelease
+                        ? 'quality.placement_sellable'
+                        : 'quality.placement_held',
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {/* The server refuses what it must refuse, whatever this screen
+              offers. When it does, the reason goes here rather than into a
+              toast that disappears before it is read. */}
+          {failure ? (
+            <p
+              role="alert"
+              dir="auto"
+              className="mt-3 flex items-start gap-2 rounded-lg bg-danger-100 px-3 py-2 text-[0.6875rem] text-danger-700"
+            >
+              <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+              {failure}
+            </p>
+          ) : null}
+
           <div className="mt-4 flex flex-wrap gap-2">
             <Button
               size="md"
               variant={blockers.length === 0 ? 'success' : 'secondary'}
-              disabled={blockers.length > 0}
+              disabled={blockers.length > 0 || busy}
+              onClick={() => act.mutate('release')}
             >
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
               {t('quality.release')}
             </Button>
-            <Button size="md" variant="secondary">
+            <Button
+              size="md"
+              variant="secondary"
+              disabled={busy || batch.status === 'released'}
+              onClick={() => act.mutate('reject')}
+            >
               {t('quality.reject')}
             </Button>
           </div>

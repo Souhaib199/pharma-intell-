@@ -28,6 +28,7 @@ from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
 from app.db.tenancy import tenant_scope
 from app.domains.catalog.models import Product, ProductStatus
+from app.domains.inventory.gates import GateFailure
 from app.domains.inventory.models import (
     Batch,
     BatchQualityStatus,
@@ -395,3 +396,88 @@ async def test_a_gate_recompute_leaves_picked_stock_alone(session, tenant, actor
     balance = await _balance(session, tenant, batch.id)
     assert balance.quantity == 150
     assert balance.available_quantity == 150
+
+
+# ------------------------------------------------- what release will do
+
+
+async def test_the_pharmacist_is_told_what_the_signature_frees(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """A lot standing in the quarantine bay frees nothing when released.
+
+    This is the number the review screen puts above the release button. If
+    it claimed the stock goes on sale and none did, the pharmacist would
+    learn to distrust the screen — and the three gates only work while the
+    person at gate 2 believes what gate 3 tells them.
+    """
+    warehouse = await _warehouse(session, tenant)
+    bay = await _location(
+        session, tenant, warehouse, code="QUAR", location_type=LocationType.QUARANTINE.value
+    )
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, bay, product, quantity=166)
+
+    quality = QualityService(session, actor_user_id=actor, settings=get_settings())
+    detail = await quality.get_batch(tenant, batch.id)
+
+    assert [p.location_code for p in detail.placements] == [bay.location_code]
+    assert detail.units_sellable_after_release == 0
+    assert detail.units_held_after_release == 166
+    assert detail.placements[0].failures == (GateFailure.NOT_PICKABLE_LOCATION,)
+
+
+async def test_a_lot_in_a_pick_face_is_freed_in_full(session: AsyncSession, tenant, actor) -> None:
+    warehouse = await _warehouse(session, tenant)
+    aisle = await _location(session, tenant, warehouse, code="A-03")
+    product = await _product(session, tenant)
+    batch = await _receive(session, tenant, actor, warehouse, aisle, product, quantity=240)
+
+    quality = QualityService(session, actor_user_id=actor, settings=get_settings())
+    detail = await quality.get_batch(tenant, batch.id)
+
+    assert detail.units_sellable_after_release == 240
+    assert detail.units_held_after_release == 0
+    assert detail.placements[0].sellable_after_release is True
+
+
+async def test_the_cold_chain_is_named_before_the_signature_not_after(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """Insulin in a dry aisle: releasing it frees nothing, and says why."""
+    warehouse = await _warehouse(session, tenant)
+    dry = await _location(session, tenant, warehouse, code="C-04")
+    product = await _product(session, tenant, storage_class="refrigerated")
+    batch = await _receive(session, tenant, actor, warehouse, dry, product, quantity=80)
+
+    quality = QualityService(session, actor_user_id=actor, settings=get_settings())
+    detail = await quality.get_batch(tenant, batch.id)
+
+    assert detail.units_sellable_after_release == 0
+    assert detail.placements[0].failures == (GateFailure.WRONG_TEMPERATURE,)
+
+
+async def test_a_lot_split_across_two_places_reports_each_separately(
+    session: AsyncSession, tenant, actor
+) -> None:
+    """Half in the aisle, half still in staging. Release frees only the half
+    that is put away, and the screen must not round that up."""
+    warehouse = await _warehouse(session, tenant)
+    aisle = await _location(session, tenant, warehouse, code="A-03")
+    staging = await _location(
+        session, tenant, warehouse, code="STG", location_type=LocationType.STAGING.value
+    )
+    product = await _product(session, tenant)
+
+    # The whole lot lands in staging, then only part of it is put away.
+    batch = await _receive(session, tenant, actor, warehouse, staging, product, quantity=160)
+    service = InventoryService(session, actor_user_id=actor)
+    await service.put_away(tenant, batch.id, staging.id, aisle.id, 100)
+    await session.flush()
+
+    quality = QualityService(session, actor_user_id=actor, settings=get_settings())
+    detail = await quality.get_batch(tenant, batch.id)
+
+    assert len(detail.placements) == 2
+    assert detail.units_sellable_after_release == 100
+    assert detail.units_held_after_release == 60

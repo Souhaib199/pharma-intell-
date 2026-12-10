@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { REVIEW_BATCHES } from './demo-review';
 import {
+  type GateFailure,
   type ReviewBatch,
   allInspectionsPassed,
   daysWaiting,
@@ -14,6 +14,24 @@ import {
 
 const NOW = Date.UTC(2026, 11, 10, 12);
 
+/** The whole lot in one place, held for one reason. */
+function heldAs(failure: GateFailure): ReviewBatch {
+  return batch({
+    placements: [
+      {
+        locationId: 'l1',
+        locationCode: 'STG',
+        locationName: 'Staging',
+        quantity: 240,
+        sellableAfterRelease: false,
+        failures: [failure],
+      },
+    ],
+    unitsSellableAfterRelease: 0,
+    unitsHeldAfterRelease: 240,
+  });
+}
+
 function batch(over: Partial<ReviewBatch> = {}): ReviewBatch {
   return {
     id: 'b',
@@ -24,9 +42,18 @@ function batch(over: Partial<ReviewBatch> = {}): ReviewBatch {
     expiryDate: '2028-06-30',
     receivedAt: new Date(NOW - 86_400_000).toISOString(),
     status: 'under_review',
-    locationCode: 'A-03',
-    locationIsPickFace: true,
-    locationSuitsProduct: true,
+    placements: [
+      {
+        locationId: 'l1',
+        locationCode: 'A-03',
+        locationName: 'Allée A-03',
+        quantity: 240,
+        sellableAfterRelease: true,
+        failures: [],
+      },
+    ],
+    unitsSellableAfterRelease: 240,
+    unitsHeldAfterRelease: 0,
     declared: {
       productName: 'Amoxicilline 500 mg',
       productCode: 'SAI-AMX-500',
@@ -124,17 +151,74 @@ describe('what releasing actually does', () => {
   it('holds a lot that is still in the quarantine bay', () => {
     // The pharmacist signs, nothing appears for sale, and nobody told them
     // why. Saying it beforehand is the whole point of the panel.
-    expect(releaseOutcome(batch({ locationIsPickFace: false }))).toEqual({
+    expect(releaseOutcome(heldAs('not_pickable_location'))).toEqual({
       unitsSellable: 0,
       unitsHeld: 240,
-      heldReason: 'not_a_pick_face',
+      heldReason: 'not_pickable_location',
     });
   });
 
   it('holds a lot whose location does not suit it, and says that instead', () => {
-    expect(releaseOutcome(batch({ locationSuitsProduct: false })).heldReason).toBe(
-      'wrong_conditions',
-    );
+    expect(releaseOutcome(heldAs('wrong_temperature')).heldReason).toBe('wrong_temperature');
+  });
+
+  it('names the reason holding the most stock, not the first one seen', () => {
+    // Two problems in two aisles. Sending the warehouse after the smaller
+    // one wastes the trip, so the bigger pile decides what gets named.
+    const split = batch({
+      placements: [
+        {
+          locationId: 'l1',
+          locationCode: 'STG',
+          locationName: 'Staging',
+          quantity: 40,
+          sellableAfterRelease: false,
+          failures: ['not_pickable_location'],
+        },
+        {
+          locationId: 'l2',
+          locationCode: 'C-04',
+          locationName: 'Allée sèche',
+          quantity: 200,
+          sellableAfterRelease: false,
+          failures: ['wrong_temperature'],
+        },
+      ],
+      unitsSellableAfterRelease: 0,
+      unitsHeldAfterRelease: 240,
+    });
+    expect(releaseOutcome(split).heldReason).toBe('wrong_temperature');
+    expect(releaseOutcome(split).unitsHeld).toBe(240);
+  });
+
+  it('reports a lot split between a good aisle and a bad one', () => {
+    const split = batch({
+      placements: [
+        {
+          locationId: 'l1',
+          locationCode: 'A-03',
+          locationName: 'Allée A-03',
+          quantity: 100,
+          sellableAfterRelease: true,
+          failures: [],
+        },
+        {
+          locationId: 'l2',
+          locationCode: 'STG',
+          locationName: 'Staging',
+          quantity: 60,
+          sellableAfterRelease: false,
+          failures: ['not_pickable_location'],
+        },
+      ],
+      unitsSellableAfterRelease: 100,
+      unitsHeldAfterRelease: 60,
+    });
+    expect(releaseOutcome(split)).toEqual({
+      unitsSellable: 100,
+      unitsHeld: 60,
+      heldReason: 'not_pickable_location',
+    });
   });
 });
 
@@ -182,23 +266,12 @@ describe('the queue', () => {
   });
 });
 
-describe('the demo desk', () => {
-  it('holds one lot for each decision the screen has to show', () => {
-    const open = REVIEW_BATCHES.filter(isOpen);
-    expect(open.length).toBeGreaterThanOrEqual(3);
-    expect(open.some((item) => hasFailedInspection(item))).toBe(true);
-    expect(open.some((item) => item.declared.doubtful.length > 0)).toBe(true);
-    expect(open.some((item) => releaseOutcome(item).unitsHeld > 0)).toBe(true);
-    expect(open.some((item) => releaseBlockers(item, true).length === 0)).toBe(true);
-  });
-});
-
 describe('the outcome panel', () => {
   it('still reports held stock while the release is blocked', () => {
     // A lot in the wrong place is a second problem, independent of the
     // inspection, and the warehouse should hear about it now.
     const blocked = batch({
-      locationIsPickFace: false,
+      ...heldAs('not_pickable_location'),
       inspections: [
         {
           id: 'i',

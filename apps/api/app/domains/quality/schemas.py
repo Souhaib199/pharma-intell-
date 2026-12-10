@@ -102,9 +102,29 @@ class QualityBatchPage(BaseModel):
     total: int
 
 
+class BatchPlacement(BaseModel):
+    """One place this lot stands, and what release would do to it there."""
+
+    location_id: UUID
+    location_code: str
+    location_name: str
+    quantity: int
+    available_quantity: int
+    sellable_after_release: bool
+    #: GateFailure values. Empty when releasing would make this stock sellable.
+    failures: list[str]
+
+
 class QualityBatchDetail(QualityBatchRead):
+    #: What the product needs: ambient, refrigerated, frozen, controlled.
+    storage_class: str
     inspections: list[InspectionRead]
     certificates: list[CertificateRead]
+    #: Empty when nothing has been booked in against the lot yet.
+    placements: list[BatchPlacement]
+    #: What the signature actually frees, and what it leaves held.
+    units_sellable_after_release: int
+    units_held_after_release: int
 
 
 class QualitySummary(BaseModel):

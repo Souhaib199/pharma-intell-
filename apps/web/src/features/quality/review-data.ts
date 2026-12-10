@@ -48,6 +48,32 @@ export type DeclaredIdentity = {
   doubtful: string[];
 };
 
+/**
+ * Why a quantity would not be sellable even once released.
+ *
+ * These are the server's own GateFailure values. The names are not
+ * translated here because they key into the message catalogue.
+ */
+export type GateFailure =
+  | 'batch_blocked'
+  | 'not_released'
+  | 'rejected'
+  | 'expired'
+  | 'not_pickable_location'
+  | 'wrong_temperature'
+  | 'not_secure'
+  | 'location_inactive';
+
+/** One place this lot stands, and what release would do to it there. */
+export type Placement = {
+  locationId: string;
+  locationCode: string;
+  locationName: string;
+  quantity: number;
+  sellableAfterRelease: boolean;
+  failures: GateFailure[];
+};
+
 export type ReviewBatch = {
   id: string;
   batchNumber: string;
@@ -57,10 +83,14 @@ export type ReviewBatch = {
   expiryDate: string;
   receivedAt: string;
   status: BatchQualityStatus;
-  /** Where the stock physically is. Release alone does not move it. */
-  locationCode: string;
-  locationIsPickFace: boolean;
-  locationSuitsProduct: boolean;
+  /**
+   * Where the stock physically is. Release alone does not move it, and a
+   * lot can stand in more than one place at once.
+   */
+  placements: Placement[];
+  /** The server's answer, not ours: it owns the gate rule. */
+  unitsSellableAfterRelease: number;
+  unitsHeldAfterRelease: number;
   declared: DeclaredIdentity;
   inspections: Inspection[];
   certificates: Certificate[];
@@ -120,7 +150,7 @@ export type ReleaseOutcome = {
   unitsSellable: number;
   /** Units released but still not sellable, and why. */
   unitsHeld: number;
-  heldReason: 'not_a_pick_face' | 'wrong_conditions' | null;
+  heldReason: GateFailure | null;
 };
 
 /**
@@ -130,15 +160,44 @@ export type ReleaseOutcome = {
  * released while it sits in the quarantine bay stays unsellable until
  * someone puts it away, and a pharmacist who signs expecting stock to
  * appear and finds none will stop trusting the screen.
+ *
+ * The totals are the server's: it runs the same gate function that decides
+ * availability, so this screen cannot drift from what the depot will
+ * actually be able to sell. All that is worked out here is which single
+ * reason to name when several lots are held for different ones.
  */
 export function releaseOutcome(batch: ReviewBatch): ReleaseOutcome {
-  if (!batch.locationSuitsProduct) {
-    return { unitsSellable: 0, unitsHeld: batch.quantity, heldReason: 'wrong_conditions' };
+  const held = batch.placements.filter((placement) => !placement.sellableAfterRelease);
+  return {
+    unitsSellable: batch.unitsSellableAfterRelease,
+    unitsHeld: batch.unitsHeldAfterRelease,
+    heldReason: dominantFailure(held),
+  };
+}
+
+/**
+ * One reason, chosen by how much stock it holds up.
+ *
+ * Listing every failure at once produces a paragraph nobody reads and no
+ * single thing to go and fix. The biggest quantity wins because that is
+ * the one worth a trip to the warehouse.
+ */
+function dominantFailure(held: Placement[]): GateFailure | null {
+  const weight = new Map<GateFailure, number>();
+  for (const placement of held) {
+    const reason = placement.failures[0];
+    if (!reason) continue;
+    weight.set(reason, (weight.get(reason) ?? 0) + placement.quantity);
   }
-  if (!batch.locationIsPickFace) {
-    return { unitsSellable: 0, unitsHeld: batch.quantity, heldReason: 'not_a_pick_face' };
+  let worst: GateFailure | null = null;
+  let most = 0;
+  for (const [reason, quantity] of weight) {
+    if (quantity > most) {
+      most = quantity;
+      worst = reason;
+    }
   }
-  return { unitsSellable: batch.quantity, unitsHeld: 0, heldReason: null };
+  return worst;
 }
 
 /**

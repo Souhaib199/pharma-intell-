@@ -18,6 +18,29 @@ from app.services.authentication import (
 from app.services.passwords import PasswordHasherService
 
 
+def scope_aware(session, results):
+    """A stub session that lets tenant scoping through.
+
+    Authentication widens scope to find a user across tenants and narrows it
+    again to read that tenant's roles, so the real session sees `set_config`
+    statements between the two queries. Swallowing them here keeps this test
+    about what it is for — that an actor is built from the permissions found
+    — rather than about how many statements it took. The scoping itself is
+    proved against a real database in test_auth_under_rls.py.
+    """
+    pending = list(results)
+
+    async def execute(statement, *args, **kwargs):
+        if "set_config" in str(statement):
+            return Mock()
+        return pending.pop(0)
+
+    session.execute = AsyncMock(side_effect=execute)
+    # No tenant was bound before: the scope restores to nothing afterwards.
+    session.scalar = AsyncMock(return_value=None)
+    return session
+
+
 class OneResult:
     def __init__(self, value):
         self.value = value
@@ -144,10 +167,13 @@ async def test_session_resolution_builds_current_actor_with_effective_permission
         token_hash=hash_session_token("raw-token"),
         expires_at=utc_now() + timedelta(minutes=5),
     )
-    session.execute.side_effect = [
-        OneResult((auth_session, user)),
-        ScalarListResult(["users.read", "users.manage"]),
-    ]
+    scope_aware(
+        session,
+        [
+            OneResult((auth_session, user)),
+            ScalarListResult(["users.read", "users.manage"]),
+        ],
+    )
 
     context = await service.resolve_session("raw-token")
 
@@ -157,7 +183,6 @@ async def test_session_resolution_builds_current_actor_with_effective_permission
     assert context.actor.permissions == frozenset({"users.read", "users.manage"})
     assert context.user is user
     assert context.session is auth_session
-    assert session.execute.await_count == 2
 
 
 @pytest.mark.anyio

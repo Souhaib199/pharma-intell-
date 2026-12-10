@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.mixins import utc_now
+from app.db.tenancy import platform_scope
 from app.domains.audit.actions import AuditActionCode
 from app.domains.catalog.models import Manufacturer, Product, ProductStatus
 from app.domains.communications.service import CommunicationService
@@ -180,7 +181,11 @@ class PortalAuthService:
         self.email_provider = email_provider or get_email_provider(settings)
 
     async def authenticate(self, email: str, password: str) -> tuple[PortalContext, str] | None:
-        result = await self.session.execute(
+        # Cross-tenant by necessity, exactly as staff login is: a pharmacist
+        # types an email, and which depot it belongs to is the answer. The
+        # portal tables carry policies, so without platform scope the lookup
+        # matches nothing and every correct password reads as wrong.
+        statement = (
             select(PortalUser, PharmacyMembership, Pharmacy)
             .join(
                 PharmacyMembership,
@@ -203,6 +208,8 @@ class PortalAuthService:
                 Pharmacy.status.in_((PharmacyStatus.ACTIVE.value, PharmacyStatus.SUSPENDED.value)),
             )
         )
+        async with platform_scope(self.session):
+            result = await self.session.execute(statement)
         row = result.first()
         if row is None or not self.passwords.verify_password(password, row[0].password_hash):
             return None
@@ -297,7 +304,7 @@ class PortalAuthService:
     async def resolve_session(self, raw_token: str | None) -> PortalContext | None:
         if not raw_token or len(raw_token) > 512:
             return None
-        result = await self.session.execute(
+        statement = (
             select(PortalSession, PortalUser, PharmacyMembership, Pharmacy)
             .join(PortalUser, PortalUser.id == PortalSession.portal_user_id)
             .join(
@@ -324,6 +331,10 @@ class PortalAuthService:
                 Pharmacy.status.in_((PharmacyStatus.ACTIVE.value, PharmacyStatus.SUSPENDED.value)),
             )
         )
+        # The cookie names a session, the session names a pharmacy, and only
+        # that names the tenant. Every portal request comes through here.
+        async with platform_scope(self.session):
+            result = await self.session.execute(statement)
         row = result.first()
         if row is None:
             return None

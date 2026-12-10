@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.mixins import utc_now
+from app.db.tenancy import platform_scope, tenant_scope
 from app.domains.auth.models import AuthSession, UserCredential
 from app.domains.rbac.service import RBACService
 from app.domains.tenants.models import Tenant, TenantStatus
@@ -54,7 +55,14 @@ class AuthenticationService:
                 Tenant.status == TenantStatus.ACTIVE.value,
             )
         )
-        result = await self.session.execute(statement)
+        # Cross-tenant by necessity. All a person types is an email address;
+        # which tenant it belongs to is the answer, not something that can be
+        # known in advance. `users` carries a policy, so without this the
+        # query matches nothing and every correct password is rejected as
+        # wrong — silently, because a missing row and a bad password look
+        # identical from here.
+        async with platform_scope(self.session):
+            result = await self.session.execute(statement)
         row = result.one_or_none()
 
         if row is None:
@@ -93,11 +101,16 @@ class AuthenticationService:
         Shared by login and session resolution so that both describe the same
         user the same way. A login response that omits them is a trap: a client
         that trusts it renders an application with every screen withheld.
+
+        Bound to the user's own tenant rather than relying on an ambient
+        context: at login there is none yet, and roles are tenant-scoped, so
+        without this the answer is an empty set.
         """
-        codes = await RBACService(self.session).resolve_effective_permissions_for_tenant_user(
-            user.tenant_id,
-            user,
-        )
+        async with tenant_scope(self.session, user.tenant_id):
+            codes = await RBACService(self.session).resolve_effective_permissions_for_tenant_user(
+                user.tenant_id,
+                user,
+            )
         return frozenset(codes)
 
     async def resolve_session(self, raw_token: str | None) -> AuthenticatedContext | None:
@@ -117,7 +130,12 @@ class AuthenticationService:
                 Tenant.status == TenantStatus.ACTIVE.value,
             )
         )
-        result = await self.session.execute(statement)
+        # Same reason as the login lookup: the cookie names a session, the
+        # session names a user, and only the user names the tenant. Every
+        # authenticated request passes through here, so a scope that is too
+        # narrow locks the whole product out rather than one screen.
+        async with platform_scope(self.session):
+            result = await self.session.execute(statement)
         row = result.one_or_none()
 
         if row is None:

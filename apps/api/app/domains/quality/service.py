@@ -13,7 +13,18 @@ from app.domains.actions.service import ActionService
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, Supplier
-from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance
+from app.domains.inventory.gates import (
+    BatchCondition,
+    GateFailure,
+    LocationConditions,
+    evaluate,
+)
+from app.domains.inventory.models import (
+    Batch,
+    BatchQualityStatus,
+    InventoryBalance,
+    StockLocation,
+)
 from app.domains.inventory.service import AvailabilityService
 from app.domains.notifications.models import NotificationSeverity
 from app.domains.notifications.service import NotificationService
@@ -52,10 +63,40 @@ class QualityBatchRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class BatchPlacementRecord:
+    """Where one lot physically sits, and what release would do to it there.
+
+    Release is gate 2 of three. A lot signed off while it stands in the
+    quarantine bay stays unsellable until somebody puts it away, and a
+    pharmacist who signs expecting stock to appear and finds none stops
+    trusting the screen. So the verdict is computed here, by the same
+    function that decides availability, rather than guessed at by the client
+    from a location code.
+    """
+
+    location_id: UUID
+    location_code: str
+    location_name: str
+    quantity: int
+    available_quantity: int
+    sellable_after_release: bool
+    failures: tuple[GateFailure, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class QualityBatchDetailRecord:
     summary: QualityBatchRecord
     inspections: list[QualityInspection]
     certificates: list[QualityCertificate]
+    placements: list[BatchPlacementRecord]
+
+    @property
+    def units_sellable_after_release(self) -> int:
+        return sum(p.quantity for p in self.placements if p.sellable_after_release)
+
+    @property
+    def units_held_after_release(self) -> int:
+        return sum(p.quantity for p in self.placements if not p.sellable_after_release)
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +211,72 @@ class QualityService:
                 )
             ).all()
         )
-        return QualityBatchDetailRecord(self._batch_record(row), inspections, certificates)
+        record = self._batch_record(row)
+        placements = await self._placements(tenant_id, record)
+        return QualityBatchDetailRecord(record, inspections, certificates, placements)
+
+    async def _placements(
+        self,
+        tenant_id: UUID,
+        record: QualityBatchRecord,
+    ) -> list[BatchPlacementRecord]:
+        """Where this lot stands, and whether releasing it would free it.
+
+        The verdict asks a hypothetical question — "released, would this be
+        sellable?" — so the batch's own quality status is set to released
+        before evaluating. Everything else is read as it actually is: an
+        expired lot in a cold room still fails, and saying so before the
+        signature is the point.
+        """
+        rows = (
+            await self.session.execute(
+                select(InventoryBalance, StockLocation)
+                .join(
+                    StockLocation,
+                    and_(
+                        StockLocation.tenant_id == InventoryBalance.tenant_id,
+                        StockLocation.id == InventoryBalance.location_id,
+                    ),
+                )
+                .where(
+                    InventoryBalance.tenant_id == tenant_id,
+                    InventoryBalance.batch_id == record.batch.id,
+                    InventoryBalance.quantity > 0,
+                )
+                .order_by(StockLocation.location_code)
+            )
+        ).all()
+
+        today = utc_now().date()
+        placements: list[BatchPlacementRecord] = []
+        for balance, location in rows:
+            verdict = evaluate(
+                BatchCondition(
+                    quality_status=BatchQualityStatus.RELEASED.value,
+                    status=record.batch.status,
+                    expiry_date=record.batch.expiry_date,
+                ),
+                LocationConditions(
+                    purpose=location.location_type,
+                    status=location.status,
+                    temperature_class=location.temperature_class,
+                    secure=location.secure,
+                ),
+                record.product.storage_class,
+                today,
+            )
+            placements.append(
+                BatchPlacementRecord(
+                    location_id=location.id,
+                    location_code=location.location_code,
+                    location_name=location.name,
+                    quantity=int(balance.quantity),
+                    available_quantity=int(balance.available_quantity),
+                    sellable_after_release=verdict.sellable,
+                    failures=verdict.failures,
+                )
+            )
+        return placements
 
     async def summary(self, tenant_id: UUID) -> tuple[int, int, int, int, bool]:
         rows = await self.session.execute(
