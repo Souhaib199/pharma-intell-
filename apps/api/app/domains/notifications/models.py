@@ -94,9 +94,7 @@ class Notification(IDMixin, TimestampMixin, Base):
         CheckConstraint("audience in ('internal', 'portal')", name="ck_notifications_audience"),
         CheckConstraint(
             "audience = 'internal' or (audience = 'portal' and "
-            "portal_user_id is not null and ((pharmacy_id is not null and "
-            "institution_workspace_id is null) or (pharmacy_id is null and "
-            "institution_workspace_id is not null)))",
+            "portal_user_id is not null and pharmacy_id is not null)",
             name="ck_notifications_audience_scope",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], ondelete="RESTRICT"),
@@ -115,12 +113,6 @@ class Notification(IDMixin, TimestampMixin, Base):
             name="fk_notifications_tenant_pharmacy",
             ondelete="RESTRICT",
         ),
-        ForeignKeyConstraint(
-            ["tenant_id", "institution_workspace_id"],
-            ["customer_workspaces.tenant_id", "customer_workspaces.id"],
-            name="fk_notifications_tenant_institution_workspace",
-            ondelete="CASCADE",
-        ),
         UniqueConstraint("tenant_id", "deduplication_key", name="uq_notifications_tenant_dedup"),
         Index("ix_notifications_tenant_created", "tenant_id", "created_at"),
         Index("ix_notifications_tenant_read", "tenant_id", "read_at"),
@@ -128,7 +120,6 @@ class Notification(IDMixin, TimestampMixin, Base):
         Index(
             "ix_notifications_portal_scope",
             "tenant_id",
-            "institution_workspace_id",
             "pharmacy_id",
             "portal_user_id",
             "created_at",
@@ -155,9 +146,6 @@ class Notification(IDMixin, TimestampMixin, Base):
     required_permission: Mapped[str] = mapped_column(String(120), nullable=False)
     portal_user_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     pharmacy_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
-    institution_workspace_id: Mapped[UUID | None] = mapped_column(
-        PostgreSQLUUID(as_uuid=True), nullable=True
-    )
     entity_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     entity_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
     deduplication_key: Mapped[str] = mapped_column(String(180), nullable=False)
