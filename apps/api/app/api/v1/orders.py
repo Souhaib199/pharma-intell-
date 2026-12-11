@@ -15,6 +15,7 @@ from app.core.errors import ApplicationError
 from app.domains.orders.models import AllocationStatus, OrderStatus, ReservationStatus
 from app.domains.orders.schemas import (
     AvailabilityRead,
+    CreditPosition,
     OrderCreate,
     OrderLineRead,
     OrderPage,
@@ -265,6 +266,23 @@ async def get_availability(
         quarantined=result.quarantined,
         released_usable=result.released_usable,
         available=result.available,
+    )
+
+
+@orders_router.get("/credit", response_model=CreditPosition)
+async def get_credit_position(
+    pharmacy_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.ORDERS_MANAGE))],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> CreditPosition:
+    try:
+        limit, exposure, on_hold = await service.credit_position(
+            current_tenant_id(actor), pharmacy_id
+        )
+    except Exception as exc:
+        _raise_order_error(exc)
+    return CreditPosition(
+        pharmacy_id=pharmacy_id, credit_limit=limit, exposure=exposure, on_hold=on_hold
     )
 
 

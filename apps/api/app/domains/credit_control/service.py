@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mixins import utc_now
@@ -83,7 +83,11 @@ EXPOSED_ORDER_STATUSES = (
 
 
 async def customer_exposure(
-    session: AsyncSession, tenant_id: UUID, pharmacy_id: UUID, *, exclude_order_id: UUID
+    session: AsyncSession,
+    tenant_id: UUID,
+    pharmacy_id: UUID,
+    *,
+    exclude_order_id: UUID | None = None,
 ) -> Decimal:
     """What this customer owes or has committed to, before the order in hand.
 
@@ -124,7 +128,7 @@ async def customer_exposure(
         select(func.coalesce(func.sum(SalesOrder.grand_total), ZERO)).where(
             SalesOrder.tenant_id == tenant_id,
             SalesOrder.pharmacy_id == pharmacy_id,
-            SalesOrder.id != exclude_order_id,
+            SalesOrder.id != exclude_order_id if exclude_order_id else true(),
             SalesOrder.status.in_(EXPOSED_ORDER_STATUSES),
             ~has_invoice,
         )

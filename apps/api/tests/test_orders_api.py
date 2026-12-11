@@ -31,6 +31,7 @@ def test_ordering_routes_are_registered() -> None:
     assert "/api/v1/orders" in paths
     assert "/api/v1/orders/{order_id}/allocate" in paths
     assert "/api/v1/orders/availability" in paths
+    assert "/api/v1/orders/credit" in paths
 
 
 @pytest.mark.anyio

@@ -195,6 +195,16 @@ class OrderPage(BaseModel):
     total: int
 
 
+class CreditPosition(BaseModel):
+    """Where a pharmacy stands before a new order: shown, never enforced here."""
+
+    pharmacy_id: UUID
+    credit_limit: Decimal | None
+    #: Unpaid on issued invoices plus confirmed orders not yet invoiced.
+    exposure: Decimal
+    on_hold: bool
+
+
 class AvailabilityRead(BaseModel):
     product_id: UUID
     on_hand: int

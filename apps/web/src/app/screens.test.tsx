@@ -44,6 +44,8 @@ const ME = {
     'finance.credit_control.read',
     'finance.credit_control.terms',
     'portal.access.manage',
+    'orders.read',
+    'orders.manage',
     'pricing.read',
     'pricing.manage',
   ],
@@ -245,9 +247,35 @@ const PRICE_ROW = {
   ceiling_price: null,
   over_ceiling: false,
 };
+const ORDER = {
+  id: '00000000-0000-0000-0000-0000000000a9',
+  pharmacy_id: PHARMACY.id,
+  pharmacy_code: PHARMACY.customer_code,
+  pharmacy_name: PHARMACY.legal_name,
+  order_number: 'CMD-000123',
+  status: 'confirmed',
+  allocation_status: 'unallocated',
+  currency_code: 'DZD',
+  subtotal: '1950.00',
+  grand_total: '1950.00',
+  customer_reference: null,
+  created_at: '2026-12-11T08:00:00Z',
+  submitted_at: '2026-12-11T08:00:00Z',
+  confirmed_at: '2026-12-11T08:00:00Z',
+  lines: [],
+};
 const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
 
 const ANSWERS: [RegExp, unknown][] = [
+  [
+    /\/v1\/orders\/credit$/,
+    { pharmacy_id: PHARMACY.id, credit_limit: '1000.00', exposure: '0.00', on_hold: false },
+  ],
+  [/\/v1\/orders\/availability$/, { product_id: PRODUCT.id, released_usable: 2 }],
+  [/\/v1\/orders\/[^/]+\/(submit|confirm)$/, ORDER],
+  // One answer for both the list and the create, since the stub ignores the
+  // method: a page of the confirmed order that also reads as the new draft.
+  [/\/v1\/orders$/, { ...page([ORDER]), ...ORDER, status: 'draft' }],
   [/\/v1\/pricing\/policy$/, POLICY],
   [/\/v1\/pricing\/products\/[^/]+$/, PRICE_ROW],
   [/\/v1\/pricing\/products$/, page([PRICE_ROW])],
@@ -357,7 +385,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing|desk)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -677,6 +705,41 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
       );
       expect(JSON.parse(String(put?.[1].body))).toEqual({ unit_price: '640' });
     });
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it("takes an order by phone with today's price, released stock and the credit limit", async () => {
+    await open('/orders/new', lang);
+    fireEvent.focus(await screen.findByPlaceholderText(t('desk.pharmacy_search')));
+    fireEvent.click(await screen.findByRole('option', { name: /TEST Pharmacie du Centre/ }));
+    expect(await screen.findByText(t('desk.credit_limit'))).toBeTruthy();
+    fireEvent.focus(screen.getByPlaceholderText(t('desk.product_search')));
+    fireEvent.click(await screen.findByRole('option', { name: /Amoxil/ }));
+    const quantity = await screen.findByLabelText(t('desk.quantity_of', { name: 'Amoxil' }));
+    fireEvent.change(quantity, { target: { value: '3' } });
+    // Three boxes at 650.00 against a 1000.00 limit: warned, not stopped.
+    expect(await screen.findByText(t('desk.short_line', { count: 2 }))).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('950');
+    fireEvent.click(screen.getByRole('button', { name: t('desk.place_order') }));
+    await waitFor(() => {
+      const calls = (vi.mocked(fetch).mock.calls as [string, RequestInit][])
+        .filter(([, init]) => init?.method === 'POST')
+        .map(([url]) => url.replace(/^.*\/api\/v1/, ''));
+      expect(calls).toEqual([
+        '/orders',
+        `/orders/${ORDER.id}/submit`,
+        `/orders/${ORDER.id}/confirm`,
+      ]);
+    });
+    const [, init] = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+      ([url, request]) => url.endsWith('/api/v1/orders') && request?.method === 'POST',
+    )!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      pharmacy_id: PHARMACY.id,
+      customer_reference: null,
+      lines: [{ product_id: PRODUCT.id, quantity: 3 }],
+    });
+    expect((await screen.findAllByText('CMD-000123')).length).toBeGreaterThan(0);
     expect(rawKeys()).toEqual([]);
   });
 

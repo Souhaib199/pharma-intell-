@@ -17,6 +17,7 @@ import { RequireAuth, RequirePermission } from '../features/auth/RequireAuth';
 import { landingFor, primaryRole, screenAt } from '../features/auth/session';
 import { ActionCenterPage, OverdueMasthead } from '../features/actions/ActionCenterPage';
 import { InvoiceIntakePage } from '../features/accounting/InvoiceIntakePage';
+import { NewOrderPage } from '../features/desk/NewOrderPage';
 import { OrderDeskPage } from '../features/desk/OrderDeskPage';
 import { OwnerPage } from '../features/owner/OwnerPage';
 import { PricingPage } from '../features/pricing/PricingPage';
@@ -165,6 +166,7 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/suppliers', permission: 'suppliers.read', element: <SuppliersPage /> },
   { path: '/suppliers/:supplierId', permission: 'suppliers.read', element: <SupplierPage /> },
   { path: '/orders', permission: 'orders.manage', element: <OrderDeskPage /> },
+  { path: '/orders/new', permission: 'orders.manage', element: <NewOrderPage /> },
   { path: '/pricing', permission: 'pricing.read', element: <PricingPage /> },
   { path: '/accounting', permission: 'purchasing.read', element: <InvoiceIntakePage /> },
   { path: '/owner', permission: 'intelligence.read', element: <OwnerPage /> },

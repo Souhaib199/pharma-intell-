@@ -332,3 +332,20 @@ def _settings():
     from app.core.config import get_settings
 
     return get_settings()
+
+
+async def test_the_order_screen_sees_the_limit_and_what_is_owed(depot, session) -> None:
+    """What the person taking an order sees before confirming it."""
+    await depot.release()
+    assert await depot.orders.credit_position(depot.tenant, depot.pharmacy.id) == (
+        None,
+        Decimal("0"),
+        False,
+    )
+    await _credit(depot).update_terms(
+        depot.tenant, PaymentTermsUpdate(credit_limit=Decimal("30000.00")), depot.pharmacy.id
+    )
+    await depot.order(10)  # a draft commits nothing
+    await _confirmed(depot, 10)
+    limit, exposure, on_hold = await depot.orders.credit_position(depot.tenant, depot.pharmacy.id)
+    assert (limit, exposure, on_hold) == (Decimal("30000.00"), Decimal("18400.00"), False)
