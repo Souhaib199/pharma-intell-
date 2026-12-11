@@ -1926,6 +1926,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/portal/depots/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Depot Contact
+     * @description The front door's one fact about the depot: whom to telephone.
+     *
+     *     Public, because the people who need it are exactly the ones who cannot
+     *     sign in yet. The depot's link carries its slug, so AT PHARM and IMLAB
+     *     each show their own number. `tenants` is a global table, so the lookup
+     *     needs no tenant bound. An unknown or inactive depot is a 404, never a
+     *     plausible default.
+     */
+    get: operations['depot_contact_api_v1_portal_depots__slug__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/portal/features': {
     parameters: {
       query?: never;
@@ -7681,6 +7707,17 @@ export interface components {
       planned_date: string | null;
       /** Status */
       status: string;
+    };
+    /**
+     * PortalDepotContact
+     * @description What a pharmacy needs before it has an account: whose portal this is,
+     *     and the number to call. Nothing here is private to the depot.
+     */
+    PortalDepotContact: {
+      /** Name */
+      name: string;
+      /** Phone */
+      phone?: string | null;
     };
     /** PortalFinanceSummary */
     PortalFinanceSummary: {
@@ -15345,6 +15382,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PortalDeliveryRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  depot_contact_api_v1_portal_depots__slug__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalDepotContact'];
         };
       };
       /** @description Validation Error */

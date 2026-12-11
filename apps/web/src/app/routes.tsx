@@ -23,6 +23,7 @@ import { ReceivingPage } from '../features/quality/ReceivingPage';
 import { PortalApp } from '../features/portal/PortalApp';
 import { PortalAuthProvider, usePortalAuth } from '../features/portal/PortalAuthProvider';
 import { PortalLoginPage } from '../features/portal/PortalLoginPage';
+import { PortalWelcomePage } from '../features/portal/PortalWelcomePage';
 
 /**
  * The overdue total rides in the rail, where it is visible without a click.
@@ -94,7 +95,9 @@ function ActionCenterRoute() {
 function PortalGate() {
   const { state } = usePortalAuth();
   if (state.status === 'loading') return null;
-  if (state.status === 'anonymous') return <Navigate to="/portal/login" replace />;
+  // Someone with no session is shown what this is before being asked for a
+  // password: most of them arrived from a link and do not have one yet.
+  if (state.status === 'anonymous') return <Navigate to="/portal/welcome" replace />;
   return <PortalApp />;
 }
 
@@ -104,6 +107,8 @@ function PortalRoutes() {
     <PortalAuthProvider>
       <Routes>
         <Route path="login" element={<PortalLoginPage />} />
+        <Route path="welcome" element={<PortalWelcomePage />} />
+        <Route path="welcome/:depot" element={<PortalWelcomePage />} />
         <Route path="*" element={<PortalGate />} />
       </Routes>
     </PortalAuthProvider>

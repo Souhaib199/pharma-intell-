@@ -522,5 +522,20 @@
     "print_invoice": "Print the invoice",
     "print_labels": "Print labels",
     "print_note": "Print the note"
+  },
+  "welcome": {
+    "account_body": "Your account is opened by the depot that supplies you. Call them and ask for portal access for your pharmacy. Call them too if you cannot sign in.",
+    "account_heading": "Getting an account",
+    "call": "Call {{depot}}",
+    "can_1": "Browse the depot's catalogue and order what is actually available.",
+    "can_2": "Follow each order from confirmation to delivery.",
+    "can_3": "See, line by line, what was ordered, picked and received.",
+    "can_heading": "What you can do here",
+    "eyebrow": "Pharmacy portal",
+    "lead": "This portal connects your pharmacy to the depot that supplies it. You see its real stock and follow each order to your door.",
+    "no_account": "No account yet?",
+    "no_number": "Call the depot that sent you this link.",
+    "sign_in": "I have an account, sign in",
+    "title": "Order from your depot, from your phone"
   }
 }

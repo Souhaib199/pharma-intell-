@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
     get_current_portal_context,
@@ -16,6 +17,7 @@ from app.api.dependencies import (
 from app.api.v1.admin._helpers import commit_or_raise
 from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
+from app.db.session import get_db_session
 from app.domains.customer_segments.schemas import FeatureEntitlementPage
 from app.domains.customer_segments.service import CustomerSegmentService
 from app.domains.portal.schemas import (
@@ -23,6 +25,7 @@ from app.domains.portal.schemas import (
     PortalCatalogPage,
     PortalDeliveryPage,
     PortalDeliveryRead,
+    PortalDepotContact,
     PortalFinanceSummary,
     PortalInvitationPreview,
     PortalInvoicePage,
@@ -52,6 +55,8 @@ from app.domains.returns.service import (
     ReturnsService,
     ReturnsValidation,
 )
+from app.domains.tenants.models import TenantStatus
+from app.domains.tenants.service import TenantService
 from app.services.authentication import generate_csrf_token, hash_session_token
 from app.services.throttling import LoginThrottleService
 
@@ -167,6 +172,30 @@ async def activate(
     await service.session.commit()
     _set_cookies(response, settings, raw_token)
     return _me(context)
+
+
+@router.get("/depots/{slug}", response_model=PortalDepotContact)
+async def depot_contact(
+    slug: str,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PortalDepotContact:
+    """The front door's one fact about the depot: whom to telephone.
+
+    Public, because the people who need it are exactly the ones who cannot
+    sign in yet. The depot's link carries its slug, so AT PHARM and IMLAB
+    each show their own number. `tenants` is a global table, so the lookup
+    needs no tenant bound. An unknown or inactive depot is a 404, never a
+    plausible default.
+    """
+    try:
+        tenant = await TenantService(session).get_tenant_by_slug(slug)
+    except ValueError:
+        tenant = None
+    if tenant is None or tenant.status != TenantStatus.ACTIVE.value:
+        raise ApplicationError(
+            code="depot_not_found", message="No depot with this name.", status_code=404
+        )
+    return PortalDepotContact(name=tenant.display_name, phone=tenant.business_phone)
 
 
 @router.get("/invitations/{token}", response_model=PortalInvitationPreview)
