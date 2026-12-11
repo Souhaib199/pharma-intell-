@@ -99,6 +99,16 @@ export const NAV: readonly NavGroup[] = [
         title: 'documents.title',
         subtitle: 'documents.subtitle',
       },
+      {
+        key: 'nav.imports',
+        path: '/imports',
+        // The rail takes one permission. Reading the catalogue is the widest
+        // of the three; the screen then shows only the kinds this person may
+        // read, and the upload button only where they may load.
+        permission: 'products.read',
+        title: 'imports.title',
+        subtitle: 'imports.subtitle',
+      },
     ],
   },
   {

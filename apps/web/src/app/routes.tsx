@@ -22,6 +22,7 @@ import { NearExpiryPage } from '../features/stock/NearExpiryPage';
 import { ReorderPointsPage } from '../features/stock/ReorderPointsPage';
 import { DestructionsPage } from '../features/stock/DestructionsPage';
 import { DocumentsPage } from '../features/compliance/DocumentsPage';
+import { ImportsPage } from '../features/imports/ImportsPage';
 import { QualityReviewPage } from '../features/quality/QualityReviewPage';
 import { ReceivingPage } from '../features/quality/ReceivingPage';
 import { PortalApp } from '../features/portal/PortalApp';
@@ -133,6 +134,7 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/reorder', permission: 'inventory.read', element: <ReorderPointsPage /> },
   { path: '/destructions', permission: 'inventory.read', element: <DestructionsPage /> },
   { path: '/documents', permission: 'tenant.read', element: <DocumentsPage /> },
+  { path: '/imports', permission: 'products.read', element: <ImportsPage /> },
   { path: '/orders', permission: 'orders.manage', element: <OrderDeskPage /> },
   { path: '/pricing', permission: 'pricing.read', element: <PricingPage /> },
   { path: '/accounting', permission: 'purchasing.read', element: <InvoiceIntakePage /> },
