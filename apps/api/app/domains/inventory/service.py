@@ -23,6 +23,7 @@ from app.domains.inventory.gates import (
     evaluate,
     gated_availability,
     location_failures,
+    rejected_on_sale_shelf,
 )
 from app.domains.inventory.models import (
     Batch,
@@ -296,6 +297,28 @@ class AvailabilityService:
             product.storage_class,
             today,
         )
+        if rejected_on_sale_shelf(verdict, location.location_type):
+            # Checked before the ordinary mapping because the gate reports
+            # the batch's own state first, and the batch's state on its own
+            # is no one's job: a rejected lot in the returns bay is exactly
+            # where it should be. What makes it urgent is the shelf.
+            await self.actions.raise_action(
+                tenant_id=tenant_id,
+                trigger=ActionTrigger.BATCH_UNRELEASED_IN_SELLABLE_LOCATION,
+                dedupe_key=f"rejected-on-shelf:{batch.id}:{location.id}",
+                title=(
+                    f"{product.commercial_name}: lot refusé {batch.batch_number} "
+                    f"en zone de préparation {location.location_code}"
+                ),
+                description=(
+                    f"{balance.quantity} unités d'un lot refusé par le pharmacien se trouvent "
+                    f"sur un emplacement d'où l'on prépare les commandes. La vente est "
+                    f"bloquée, mais une préparation manuelle ne l'est pas."
+                ),
+                source_type="batch",
+                source_id=batch.id,
+            )
+            return
         trigger_code = FAILURE_TRIGGERS.get(verdict.reason) if verdict.reason else None
         if trigger_code is None:
             return
@@ -1202,6 +1225,12 @@ class InventoryService:
         )
         self.session.add_all([outgoing, incoming])
         await self.session.flush()
+        # A transfer carried availability across with the boxes, whatever
+        # the destination was: sellable stock moved into quarantine stayed
+        # sellable, and cold-chain stock moved into a dry aisle raised
+        # nothing. Put-away already re-runs the gate; a transfer is the same
+        # physical act by another name.
+        await self.availability.recompute_batch(tenant_id, batch.id)
         await self._record(tenant_id, AuditActionCode.INVENTORY_TRANSFERRED, group_id)
         return InventoryOperationResult(
             [

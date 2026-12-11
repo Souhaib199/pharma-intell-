@@ -10,10 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mixins import utc_now
+from app.domains.actions.service import ActionService
+from app.domains.actions.triggers import ActionTrigger
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, ProductStatus
 from app.domains.credit_control.models import CreditOrderOverride, CustomerCreditHold
+from app.domains.credit_control.service import customer_exposure
 from app.domains.fulfillment.models import Fulfillment
 from app.domains.inventory.models import (
     Batch,
@@ -518,6 +521,7 @@ class OrderService:
         record.order.confirmed_at = utc_now()
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.ORDER_CONFIRMED, order_id)
+        await self._raise_if_over_credit_limit(tenant_id, record)
         await self._notify(
             tenant_id,
             "order.confirmed",
@@ -537,6 +541,40 @@ class OrderService:
             NotificationSeverity.SUCCESS,
         )
         return await self.get_order(tenant_id, order_id)
+
+    async def _raise_if_over_credit_limit(self, tenant_id: UUID, record: OrderRecord) -> None:
+        """Tell the comptable when a confirmed order takes a customer past their limit.
+
+        It does not refuse the order. Whether going over the limit should
+        stop the sale, and who may let it through, is the business's call;
+        the credit hold already exists for when the answer is "stop".
+        """
+        limit = record.pharmacy.credit_limit
+        if limit is None:
+            return
+        before = await customer_exposure(
+            self.session, tenant_id, record.pharmacy.id, exclude_order_id=record.order.id
+        )
+        after = before + record.order.grand_total
+        if after <= limit:
+            return
+        actions = ActionService(self.session, self.actor_user_id, notifications=self.notifications)
+        name = record.pharmacy.trade_name or record.pharmacy.legal_name
+        await actions.raise_action(
+            tenant_id=tenant_id,
+            trigger=ActionTrigger.CREDIT_LIMIT_EXCEEDED,
+            dedupe_key=f"credit-limit:{record.order.id}",
+            title=(
+                f"{name} : la commande {record.order.order_number} porte l'encours à "
+                f"{after} {record.order.currency_code}, au-delà du plafond de {limit}"
+            ),
+            description=(
+                f"Encours avant la commande : {before}. Commande : {record.order.grand_total}. "
+                f"La commande est confirmée; décider s'il faut la retenir ou bloquer le client."
+            ),
+            source_type="sales_order",
+            source_id=record.order.id,
+        )
 
     async def _credit_hold_blocks(self, tenant_id: UUID, order_id: UUID, pharmacy_id: UUID) -> bool:
         hold = await self.session.scalar(

@@ -9,6 +9,9 @@ class PaymentTermsUpdate(BaseModel):
     payment_term_days: int | None = Field(default=None, ge=0, le=365)
     grace_period_days: int | None = Field(default=None, ge=0, le=365)
     payment_terms_enabled: bool | None = None
+    #: Customer terms only. Sending null clears the limit; leaving the field
+    #: out leaves it as it was.
+    credit_limit: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
 
 
 class ContactAttemptCreate(BaseModel):
@@ -47,6 +50,7 @@ class TermsRead(BaseModel):
     grace_period_days: int
     payment_terms_enabled: bool
     source: str
+    credit_limit: Decimal | None = None
 
 
 class ReceivableRead(BaseModel):

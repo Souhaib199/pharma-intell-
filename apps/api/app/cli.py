@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import getpass
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from pydantic import ValidationError
 from sqlalchemy import delete, or_, select
@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.db.session import create_db_engine, create_session_factory
 from app.db.tenancy import platform_scope, tenant_scope
 from app.domains.actions.service import ActionService
+from app.domains.actions.sweeps import run_detection_sweeps
 from app.domains.auth.models import AuthSession
 from app.domains.communications.models import CommunicationDelivery
 from app.domains.orders.sweep import DEFAULT_HOLD_HOURS, release_stale_reservations
@@ -44,7 +45,42 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_HOLD_HOURS,
         help="How long a confirmed order may hold stock without being picked.",
     )
+    commands.add_parser(
+        "detect-actions",
+        help="Raise Actions for lapsed certificates and overdue invoices. Run daily.",
+    )
     return parser
+
+
+async def _detect_actions() -> int:
+    """Raise the Actions that a date, not a person, makes true.
+
+    Run once a day. Safe to run more often: every Action is deduplicated, so
+    a second run the same day raises nothing new.
+    """
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is required for maintenance.")
+    engine = create_db_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    today = date.today()
+    certificates = payments = 0
+    try:
+        async with session_factory() as session:
+            async with platform_scope(session):
+                tenant_ids = list(await session.scalars(select(Tenant.id)))
+            for tenant_id in tenant_ids:
+                async with tenant_scope(session, tenant_id):
+                    counts = await run_detection_sweeps(
+                        session, tenant_id, ActionService(session), today
+                    )
+                certificates += counts.certificates_expired
+                payments += counts.payments_overdue
+            await session.commit()
+    finally:
+        await engine.dispose()
+    print(f"detect-actions: certificates_expired={certificates} payments_overdue={payments}")
+    return 0
 
 
 async def _release_stale_reservations(args: argparse.Namespace) -> int:
@@ -188,6 +224,8 @@ def main() -> int:
     args = _parser().parse_args()
     if args.command == "release-stale-reservations":
         return asyncio.run(_release_stale_reservations(args))
+    if args.command == "detect-actions":
+        return asyncio.run(_detect_actions())
     if args.command != "create-tenant-admin":
         try:
             return asyncio.run(_cleanup(args))

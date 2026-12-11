@@ -7069,6 +7069,8 @@ export interface components {
     };
     /** PaymentTermsUpdate */
     PaymentTermsUpdate: {
+      /** Credit Limit */
+      credit_limit?: number | string | null;
       /** Grace Period Days */
       grace_period_days?: number | null;
       /** Payment Term Days */
@@ -10607,6 +10609,8 @@ export interface components {
     TenantStatus: 'active' | 'inactive';
     /** TermsRead */
     TermsRead: {
+      /** Credit Limit */
+      credit_limit?: string | null;
       /** Grace Period Days */
       grace_period_days: number;
       /** Payment Term Days */
