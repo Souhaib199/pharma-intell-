@@ -46,11 +46,15 @@ WRITE = {
     ImportKind.CATALOGUE: PermissionCode.PRODUCTS_MANAGE,
     ImportKind.OPENING_STOCK: PermissionCode.INVENTORY_ADJUST,
     ImportKind.OPENING_RECEIVABLES: PermissionCode.INVOICES_MANAGE,
+    ImportKind.PHARMACIES: PermissionCode.PHARMACIES_MANAGE,
+    ImportKind.SUPPLIERS: PermissionCode.SUPPLIERS_MANAGE,
 }
 READ = {
     ImportKind.CATALOGUE: PermissionCode.PRODUCTS_READ,
     ImportKind.OPENING_STOCK: PermissionCode.INVENTORY_READ,
     ImportKind.OPENING_RECEIVABLES: PermissionCode.INVOICES_READ,
+    ImportKind.PHARMACIES: PermissionCode.PHARMACIES_READ,
+    ImportKind.SUPPLIERS: PermissionCode.SUPPLIERS_READ,
 }
 
 
