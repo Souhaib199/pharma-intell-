@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.customer_segments.models import EntitlementState, UnlockMetric, WorkspaceType
 
@@ -42,6 +42,8 @@ class EntitlementRuleRead(BaseModel):
 
 
 class WorkspaceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     pharmacy_id: UUID | None
     workspace_type: WorkspaceType
