@@ -299,7 +299,12 @@ class ProductRead(BaseModel):
     registration_reference: str | None
     storage_class: StorageClass
     status: ProductStatus
+    #: Overrides the company's pharmacy shelf time; null means its default.
+    pharmacy_shelf_days: int | None = None
     supplier_count: int = 0
+    #: Units across every depot, and those of them free to sell.
+    stock_units: int = 0
+    available_units: int = 0
     created_at: datetime
     updated_at: datetime
 
