@@ -446,6 +446,23 @@ export interface paths {
     patch: operations['update_user_api_v1_admin_users__user_id__patch'];
     trace?: never;
   };
+  '/api/v1/admin/users/{user_id}/mfa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Reset User Mfa */
+    delete: operations['reset_user_mfa_api_v1_admin_users__user_id__mfa_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users/{user_id}/roles': {
     parameters: {
       query?: never;
@@ -526,6 +543,94 @@ export interface paths {
     get: operations['me_api_v1_auth_me_get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mfa Status */
+    get: operations['mfa_status_api_v1_auth_mfa_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirm Mfa */
+    post: operations['confirm_mfa_api_v1_auth_mfa_confirm_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/disable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Disable Mfa */
+    post: operations['disable_mfa_api_v1_auth_mfa_disable_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/enrolment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Begin Mfa
+     * @description The only time the secret and the recovery codes are ever shown.
+     */
+    post: operations['begin_mfa_api_v1_auth_mfa_enrolment_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Change Password */
+    post: operations['change_password_api_v1_auth_password_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4974,6 +5079,10 @@ export interface components {
       | 'user.updated'
       | 'user.activated'
       | 'user.deactivated'
+      | 'user.password_changed'
+      | 'user.mfa_enabled'
+      | 'user.mfa_disabled'
+      | 'user.mfa_reset'
       | 'role.created'
       | 'role.updated'
       | 'role.activated'
@@ -7230,6 +7339,8 @@ export interface components {
        * Format: email
        */
       email: string;
+      /** Mfa Code */
+      mfa_code?: string | null;
       /** Password */
       password: string;
     };
@@ -7353,6 +7464,31 @@ export interface components {
       requested_rate: string;
       /** Selling Price */
       selling_price: string;
+    };
+    /** MfaCode */
+    MfaCode: {
+      /** Code */
+      code: string;
+    };
+    /** MfaEnrolmentRead */
+    MfaEnrolmentRead: {
+      /** Otpauth Uri */
+      otpauth_uri: string;
+      /** Recovery Codes */
+      recovery_codes: string[];
+      /** Secret */
+      secret: string;
+    };
+    /** MfaStatusRead */
+    MfaStatusRead: {
+      /** Available */
+      available: boolean;
+      /** Enabled */
+      enabled: boolean;
+      /** Recovery Codes Left */
+      recovery_codes_left: number;
+      /** Required */
+      required: boolean;
     };
     /**
      * MovementType
@@ -7838,6 +7974,13 @@ export interface components {
       tax_id?: string | null;
       /** Taxation Article */
       taxation_article?: string | null;
+    };
+    /** PasswordChange */
+    PasswordChange: {
+      /** Current Password */
+      current_password: string;
+      /** New Password */
+      new_password: string;
     };
     /** PaymentAllocationCreate */
     PaymentAllocationCreate: {
@@ -13121,6 +13264,39 @@ export interface operations {
       };
     };
   };
+  reset_user_mfa_api_v1_admin_users__user_id__mfa_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: boolean;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   list_user_roles_api_v1_admin_users__user_id__roles_get: {
     parameters: {
       query?: never;
@@ -13287,6 +13463,151 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AuthenticatedUserRead'];
+        };
+      };
+    };
+  };
+  mfa_status_api_v1_auth_mfa_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MfaStatusRead'];
+        };
+      };
+    };
+  };
+  confirm_mfa_api_v1_auth_mfa_confirm_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaCode'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  disable_mfa_api_v1_auth_mfa_disable_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaCode'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  begin_mfa_api_v1_auth_mfa_enrolment_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MfaEnrolmentRead'];
+        };
+      };
+    };
+  };
+  change_password_api_v1_auth_password_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasswordChange'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: number;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

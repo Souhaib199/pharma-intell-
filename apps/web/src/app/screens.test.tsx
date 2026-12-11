@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+/**
+ * The settings screens, rendered whole: shell, menu and page, in every
+ * language, against answers shaped like the server's. This cannot judge how
+ * a screen looks; it catches the screen that crashes, the button that is
+ * missing and the label that shows its translation key instead of words.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+
+import i18n, { applyLanguage, type Language } from '../lib/i18n';
+import { AuthProvider } from '../features/auth/AuthProvider';
+import { AppRoutes } from './routes';
+
+const TENANT = '00000000-0000-0000-0000-000000000001';
+const ME = {
+  id: '00000000-0000-0000-0000-0000000000aa',
+  tenant_id: TENANT,
+  email: 'admin@example.test',
+  first_name: 'Demo',
+  last_name: 'Admin',
+  is_active: true,
+  permissions: [
+    'users.read',
+    'users.manage',
+    'roles.read',
+    'warehouses.read',
+    'warehouses.manage',
+    'audit.read',
+    'tenant.read',
+  ],
+};
+const DEPOT = {
+  id: '00000000-0000-0000-0000-0000000000d1',
+  tenant_id: TENANT,
+  warehouse_code: 'ALG-01',
+  name: 'Dépôt Alger',
+  status: 'active',
+  country_code: 'DZ',
+  region_code: null,
+  city: null,
+  address: null,
+  location_count: 1,
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+};
+const LOCATION = {
+  id: '00000000-0000-0000-0000-0000000000e1',
+  tenant_id: TENANT,
+  warehouse_id: DEPOT.id,
+  location_code: 'COLD-A1',
+  name: 'Chambre froide',
+  location_type: 'storage',
+  temperature_class: 'refrigerated',
+  secure: false,
+  status: 'active',
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+};
+const EVENT = {
+  id: '00000000-0000-0000-0000-0000000000f1',
+  tenant_id: TENANT,
+  actor_user_id: ME.id,
+  action_code: 'user.mfa_enabled',
+  target_type: 'user',
+  target_id: ME.id,
+  request_id: 'r',
+  occurred_at: '2026-12-11T09:30:00Z',
+  metadata: {},
+};
+const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
+
+const ANSWERS: [RegExp, unknown][] = [
+  [/\/admin\/users\/[^/]+\/mfa$/, { removed: true }],
+  [/\/auth\/me$/, ME],
+  [/\/auth\/mfa$/, { available: true, enabled: false, required: true, recovery_codes_left: 0 }],
+  [
+    /\/auth\/mfa\/enrolment$/,
+    {
+      secret: 'JBSWY3DPEHPK3PXP',
+      otpauth_uri: 'otpauth://totp/MedixOS:admin%40example.test?secret=JBSWY3DPEHPK3PXP',
+      recovery_codes: Array.from({ length: 10 }, (_, i) => `code-${i}`),
+    },
+  ],
+  [/\/warehouses\/[^/]+\/locations/, page([LOCATION])],
+  [/\/warehouses/, page([DEPOT])],
+  [/\/admin\/audit-events/, page([EVENT])],
+  [
+    /\/admin\/users/,
+    page([
+      {
+        id: ME.id,
+        tenant_id: TENANT,
+        email: ME.email,
+        first_name: ME.first_name,
+        last_name: ME.last_name,
+        status: 'active',
+        created_at: '2026-12-11T08:00:00Z',
+        updated_at: '2026-12-11T08:00:00Z',
+      },
+      {
+        id: '00000000-0000-0000-0000-0000000000bb',
+        tenant_id: TENANT,
+        email: 'pharmacist@example.test',
+        first_name: 'Demo',
+        last_name: 'Pharmacist',
+        status: 'active',
+        created_at: '2026-12-11T08:00:00Z',
+        updated_at: '2026-12-11T08:00:00Z',
+      },
+    ]),
+  ],
+  [/\/admin\/roles/, page([])],
+  [/\/actions\/summary/, { open: 0, overdue: 0 }],
+];
+
+function answer(url: string): Response {
+  const path = url.split('?')[0];
+  const hit = ANSWERS.find(([pattern]) => pattern.test(path));
+  return new Response(JSON.stringify(hit ? hit[1] : {}), {
+    status: hit ? 200 : 404,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+async function open(path: string, lang: Language) {
+  applyLanguage(lang);
+  await act(() => i18n.changeLanguage(lang));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** A translation key on screen means a label nobody wrote. */
+function rawKeys(): string[] {
+  const text = document.body.textContent ?? '';
+  return text.match(/\b(account|admin|audit|depots|auth|nav|common)\.[a-z_]+\b/g) ?? [];
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => Promise.resolve(answer(url))),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const LANGS: Language[] = ['ar', 'fr', 'en'];
+
+describe.each(LANGS)('settings screens in %s', (lang) => {
+  const t = (key: string, options: Record<string, unknown> = {}) =>
+    i18n.getFixedT(lang)(key, options);
+
+  it('shows the depots with their locations', async () => {
+    await open('/settings/depots', lang);
+    expect(await screen.findByText('ALG-01')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: t('depots.locations_button', { count: 1 }) }),
+    );
+    expect(await screen.findByText('COLD-A1')).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('shows the audit log in words', async () => {
+    await open('/settings/audit', lang);
+    expect(
+      await screen.findByText(`${t('audit.subject_user')} · ${t('audit.verb_mfa_enabled')}`),
+    ).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('opens the account page from the name in the menu and walks through two-step set-up', async () => {
+    await open('/settings/users', lang);
+    await screen.findByText('admin@example.test');
+    // Offered for the colleague only: on your own account it would sign you out.
+    expect(screen.getAllByRole('button', { name: t('admin.mfa_reset') })).toHaveLength(1);
+    fireEvent.click(screen.getAllByTitle(t('account.page_title'))[0]);
+    expect(await screen.findByText(t('account.password_title'))).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: t('account.mfa_turn_on') }));
+    expect(await screen.findByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
+    expect(screen.getByText('code-9')).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('account.mfa_confirm') })).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('has a menu button for phones that opens the settings', async () => {
+    await open('/settings/depots', lang);
+    await screen.findByText('ALG-01');
+    fireEvent.click(screen.getByRole('button', { name: t('nav.open_menu') }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: new RegExp(t('nav.audit')) }).length).toBe(2),
+    );
+  });
+
+  it("lets an administrator reset someone else's two-step sign-in, after asking", async () => {
+    await open('/settings/users', lang);
+    await screen.findByText('pharmacist@example.test');
+    const [reset] = screen.getAllByRole('button', { name: t('admin.mfa_reset') });
+    fireEvent.click(reset);
+    fireEvent.click(screen.getByRole('button', { name: t('admin.mfa_reset_confirm') }));
+    expect(await screen.findByText(t('admin.mfa_reset_done'))).toBeTruthy();
+  });
+
+  it('asks for the code at sign-in when the account has two-step on', async () => {
+    let tries = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ error: { code: 'unauthenticated', message: '' } }), {
+              status: 401,
+            }),
+          );
+        }
+        if (url.endsWith('/auth/login')) {
+          tries += 1;
+          return Promise.resolve(
+            tries === 1
+              ? new Response(JSON.stringify({ error: { code: 'mfa_required', message: '' } }), {
+                  status: 401,
+                })
+              : new Response(JSON.stringify(ME), { status: 200 }),
+          );
+        }
+        return Promise.resolve(answer(url));
+      }),
+    );
+    await open('/login', lang);
+    fireEvent.change(await screen.findByLabelText(t('auth.email')), {
+      target: { value: 'admin@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText(t('auth.password')), {
+      target: { value: 'a-long-passphrase' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('auth.sign_in') }));
+    const code = await screen.findByLabelText(t('auth.mfa_code'));
+    fireEvent.change(code, { target: { value: '123 456' } });
+    fireEvent.click(screen.getByRole('button', { name: t('auth.sign_in') }));
+    await waitFor(() => expect(tries).toBe(2));
+    const sent = (vi.mocked(fetch).mock.calls as [string, RequestInit][])
+      .filter(([url]) => url.endsWith('/auth/login'))
+      .map(([, init]) => JSON.parse(String(init.body)) as Record<string, string>);
+    expect(sent[0].mfa_code).toBeUndefined();
+    expect(sent[1].mfa_code).toBe('123456');
+  });
+});

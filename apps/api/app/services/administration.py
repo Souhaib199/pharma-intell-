@@ -3,12 +3,13 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.domains.audit.actions import AuditActionCode
+from app.domains.auth.mfa_models import UserMfaRecoveryCode, UserMfaSecret
 from app.domains.auth.models import UserCredential
 from app.domains.rbac.models import Permission, Role, RolePermission, RoleStatus, UserRole
 from app.domains.rbac.permissions import (
@@ -178,6 +179,32 @@ class AdministrationService:
         if user is None:
             raise AdministrationNotFound
         return user
+
+    async def reset_user_mfa(self, tenant_id: UUID, user_id: UUID) -> bool:
+        """Remove someone's second factor so they can set it up again.
+
+        For a lost phone with the recovery codes gone too. Their sessions are
+        closed, so whoever holds the old phone is signed out as well. Returns
+        whether there was a second factor to remove; with none, nothing
+        happens and nobody is signed out.
+        """
+        user = await self.get_user(tenant_id, user_id)
+        removed = await self.session.execute(
+            delete(UserMfaSecret).where(UserMfaSecret.user_id == user.id)
+        )
+        await self.session.execute(
+            delete(UserMfaRecoveryCode).where(UserMfaRecoveryCode.user_id == user.id)
+        )
+        if not removed.rowcount:
+            return False
+        await self.authentication.revoke_all_sessions_for_user(user.id)
+        await self._record(
+            tenant_id=tenant_id,
+            action_code=AuditActionCode.USER_MFA_RESET,
+            target_type="user",
+            target_id=user.id,
+        )
+        return True
 
     async def list_user_roles(self, tenant_id: UUID, user_id: UUID) -> list[tuple[Role, list[str]]]:
         await self.get_user(tenant_id, user_id)

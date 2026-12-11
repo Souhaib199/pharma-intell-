@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api/client';
 
 import { AppShell } from './AppShell';
+import { AccountPage } from '../features/account/AccountPage';
 import { AuditPage } from '../features/admin/AuditPage';
 import { CompanyPage } from '../features/admin/CompanyPage';
 import { DepotsPage } from '../features/admin/DepotsPage';
@@ -55,6 +56,12 @@ function useOverdueCount(): number {
   return (data as { overdue?: number } | undefined)?.overdue ?? 0;
 }
 
+const ACCOUNT_SCREEN = {
+  path: '/account',
+  title: 'account.page_title',
+  subtitle: 'account.page_subtitle',
+} as const;
+
 /**
  * The shell around every staff screen.
  *
@@ -64,7 +71,8 @@ function useOverdueCount(): number {
 function Workspace({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const screen = screenAt(pathname);
+  // The account page belongs to everyone, so it is not in the nav table.
+  const screen = pathname === ACCOUNT_SCREEN.path ? ACCOUNT_SCREEN : screenAt(pathname);
   const overdue = useOverdueCount();
 
   return (
@@ -170,6 +178,14 @@ export function AppRoutes() {
 
       <Route element={<RequireAuth />}>
         <Route path="/" element={<Landing />} />
+        <Route
+          path={ACCOUNT_SCREEN.path}
+          element={
+            <Workspace>
+              <AccountPage />
+            </Workspace>
+          }
+        />
         {/* Documents open outside the workspace shell: the rail, the
             masthead and the nav have no business on a page whose only job
             is to become paper. */}

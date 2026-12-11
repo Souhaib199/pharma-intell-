@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     password_hash_salt_len: int = 16
     password_min_length: int = 12
     password_max_length: int = 1024
+    #: Encrypts each person's two-step sign-in secret at rest. Without it the
+    #: app still runs, but nobody can turn two-step sign-in on.
+    mfa_encryption_key: str | None = None
     auth_throttle_enabled: bool = True
     auth_throttle_fail_closed: bool = True
     auth_throttle_key_secret: str | None = None

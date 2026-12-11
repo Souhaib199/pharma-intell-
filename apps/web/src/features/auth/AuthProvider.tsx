@@ -20,7 +20,8 @@ export type AuthState =
 type AuthContextValue = {
   state: AuthState;
   /** Resolves on success; throws ApiError so the form can show the reason. */
-  signIn: (email: string, password: string) => Promise<Session>;
+  /** `mfaCode` is sent only on the second try, once the server asked for it. */
+  signIn: (email: string, password: string, mfaCode?: string) => Promise<Session>;
   signOut: () => Promise<void>;
 };
 
@@ -61,10 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, mfaCode?: string) => {
     const user = await api.post<Parameters<typeof toSession>[0]>('/api/v1/auth/login', {
       email,
       password,
+      ...(mfaCode ? { mfa_code: mfaCode } : {}),
     });
     const session = toSession(user);
     setState({ status: 'authenticated', session });

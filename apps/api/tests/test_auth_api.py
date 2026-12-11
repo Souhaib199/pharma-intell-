@@ -47,6 +47,9 @@ class StubAuthenticationService:
     async def resolve_permissions(self, user: User) -> frozenset[str]:
         return self.permissions
 
+    async def second_factor_enabled(self, user_id) -> bool:
+        return False
+
     async def create_session(self, user_id):
         return (
             AuthSession(

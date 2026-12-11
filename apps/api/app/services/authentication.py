@@ -84,6 +84,17 @@ class AuthenticationService:
 
         return user
 
+    async def second_factor_enabled(self, user_id: UUID) -> bool:
+        from app.services.account import mfa_enabled
+
+        return await mfa_enabled(self.session, user_id)
+
+    async def verify_second_factor(self, user_id: UUID, code: str) -> None:
+        """Check and spend a code; raises MfaError or MfaUnavailable."""
+        from app.services.account import mfa_service
+
+        await mfa_service(self.session, self.settings).verify(user_id, code)
+
     async def create_session(self, user_id: UUID) -> tuple[AuthSession, str]:
         raw_token = secrets.token_urlsafe(SESSION_TOKEN_BYTES)
         session = AuthSession(
