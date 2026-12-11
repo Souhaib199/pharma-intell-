@@ -386,6 +386,30 @@ export interface paths {
     patch: operations['update_current_tenant_api_v1_admin_tenant_patch'];
     trace?: never;
   };
+  '/api/v1/admin/tenant/identity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Tenant Identity */
+    get: operations['get_tenant_identity_api_v1_admin_tenant_identity_get'];
+    /**
+     * Replace Tenant Identity
+     * @description The company's own details for invoices, replaced as a whole.
+     *
+     *     Until this existed nothing could set them, so every invoice went out
+     *     with the seller's registry numbers blank.
+     */
+    put: operations['replace_tenant_identity_api_v1_admin_tenant_identity_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users': {
     parameters: {
       query?: never;
@@ -4779,6 +4803,80 @@ export interface components {
       permission_codes?: string[] | null;
       status?: components['schemas']['RoleStatus'] | null;
     };
+    /**
+     * AdminTenantIdentity
+     * @description What the company prints about itself on invoices and delivery notes.
+     *
+     *     Sent whole, like the paper form it replaces: a field left empty is
+     *     cleared. Nothing here is checked against an official format; the
+     *     registry numbers are stored exactly as typed, trimmed, because a wrong
+     *     guess at their shape would refuse a real number.
+     */
+    'AdminTenantIdentity-Input': {
+      /** Activity Nature */
+      activity_nature?: string | null;
+      /** Bank Account Number */
+      bank_account_number?: string | null;
+      /** Bank Name */
+      bank_name?: string | null;
+      /** Business Email */
+      business_email?: string | null;
+      /** Business Fax */
+      business_fax?: string | null;
+      /** Business Phone */
+      business_phone?: string | null;
+      /** Legal Form */
+      legal_form?: string | null;
+      /** Postal Address */
+      postal_address?: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Share Capital */
+      share_capital?: number | string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
+    };
+    /**
+     * AdminTenantIdentity
+     * @description What the company prints about itself on invoices and delivery notes.
+     *
+     *     Sent whole, like the paper form it replaces: a field left empty is
+     *     cleared. Nothing here is checked against an official format; the
+     *     registry numbers are stored exactly as typed, trimmed, because a wrong
+     *     guess at their shape would refuse a real number.
+     */
+    'AdminTenantIdentity-Output': {
+      /** Activity Nature */
+      activity_nature?: string | null;
+      /** Bank Account Number */
+      bank_account_number?: string | null;
+      /** Bank Name */
+      bank_name?: string | null;
+      /** Business Email */
+      business_email?: string | null;
+      /** Business Fax */
+      business_fax?: string | null;
+      /** Business Phone */
+      business_phone?: string | null;
+      /** Legal Form */
+      legal_form?: string | null;
+      /** Postal Address */
+      postal_address?: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Share Capital */
+      share_capital?: string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
+    };
     /** AdminTenantUpdate */
     AdminTenantUpdate: {
       /** Country Code */
@@ -4871,6 +4969,7 @@ export interface components {
      */
     AuditActionCode:
       | 'tenant.updated'
+      | 'tenant.identity_updated'
       | 'user.created'
       | 'user.updated'
       | 'user.activated'
@@ -12823,6 +12922,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TenantRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_tenant_identity_api_v1_admin_tenant_identity_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminTenantIdentity-Output'];
+        };
+      };
+    };
+  };
+  replace_tenant_identity_api_v1_admin_tenant_identity_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminTenantIdentity-Input'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminTenantIdentity-Output'];
         };
       };
       /** @description Validation Error */

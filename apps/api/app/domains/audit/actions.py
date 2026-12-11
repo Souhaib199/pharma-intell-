@@ -3,6 +3,7 @@ from enum import StrEnum
 
 class AuditActionCode(StrEnum):
     TENANT_UPDATED = "tenant.updated"
+    TENANT_IDENTITY_UPDATED = "tenant.identity_updated"
     USER_CREATED = "user.created"
     USER_UPDATED = "user.updated"
     USER_ACTIVATED = "user.activated"

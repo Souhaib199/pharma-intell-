@@ -146,6 +146,32 @@ export const NAV: readonly NavGroup[] = [
       },
     ],
   },
+  {
+    section: 'nav.section_admin',
+    items: [
+      {
+        key: 'nav.company',
+        path: '/settings/company',
+        permission: 'tenant.read',
+        title: 'admin.company_title',
+        subtitle: 'admin.company_subtitle',
+      },
+      {
+        key: 'nav.users',
+        path: '/settings/users',
+        permission: 'users.read',
+        title: 'admin.users_page_title',
+        subtitle: 'admin.users_page_subtitle',
+      },
+      {
+        key: 'nav.roles',
+        path: '/settings/roles',
+        permission: 'roles.read',
+        title: 'admin.roles_page_title',
+        subtitle: 'admin.roles_page_subtitle',
+      },
+    ],
+  },
 ];
 
 /** Every screen, flat. The rail groups them; the router does not care. */

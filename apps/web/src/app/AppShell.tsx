@@ -18,6 +18,9 @@ import {
   PackageCheck,
   PackagePlus,
   ShoppingCart,
+  Building2,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
@@ -40,6 +43,9 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.pricing': Tags,
   'nav.accounting': Banknote,
   'nav.owner': LayoutDashboard,
+  'nav.company': Building2,
+  'nav.users': Users,
+  'nav.roles': ShieldCheck,
 };
 
 function BrandMark({ className }: { className?: string }) {
