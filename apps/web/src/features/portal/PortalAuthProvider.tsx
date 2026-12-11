@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ApiError, api, onSessionLost } from '../../lib/api/client';
+import { ApiError, api, onSessionLost, setCsrfToken } from '../../lib/api/client';
 import { toPortalSession, type PortalSession } from './portal-session';
 
 export type PortalAuthState =
@@ -28,6 +28,9 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const me = await api.get('/api/v1/portal/me');
+        // Kept in memory and sent as X-CSRF-Token: a proxy may have dropped
+        // the portal CSRF cookie, as it did the staff one.
+        if (!cancelled) setCsrfToken('portal', me.csrf_token);
         if (!cancelled) setState({ status: 'authenticated', session: toPortalSession(me) });
       } catch (error) {
         if (cancelled) return;
@@ -44,6 +47,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSessionLost(() => {
+        setCsrfToken('portal', null);
         setState((current) => (current.status === 'loading' ? current : { status: 'anonymous' }));
       }),
     [],
@@ -54,6 +58,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
+    setCsrfToken('portal', me.csrf_token);
     const session = toPortalSession(me);
     setState({ status: 'authenticated', session });
     return session;
@@ -64,6 +69,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
       token,
       password,
     });
+    setCsrfToken('portal', me.csrf_token);
     const session = toPortalSession(me);
     setState({ status: 'authenticated', session });
     return session;
@@ -75,6 +81,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ending the local session regardless: see AuthProvider.
     }
+    setCsrfToken('portal', null);
     setState({ status: 'anonymous' });
   }, []);
 

@@ -30,6 +30,7 @@ type PortalMeRead = {
   email: string;
   role: string;
   capabilities?: string[] | null;
+  csrf_token?: string | null;
 };
 
 export function toPortalSession(payload: PortalMeRead): PortalSession {
