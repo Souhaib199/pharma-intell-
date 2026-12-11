@@ -29,6 +29,10 @@ import { ReorderPointsPage } from '../features/stock/ReorderPointsPage';
 import { DestructionsPage } from '../features/stock/DestructionsPage';
 import { DocumentsPage } from '../features/compliance/DocumentsPage';
 import { ImportsPage } from '../features/imports/ImportsPage';
+import { PharmaciesPage } from '../features/parties/PharmaciesPage';
+import { PharmacyPage } from '../features/parties/PharmacyPage';
+import { SupplierPage } from '../features/parties/SupplierPage';
+import { SuppliersPage } from '../features/parties/SuppliersPage';
 import { ProductPage } from '../features/products/ProductPage';
 import { ProductsPage } from '../features/products/ProductsPage';
 import { QualityReviewPage } from '../features/quality/QualityReviewPage';
@@ -152,6 +156,14 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/products', permission: 'products.read', element: <ProductsPage /> },
   { path: '/products/:productId', permission: 'products.read', element: <ProductPage /> },
   { path: '/imports', permission: 'products.read', element: <ImportsPage /> },
+  { path: '/pharmacies', permission: 'pharmacies.read', element: <PharmaciesPage /> },
+  {
+    path: '/pharmacies/:pharmacyId',
+    permission: 'pharmacies.read',
+    element: <PharmacyPage />,
+  },
+  { path: '/suppliers', permission: 'suppliers.read', element: <SuppliersPage /> },
+  { path: '/suppliers/:supplierId', permission: 'suppliers.read', element: <SupplierPage /> },
   { path: '/orders', permission: 'orders.manage', element: <OrderDeskPage /> },
   { path: '/pricing', permission: 'pricing.read', element: <PricingPage /> },
   { path: '/accounting', permission: 'purchasing.read', element: <InvoiceIntakePage /> },

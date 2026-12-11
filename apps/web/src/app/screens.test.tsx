@@ -37,6 +37,13 @@ const ME = {
     'quality.read',
     'quality.manage',
     'quality.release',
+    'pharmacies.read',
+    'pharmacies.manage',
+    'suppliers.read',
+    'suppliers.manage',
+    'finance.credit_control.read',
+    'finance.credit_control.terms',
+    'portal.access.manage',
   ],
   csrf_token: 'token-from-the-session',
 };
@@ -165,6 +172,52 @@ const LOT = {
   units_sellable_after_release: 40,
   units_held_after_release: 0,
 };
+const PHARMACY = {
+  id: '00000000-0000-0000-0000-0000000000f1',
+  tenant_id: TENANT,
+  customer_code: 'TEST-PH-01',
+  legal_name: 'TEST Pharmacie du Centre',
+  trade_name: null,
+  status: 'active',
+  region_code: '16',
+  region_name: 'Alger',
+  locality: 'Bab Ezzouar',
+  postal_address: null,
+  business_phone: '0000 00 00 00',
+  business_email: null,
+  legal_form: null,
+  register_number: null,
+  tax_id: null,
+  statistical_id: null,
+  taxation_article: null,
+  pharmacist_licence_number: null,
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+};
+const SUPPLIER = {
+  id: '00000000-0000-0000-0000-0000000000f2',
+  tenant_id: TENANT,
+  supplier_code: 'TEST-SUP-01',
+  legal_name: 'TEST Laboratoire',
+  display_name: null,
+  status: 'active',
+  country_code: 'DZ',
+  business_phone: null,
+  business_email: null,
+  address: null,
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+};
+const INVITATION = {
+  id: '00000000-0000-0000-0000-0000000000f3',
+  email: 'buyer@example.test',
+  role: 'buyer',
+  expires_at: '2026-12-18T08:00:00Z',
+  accepted_at: null,
+  revoked_at: null,
+  created_at: '2026-12-11T08:00:00Z',
+  invitation_url: 'http://localhost:5174/portal/activate?token=abc',
+};
 const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
 
 const ANSWERS: [RegExp, unknown][] = [
@@ -208,6 +261,23 @@ const ANSWERS: [RegExp, unknown][] = [
     ]),
   ],
   [/\/admin\/roles/, page([])],
+  [/\/portal-access\/invitations$/, INVITATION],
+  [/\/portal-access$/, { invitations: [INVITATION], members: [] }],
+  [
+    /\/credit-control\/customers\/[^/]+\/terms$/,
+    {
+      payment_term_days: 45,
+      grace_period_days: 10,
+      payment_terms_enabled: true,
+      source: 'tenant',
+      credit_limit: null,
+    },
+  ],
+  [/\/v1\/pharmacies\/[^/]+$/, PHARMACY],
+  [/\/v1\/pharmacies$/, page([PHARMACY])],
+  [/\/v1\/suppliers\/[^/]+\/products$/, [PRODUCT]],
+  [/\/v1\/suppliers\/[^/]+$/, SUPPLIER],
+  [/\/v1\/suppliers$/, page([SUPPLIER])],
   [
     /\/products\/[^/]+\/suppliers$/,
     [
@@ -257,7 +327,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -363,6 +433,76 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
       generic_name: null,
       storage_class: 'ambient',
     });
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('lists the pharmacies and shows which cannot be invoiced yet', async () => {
+    await open('/pharmacies', lang);
+    expect(await screen.findByText('TEST Pharmacie du Centre')).toBeTruthy();
+    const short = `${t('parties.nif_short')} + ${t('parties.rc_short')}`;
+    expect(screen.getByText(t('parties.missing', { what: short }))).toBeTruthy();
+    fireEvent.click(screen.getByText('TEST Pharmacie du Centre'));
+    expect(await screen.findByText(t('parties.missing_hint', { what: short }))).toBeTruthy();
+    expect(screen.getByText(t('parties.legal_title'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: t('parties.tab_credit') }));
+    expect(await screen.findByText(t('parties.terms_company'))).toBeTruthy();
+    expect(screen.getByText(t('parties.days', { count: 45 }))).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('adds a pharmacy with its legal numbers', async () => {
+    await open('/pharmacies', lang);
+    fireEvent.click(await screen.findByRole('button', { name: t('parties.add_pharmacy') }));
+    fireEvent.change(screen.getByLabelText(new RegExp(t('parties.customer_code'))), {
+      target: { value: 'test-ph-02' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(t('parties.legal_name'))), {
+      target: { value: 'TEST Pharmacie Nouvelle' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(t('parties.nif').replace(/[()]/g, '.'))), {
+      target: { value: ' 000000000000000 ' },
+    });
+    const submit = screen
+      .getAllByRole('button', { name: t('parties.add_pharmacy') })
+      .find((button) => (button as HTMLButtonElement).type === 'submit');
+    fireEvent.click(submit!);
+    await waitFor(() =>
+      expect(
+        (vi.mocked(fetch).mock.calls as [string, RequestInit][]).some(
+          ([url, request]) => url.endsWith('/api/v1/pharmacies') && request?.method === 'POST',
+        ),
+      ).toBe(true),
+    );
+    const [, init] = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+      ([url, request]) => url.endsWith('/api/v1/pharmacies') && request?.method === 'POST',
+    )!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      customer_code: 'TEST-PH-02',
+      legal_name: 'TEST Pharmacie Nouvelle',
+      tax_id: '000000000000000',
+    });
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('invites someone to the portal and shows the link to copy', async () => {
+    await open(`/pharmacies/${PHARMACY.id}`, lang);
+    fireEvent.click(await screen.findByRole('tab', { name: t('parties.tab_portal') }));
+    fireEvent.change(await screen.findByLabelText(new RegExp(t('parties.email'))), {
+      target: { value: 'buyer@example.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('parties.invite') }));
+    expect(await screen.findByText(t('parties.invite_ready'))).toBeTruthy();
+    // Built on the address the app is open at, not the server's setting.
+    expect(screen.getByText(`${window.location.origin}/portal/activate?token=abc`)).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('lists the suppliers and opens one with its products', async () => {
+    await open('/suppliers', lang);
+    expect(await screen.findByText('TEST Laboratoire')).toBeTruthy();
+    fireEvent.click(screen.getByText('TEST Laboratoire'));
+    expect(await screen.findByText(t('parties.supplier_products'))).toBeTruthy();
+    expect(await screen.findByText('Amoxil')).toBeTruthy();
     expect(rawKeys()).toEqual([]);
   });
 
