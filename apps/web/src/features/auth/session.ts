@@ -71,6 +71,20 @@ export const NAV: readonly NavGroup[] = [
         title: 'quality.review_title',
         subtitle: 'quality.review_subtitle',
       },
+      {
+        key: 'nav.near_expiry',
+        path: '/near-expiry',
+        permission: 'inventory.read',
+        title: 'stock.near_expiry_title',
+        subtitle: 'stock.near_expiry_subtitle',
+      },
+      {
+        key: 'nav.reorder',
+        path: '/reorder',
+        permission: 'inventory.read',
+        title: 'stock.reorder_title',
+        subtitle: 'stock.reorder_subtitle',
+      },
     ],
   },
   {

@@ -7,11 +7,13 @@ import {
   Boxes,
   ClipboardCheck,
   Globe,
+  Hourglass,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Tags,
   PackageCheck,
+  PackagePlus,
   ShoppingCart,
 } from 'lucide-react';
 
@@ -26,6 +28,8 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.warehouse': Boxes,
   'nav.actions': ListChecks,
   'nav.quality': ClipboardCheck,
+  'nav.near_expiry': Hourglass,
+  'nav.reorder': PackagePlus,
   'nav.orders': ShoppingCart,
   'nav.pricing': Tags,
   'nav.accounting': Banknote,
