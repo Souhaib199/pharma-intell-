@@ -1,6 +1,7 @@
 """API contracts for tenant-administrator operations."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
@@ -56,6 +57,61 @@ class AdminTenantUpdate(BaseModel):
         ):
             raise ValueError("At least one tenant field must be provided for update.")
         return self
+
+
+class AdminTenantIdentity(BaseModel):
+    """What the company prints about itself on invoices and delivery notes.
+
+    Sent whole, like the paper form it replaces: a field left empty is
+    cleared. Nothing here is checked against an official format; the
+    registry numbers are stored exactly as typed, trimmed, because a wrong
+    guess at their shape would refuse a real number.
+    """
+
+    legal_form: str | None = Field(default=None, max_length=80)
+    activity_nature: str | None = Field(default=None, max_length=160)
+    share_capital: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    register_number: str | None = Field(default=None, max_length=40)
+    tax_id: str | None = Field(default=None, max_length=32)
+    statistical_id: str | None = Field(default=None, max_length=32)
+    taxation_article: str | None = Field(default=None, max_length=40)
+    postal_address: str | None = Field(default=None, max_length=500)
+    business_phone: str | None = Field(default=None, max_length=32)
+    business_fax: str | None = Field(default=None, max_length=32)
+    business_email: EmailStr | None = Field(default=None, max_length=320)
+    bank_name: str | None = Field(default=None, max_length=160)
+    bank_account_number: str | None = Field(default=None, max_length=40)
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @field_validator(
+        "legal_form",
+        "activity_nature",
+        "register_number",
+        "tax_id",
+        "statistical_id",
+        "taxation_article",
+        "postal_address",
+        "business_phone",
+        "business_fax",
+        "business_email",
+        "bank_name",
+        "bank_account_number",
+        mode="before",
+    )
+    @classmethod
+    def empty_is_cleared(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @field_validator("share_capital", mode="before")
+    @classmethod
+    def empty_capital_is_cleared(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class AdminUserCreate(BaseModel):

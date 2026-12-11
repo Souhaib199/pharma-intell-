@@ -32,6 +32,7 @@ from app.schemas.admin import (
     AdminPermissionRead,
     AdminRoleCreate,
     AdminRoleUpdate,
+    AdminTenantIdentity,
     AdminTenantUpdate,
     AdminUserCreate,
     AdminUserUpdate,
@@ -121,6 +122,25 @@ class AdministrationService:
             target_id=tenant_id,
         )
         return updated
+
+    async def update_tenant_identity(self, tenant_id: UUID, data: AdminTenantIdentity) -> Tenant:
+        tenant = await self.get_tenant(tenant_id)
+        changed = False
+        for name, value in data.model_dump().items():
+            if getattr(tenant, name) != value:
+                setattr(tenant, name, value)
+                changed = True
+        if changed:
+            await self.session.flush()
+            # That it changed, never the values: a bank account number has
+            # no business in an audit trail that more people read.
+            await self._record(
+                tenant_id=tenant_id,
+                action_code=AuditActionCode.TENANT_IDENTITY_UPDATED,
+                target_type="tenant",
+                target_id=tenant_id,
+            )
+        return tenant
 
     async def create_user(self, tenant_id: UUID, data: AdminUserCreate) -> User:
         validate_new_password(data.password, self.settings)

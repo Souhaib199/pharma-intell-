@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Banknote,
   Boxes,
@@ -13,17 +13,24 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Menu,
+  X,
   Tags,
   Trash2,
   PackageCheck,
   PackagePlus,
   ShoppingCart,
+  Building2,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
 import { LANGUAGES, type Language, applyLanguage } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { fullName, initials, visibleNav } from '../features/auth/session';
+
+type NavGroups = ReturnType<typeof visibleNav>;
 
 /** Icons sit here rather than in the nav table: routing should not import art. */
 const ICONS: Record<string, typeof Boxes> = {
@@ -40,6 +47,9 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.pricing': Tags,
   'nav.accounting': Banknote,
   'nav.owner': LayoutDashboard,
+  'nav.company': Building2,
+  'nav.users': Users,
+  'nav.roles': ShieldCheck,
 };
 
 function BrandMark({ className }: { className?: string }) {
@@ -126,6 +136,129 @@ function AccountBlock() {
   );
 }
 
+/**
+ * Only screens this account holds. An administrator sees everything here and
+ * still cannot order medicines: ordering lives in the portal realm, behind a
+ * login they do not have.
+ */
+function NavList({ groups, badges }: { groups: NavGroups; badges?: Record<string, number> }) {
+  const { t } = useTranslation();
+  return (
+    <nav className="flex-1 overflow-y-auto px-3 py-2">
+      {groups.map((group) => (
+        <div key={group.section} className="mb-5">
+          {/* Sentence case, not tracked-out capitals: this is a label,
+              not an ornament. */}
+          <p className="px-2.5 pb-1.5 text-[0.6875rem] font-medium text-white/35">
+            {t(group.section)}
+          </p>
+          <ul className="space-y-px">
+            {group.items.map((item) => {
+              const Icon = ICONS[item.key] ?? Boxes;
+              const badge = badges?.[item.key];
+              return (
+                <li key={item.key}>
+                  <NavLink
+                    to={item.path}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-2.5 rounded-md px-2.5 py-[0.4375rem] text-[0.8125rem]',
+                        isActive
+                          ? 'bg-white/10 font-medium text-white'
+                          : 'text-white/60 hover:bg-white/5 hover:text-white/90',
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
+                          className={cn('size-4 shrink-0', isActive && 'text-brand-400')}
+                          aria-hidden
+                        />
+                        <span className="truncate">{t(item.key)}</span>
+                        {badge ? (
+                          <span className="ms-auto rounded bg-sev-critical px-1.5 text-[0.6875rem] font-semibold text-white tabular-nums">
+                            <bdi>{badge}</bdi>
+                          </span>
+                        ) : null}
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The same menu for screens narrower than the rail. Without it a phone showed
+ * one page and no way to any other, or out.
+ */
+function MobileMenu({ groups, badges }: { groups: NavGroups; badges?: Record<string, number> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+
+  // Following a link closes the menu, and so does Escape.
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('nav.open_menu')}
+        aria-expanded={open}
+        className="grid size-9 shrink-0 place-items-center rounded-lg text-white/80 ring-1 ring-white/15 hover:bg-white/10 hover:text-white lg:hidden"
+      >
+        <Menu className="size-5" aria-hidden />
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <button
+            type="button"
+            aria-label={t('nav.close_menu')}
+            onClick={() => setOpen(false)}
+            className="absolute inset-0 bg-navy-950/60"
+          />
+          <aside className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-navy-950 shadow-xl">
+            <div className="flex h-16 items-center gap-2.5 px-5">
+              <BrandMark />
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-white">
+                {t('app.name')}
+              </p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={t('nav.close_menu')}
+                className="grid size-8 place-items-center rounded-md text-white/60 hover:bg-white/10 hover:text-white"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+            <NavList groups={groups} badges={badges} />
+            <div className="p-3">
+              <AccountBlock />
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function AppShell({
   children,
   title,
@@ -159,56 +292,7 @@ export function AppShell({
           </p>
         </div>
 
-        {/* Only screens this account holds. An administrator sees everything
-            here and still cannot order medicines: ordering lives in the
-            portal realm, behind a login they do not have. */}
-        <nav className="flex-1 overflow-y-auto px-3 py-2">
-          {groups.map((group) => (
-            <div key={group.section} className="mb-5">
-              {/* Sentence case, not tracked-out capitals: this is a label,
-                  not an ornament. */}
-              <p className="px-2.5 pb-1.5 text-[0.6875rem] font-medium text-white/35">
-                {t(group.section)}
-              </p>
-              <ul className="space-y-px">
-                {group.items.map((item) => {
-                  const Icon = ICONS[item.key] ?? Boxes;
-                  const badge = badges?.[item.key];
-                  return (
-                    <li key={item.key}>
-                      <NavLink
-                        to={item.path}
-                        className={({ isActive }) =>
-                          cn(
-                            'flex items-center gap-2.5 rounded-md px-2.5 py-[0.4375rem] text-[0.8125rem]',
-                            isActive
-                              ? 'bg-white/10 font-medium text-white'
-                              : 'text-white/60 hover:bg-white/5 hover:text-white/90',
-                          )
-                        }
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <Icon
-                              className={cn('size-4 shrink-0', isActive && 'text-brand-400')}
-                              aria-hidden
-                            />
-                            <span className="truncate">{t(item.key)}</span>
-                            {badge ? (
-                              <span className="ms-auto rounded bg-sev-critical px-1.5 text-[0.6875rem] font-semibold text-white tabular-nums">
-                                <bdi>{badge}</bdi>
-                              </span>
-                            ) : null}
-                          </>
-                        )}
-                      </NavLink>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        <NavList groups={groups} badges={badges} />
 
         <div className="p-3">
           <AccountBlock />
@@ -219,9 +303,7 @@ export function AppShell({
         {/* The masthead carries the rail's navy across the top, so the page
             has one anchor instead of a floating white header. */}
         <header className="flex min-h-16 shrink-0 items-center gap-4 bg-navy-950 px-5 py-3">
-          <div className="flex items-center gap-2 lg:hidden">
-            <BrandMark />
-          </div>
+          <MobileMenu groups={groups} badges={badges} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight text-white">{title}</h1>
             {subtitle ? <p className="truncate text-xs text-white/50">{subtitle}</p> : null}
