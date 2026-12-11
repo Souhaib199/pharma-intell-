@@ -1060,6 +1060,75 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/inventory/destructions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Stock Destructions */
+    get: operations['list_stock_destructions_api_v1_inventory_destructions_get'];
+    put?: never;
+    /** Request Stock Destruction */
+    post: operations['request_stock_destruction_api_v1_inventory_destructions_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/destructions/{destruction_id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve Stock Destruction */
+    post: operations['approve_stock_destruction_api_v1_inventory_destructions__destruction_id__approve_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/destructions/{destruction_id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Stock Destruction */
+    post: operations['cancel_stock_destruction_api_v1_inventory_destructions__destruction_id__cancel_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/destructions/{destruction_id}/destroyed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record Stock Destroyed */
+    post: operations['record_stock_destroyed_api_v1_inventory_destructions__destruction_id__destroyed_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/inventory/movements': {
     parameters: {
       query?: never;
@@ -4653,6 +4722,10 @@ export interface components {
       | 'inventory.transferred'
       | 'inventory.near_expiry_settings_changed'
       | 'inventory.reorder_point_changed'
+      | 'inventory.destruction_requested'
+      | 'inventory.destruction_approved'
+      | 'inventory.destruction_recorded'
+      | 'inventory.destruction_cancelled'
       | 'price.created'
       | 'price.updated'
       | 'price.deleted'
@@ -5555,6 +5628,134 @@ export interface components {
       /** Vehicle Id */
       vehicle_id?: string | null;
     };
+    /** DestructionCancel */
+    DestructionCancel: {
+      /** Reason */
+      reason: string;
+    };
+    /** DestructionRead */
+    DestructionRead: {
+      /** Approved At */
+      approved_at: string | null;
+      /** Approved By */
+      approved_by: string | null;
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Batch Number */
+      batch_number: string;
+      /** Cancellation Reason */
+      cancellation_reason: string | null;
+      /** Cancelled At */
+      cancelled_at: string | null;
+      /** Cancelled By */
+      cancelled_by: string | null;
+      /** Carried Out By */
+      carried_out_by: string | null;
+      /** Certificate Reference */
+      certificate_reference: string | null;
+      /** Destroyed At */
+      destroyed_at: string | null;
+      /** Destroyed By */
+      destroyed_by: string | null;
+      /** Destruction Date */
+      destruction_date: string | null;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Location Code */
+      location_code: string;
+      /**
+       * Location Id
+       * Format: uuid
+       */
+      location_id: string;
+      /** Notes */
+      notes: string | null;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Quantity */
+      quantity: number;
+      reason: components['schemas']['DestructionReason'];
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+      /**
+       * Requested By
+       * Format: uuid
+       */
+      requested_by: string;
+      status: components['schemas']['DestructionStatus'];
+      /** Stock Movement Id */
+      stock_movement_id: string | null;
+      /** Unit Cost */
+      unit_cost: string | null;
+      /** Warehouse Code */
+      warehouse_code: string;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+      /** Written Off Value */
+      written_off_value: string | null;
+    };
+    /**
+     * DestructionReason
+     * @enum {string}
+     */
+    DestructionReason: 'expired' | 'rejected' | 'damaged' | 'recalled' | 'other';
+    /** DestructionRecordCreate */
+    DestructionRecordCreate: {
+      /** Carried Out By */
+      carried_out_by?: string | null;
+      /** Certificate Reference */
+      certificate_reference: string;
+      /**
+       * Destruction Date
+       * Format: date
+       */
+      destruction_date: string;
+    };
+    /** DestructionRequestCreate */
+    DestructionRequestCreate: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /**
+       * Location Id
+       * Format: uuid
+       */
+      location_id: string;
+      /** Notes */
+      notes?: string | null;
+      /** Quantity */
+      quantity: number;
+      reason: components['schemas']['DestructionReason'];
+    };
+    /**
+     * DestructionStatus
+     * @enum {string}
+     */
+    DestructionStatus: 'requested' | 'approved' | 'destroyed' | 'cancelled';
     /** DispositionCreate */
     DispositionCreate: {
       /** Accepted Quantity */
@@ -6744,7 +6945,8 @@ export interface components {
       | 'return_receipt'
       | 'return_restock_out'
       | 'return_restock_in'
-      | 'supplier_quality_return';
+      | 'supplier_quality_return'
+      | 'destruction';
     /** NearExpiryDiscountRead */
     NearExpiryDiscountRead: {
       /** Discount Rate */
@@ -13711,6 +13913,172 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BatchRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_stock_destructions_api_v1_inventory_destructions_get: {
+    parameters: {
+      query?: {
+        status?: components['schemas']['DestructionStatus'] | null;
+        warehouse_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DestructionRead'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  request_stock_destruction_api_v1_inventory_destructions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DestructionRequestCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DestructionRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  approve_stock_destruction_api_v1_inventory_destructions__destruction_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destruction_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DestructionRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancel_stock_destruction_api_v1_inventory_destructions__destruction_id__cancel_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destruction_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DestructionCancel'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DestructionRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  record_stock_destroyed_api_v1_inventory_destructions__destruction_id__destroyed_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destruction_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DestructionRecordCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DestructionRead'];
         };
       };
       /** @description Validation Error */

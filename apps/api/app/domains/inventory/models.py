@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -11,7 +12,9 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -65,6 +68,7 @@ class MovementType(StrEnum):
     RETURN_RESTOCK_OUT = "return_restock_out"
     RETURN_RESTOCK_IN = "return_restock_in"
     SUPPLIER_QUALITY_RETURN = "supplier_quality_return"
+    DESTRUCTION = "destruction"
 
 
 class Warehouse(IDMixin, TimestampMixin, Base):
@@ -275,7 +279,8 @@ class StockMovement(IDMixin, CreatedAtMixin, Base):
         CheckConstraint(
             "movement_type in ('receipt', 'adjustment_in', 'adjustment_out', "
             "'transfer_in', 'transfer_out', 'order_fulfillment', 'return_receipt', "
-            "'return_restock_out', 'return_restock_in', 'supplier_quality_return')",
+            "'return_restock_out', 'return_restock_in', 'supplier_quality_return', "
+            "'destruction')",
             name="ck_stock_movements_type",
         ),
         CheckConstraint(
@@ -283,7 +288,8 @@ class StockMovement(IDMixin, CreatedAtMixin, Base):
             "'return_receipt', 'return_restock_in') and "
             "source_location_id is null and destination_location_id is not null) or "
             "(movement_type in ('adjustment_out', 'transfer_out', "
-            "'order_fulfillment', 'return_restock_out', 'supplier_quality_return') and "
+            "'order_fulfillment', 'return_restock_out', 'supplier_quality_return', "
+            "'destruction') and "
             "source_location_id is not null and destination_location_id is null))",
             name="ck_stock_movements_location_direction",
         ),
@@ -392,3 +398,158 @@ class ReorderPoint(IDMixin, TimestampMixin, Base):
     #: How much to order when it does, if someone has said. Informational.
     reorder_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+
+
+class DestructionStatus(StrEnum):
+    REQUESTED = "requested"
+    APPROVED = "approved"
+    DESTROYED = "destroyed"
+    CANCELLED = "cancelled"
+
+
+class DestructionReason(StrEnum):
+    EXPIRED = "expired"
+    REJECTED = "rejected"
+    DAMAGED = "damaged"
+    RECALLED = "recalled"
+    OTHER = "other"
+
+
+class StockDestruction(IDMixin, TimestampMixin, Base):
+    """Stock taken out of a depot to be destroyed, from request to proof.
+
+    Expired, rejected and damaged stock has to leave the books as well as the
+    shelf, and the two must agree: an inspector who finds a lot missing from
+    the depot expects a record saying who asked for it to go, who signed it
+    off, when it was destroyed and under which certificate. So the stock only
+    leaves on the last step, through a `destruction` stock movement linked
+    here, and nothing about the record is ever deleted. A request that is
+    abandoned is cancelled, with the reason, and stays.
+
+    The person who signs off cannot be the person who asked, because one
+    person alone should not be able to make stock disappear.
+    """
+
+    __tablename__ = "stock_destructions"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_stock_destructions_quantity_positive"),
+        CheckConstraint(
+            "status in ('requested', 'approved', 'destroyed', 'cancelled')",
+            name="ck_stock_destructions_status",
+        ),
+        CheckConstraint(
+            "reason in ('expired', 'rejected', 'damaged', 'recalled', 'other')",
+            name="ck_stock_destructions_reason",
+        ),
+        CheckConstraint(
+            "reason <> 'other' or notes is not null", name="ck_stock_destructions_other_notes"
+        ),
+        CheckConstraint(
+            "unit_cost is null or unit_cost >= 0", name="ck_stock_destructions_unit_cost"
+        ),
+        CheckConstraint(
+            "(status in ('requested', 'cancelled') and approved_by is null) or "
+            "(approved_by is not null and approved_at is not null "
+            "and approved_by <> requested_by)",
+            name="ck_stock_destructions_approval",
+        ),
+        CheckConstraint(
+            "(status = 'destroyed') = (destroyed_by is not null and destroyed_at is not null "
+            "and destruction_date is not null and certificate_reference is not null "
+            "and stock_movement_id is not null)",
+            name="ck_stock_destructions_destroyed",
+        ),
+        CheckConstraint(
+            "(status = 'cancelled') = (cancelled_by is not null and cancelled_at is not null "
+            "and cancellation_reason is not null)",
+            name="ck_stock_destructions_cancelled",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id"],
+            ["warehouses.tenant_id", "warehouses.id"],
+            name="fk_stock_destructions_tenant_warehouse",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "location_id"],
+            ["stock_locations.tenant_id", "stock_locations.id"],
+            name="fk_stock_destructions_tenant_location",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id", "batch_id"],
+            ["batches.tenant_id", "batches.product_id", "batches.id"],
+            name="fk_stock_destructions_tenant_product_batch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "stock_movement_id"],
+            ["stock_movements.tenant_id", "stock_movements.id"],
+            name="fk_stock_destructions_tenant_movement",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "requested_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_stock_destructions_requester",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "approved_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_stock_destructions_approver",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "destroyed_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_stock_destructions_recorder",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "cancelled_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_stock_destructions_canceller",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_stock_destructions_tenant_id_id"),
+        Index("ix_stock_destructions_tenant_status", "tenant_id", "status"),
+        Index("ix_stock_destructions_tenant_batch", "tenant_id", "batch_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    warehouse_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    location_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(16), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=DestructionStatus.REQUESTED.value
+    )
+    requested_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    approved_by: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    destroyed_by: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The day the stock was physically destroyed, as written on the
+    #: certificate. Often days after it left the depot.
+    destruction_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    #: The reference on the destruction certificate or report, as typed. The
+    #: platform does not define what that document must contain.
+    certificate_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: Who carried it out, for example the disposal contractor. Free text.
+    carried_out_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: What the house paid per unit, from the lot's purchase order, frozen at
+    #: the moment of destruction so the write-off does not move afterwards.
+    #: Empty when the lot came in without a purchase order.
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    stock_movement_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), nullable=True
+    )
+    cancelled_by: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
