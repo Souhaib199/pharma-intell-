@@ -284,6 +284,7 @@ type AuthenticatedUserRead = {
   last_name: string;
   is_active: boolean;
   permissions?: string[] | null;
+  csrf_token?: string | null;
 };
 
 export function toSession(payload: AuthenticatedUserRead): Session {

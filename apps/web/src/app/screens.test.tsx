@@ -31,6 +31,7 @@ const ME = {
     'audit.read',
     'tenant.read',
   ],
+  csrf_token: 'token-from-the-session',
 };
 const DEPOT = {
   id: '00000000-0000-0000-0000-0000000000d1',
@@ -192,6 +193,14 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
     expect(await screen.findByText('JBSW Y3DP EHPK 3PXP')).toBeTruthy();
     expect(screen.getByText('code-9')).toBeTruthy();
     expect(screen.getByRole('button', { name: t('account.mfa_confirm') })).toBeTruthy();
+    // No CSRF cookie exists here, as on a site where the proxy dropped it:
+    // the change still carries the token that came with the session.
+    const enrol = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(([url]) =>
+      url.endsWith('/auth/mfa/enrolment'),
+    );
+    expect((enrol?.[1].headers as Record<string, string>)['X-CSRF-Token']).toBe(
+      'token-from-the-session',
+    );
     expect(rawKeys()).toEqual([]);
   });
 

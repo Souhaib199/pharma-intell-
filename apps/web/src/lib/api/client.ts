@@ -95,6 +95,19 @@ function announceSessionLost(path: string): void {
   for (const listener of sessionLostListeners) listener();
 }
 
+/**
+ * The anti-forgery token the server handed over with the session, kept in
+ * memory. It is derived from the session itself, so it still works when the
+ * CSRF cookie never reached the browser: a proxy in front of the API can pass
+ * on only one of the two cookies a login sets. The cookie stays the fallback.
+ */
+const csrfTokens: Partial<Record<Realm, string>> = {};
+
+export function setCsrfToken(realm: Realm, token: string | null | undefined): void {
+  if (token) csrfTokens[realm] = token;
+  else delete csrfTokens[realm];
+}
+
 function readCookie(name: string): string | null {
   // Cookie names here are fixed literals, so there is nothing to escape.
   const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
@@ -152,7 +165,8 @@ async function request<T>(
 
   // Mutations carry CSRF. The server enforces it; this is the client half.
   if (method !== 'GET') {
-    const token = readCookie(CSRF_COOKIE[realmOf(path)]);
+    const realm = realmOf(path);
+    const token = csrfTokens[realm] ?? readCookie(CSRF_COOKIE[realm]);
     if (token) headers['X-CSRF-Token'] = token;
     // At-least-once delivery means retries. Every mutation is replayable.
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;

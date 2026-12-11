@@ -195,5 +195,18 @@ def generate_csrf_token() -> str:
     return secrets.token_urlsafe(SESSION_TOKEN_BYTES)
 
 
+def csrf_token_for_session(raw_session_token: str) -> str:
+    """The anti-forgery token that belongs to one session.
+
+    Derived from the session rather than stored in a second cookie, so it
+    survives a proxy that passes on only one Set-Cookie header. Another site
+    can neither read the session cookie (http-only) nor this value (it travels
+    only in same-origin JSON), so it still proves the request came from our
+    own page. The prefix keeps it distinct from the stored session hash.
+    """
+
+    return hashlib.sha256(b"csrf:" + raw_session_token.encode("utf-8")).hexdigest()
+
+
 def hash_session_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()

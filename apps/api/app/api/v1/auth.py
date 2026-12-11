@@ -30,6 +30,7 @@ from app.services.account import (
 from app.services.authentication import (
     AuthenticatedContext,
     AuthenticationService,
+    csrf_token_for_session,
     generate_csrf_token,
 )
 from app.services.mfa import MfaError
@@ -117,7 +118,11 @@ async def login(
     _, raw_session_token = await service.create_session(user.id)
     await service.session.commit()
     _set_auth_cookies(response, settings, raw_session_token)
-    return AuthenticatedUserRead.from_user(user, await service.resolve_permissions(user))
+    return AuthenticatedUserRead.from_user(
+        user,
+        await service.resolve_permissions(user),
+        csrf_token=csrf_token_for_session(raw_session_token),
+    )
 
 
 @router.post("/logout")
@@ -136,9 +141,16 @@ async def logout(
 
 @router.get("/me", response_model=AuthenticatedUserRead)
 async def me(
+    request: Request,
     context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthenticatedUserRead:
-    return AuthenticatedUserRead.from_user(context.user, context.actor.permissions)
+    raw_session_token = request.cookies.get(settings.session_cookie_name)
+    return AuthenticatedUserRead.from_user(
+        context.user,
+        context.actor.permissions,
+        csrf_token=csrf_token_for_session(raw_session_token) if raw_session_token else None,
+    )
 
 
 # ------------------------------------------------------------- own account

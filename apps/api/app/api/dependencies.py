@@ -36,7 +36,11 @@ from app.domains.returns.service import ReturnsService
 from app.domains.supplier_quality.service import SupplierQualityService
 from app.services.administration import AdministrationService
 from app.services.audit import AuditService
-from app.services.authentication import AuthenticatedContext, AuthenticationService
+from app.services.authentication import (
+    AuthenticatedContext,
+    AuthenticationService,
+    csrf_token_for_session,
+)
 from app.services.authorization import CurrentActor
 from app.services.deletion import DeletionService
 from app.services.email import get_email_provider
@@ -457,19 +461,33 @@ def require_csrf_token(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
-    """Protect cookie-authenticated state changes with a double-submit token."""
+    """Protect cookie-authenticated state changes.
 
-    if request.cookies.get(settings.session_cookie_name) is None:
+    The header must carry either the token derived from the session (handed to
+    the page in the login and /auth/me responses) or the value of the CSRF
+    cookie. The first does not depend on the browser having kept a second
+    cookie, which a proxy in front of the API may have dropped.
+    """
+
+    session_token = request.cookies.get(settings.session_cookie_name)
+    if session_token is None:
         return
 
-    cookie_token = request.cookies.get(settings.csrf_cookie_name)
     header_token = request.headers.get(settings.csrf_header_name)
-    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
-        raise ApplicationError(
-            code="csrf_failed",
-            message="CSRF validation failed",
-            status_code=HTTPStatus.FORBIDDEN,
-        )
+    cookie_token = request.cookies.get(settings.csrf_cookie_name)
+    if header_token and (
+        hmac.compare_digest(header_token, csrf_token_for_session(session_token))
+        or (cookie_token and hmac.compare_digest(cookie_token, header_token))
+    ):
+        return
+    raise ApplicationError(
+        code="csrf_failed",
+        message="CSRF validation failed",
+        status_code=HTTPStatus.FORBIDDEN,
+        # Which half was missing, so a failure on a deployed site can be told
+        # apart from the server logs or the browser's network tab.
+        details={"header": bool(header_token), "cookie": bool(cookie_token)},
+    )
 
 
 async def require_portal_csrf_token(
