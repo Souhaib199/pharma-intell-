@@ -4,7 +4,8 @@ Most triggers fire at the moment someone acts: a release, a put-away, a
 delivery proof. Two cannot. A certificate expires on a date, and an invoice
 falls overdue on a date, and on that date nobody clicks anything. Without a
 sweep the first anyone hears of either is an inspector or an empty bank
-account.
+account. A lot drifting towards expiry faster than it sells is the same:
+nothing happens on the day it crosses the line.
 
 Each sweep is idempotent through the Action's dedupe key, so running it
 every night raises one Action per problem, not one per night. A problem that
@@ -25,6 +26,7 @@ from app.domains.actions.triggers import ActionTrigger
 from app.domains.credit_control.models import ReceivableGracePeriod
 from app.domains.credit_control.service import ZERO, aging_state, collection_state
 from app.domains.inventory.models import Batch, InventoryBalance
+from app.domains.inventory.near_expiry import raise_near_expiry_actions
 from app.domains.quality.models import QualityCertificate
 from app.domains.receivables.models import Invoice, InvoiceStatus, PaymentAllocation
 
@@ -37,6 +39,7 @@ OPEN_INVOICE_STATUSES = (InvoiceStatus.ISSUED.value, InvoiceStatus.PARTIALLY_PAI
 class SweepCounts:
     certificates_expired: int = 0
     payments_overdue: int = 0
+    near_expiry_at_risk: int = 0
 
 
 async def raise_expired_certificates(
@@ -187,6 +190,7 @@ async def run_detection_sweeps(
     counts = SweepCounts(
         certificates_expired=await raise_expired_certificates(session, tenant_id, actions, today),
         payments_overdue=await raise_overdue_payments(session, tenant_id, actions, today),
+        near_expiry_at_risk=await raise_near_expiry_actions(session, tenant_id, actions, today),
     )
     await session.flush()
     return counts

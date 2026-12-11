@@ -1077,6 +1077,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/inventory/near-expiry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Near Expiry Report */
+    get: operations['near_expiry_report_api_v1_inventory_near_expiry_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/near-expiry/products/{product_id}/shelf-days': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Product Shelf Days */
+    put: operations['set_product_shelf_days_api_v1_inventory_near_expiry_products__product_id__shelf_days_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/near-expiry/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Near Expiry Settings */
+    get: operations['near_expiry_settings_api_v1_inventory_near_expiry_settings_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Near Expiry Settings */
+    patch: operations['update_near_expiry_settings_api_v1_inventory_near_expiry_settings_patch'];
+    trace?: never;
+  };
   '/api/v1/inventory/put-aways': {
     parameters: {
       query?: never;
@@ -4564,6 +4616,7 @@ export interface components {
       | 'inventory.received'
       | 'inventory.adjusted'
       | 'inventory.transferred'
+      | 'inventory.near_expiry_settings_changed'
       | 'price.created'
       | 'price.updated'
       | 'price.deleted'
@@ -6656,6 +6709,161 @@ export interface components {
       | 'return_restock_out'
       | 'return_restock_in'
       | 'supplier_quality_return';
+    /** NearExpiryDiscountRead */
+    NearExpiryDiscountRead: {
+      /** Discount Rate */
+      discount_rate: string;
+      /** Floored */
+      floored: boolean;
+      /** List Price */
+      list_price: string;
+      /** Price */
+      price: string;
+      /** Unit Cost */
+      unit_cost: string;
+    };
+    /** NearExpiryItemRead */
+    NearExpiryItemRead: {
+      /** After Transfers */
+      after_transfers: number;
+      /** At Risk */
+      at_risk: number;
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Batch Number */
+      batch_number: string;
+      /** Claimed By Earlier Lots */
+      claimed_by_earlier_lots: number;
+      /** Days To Expiry */
+      days_to_expiry: number;
+      /** Demand Before Deadline */
+      demand_before_deadline: number;
+      /** Demand Per Day */
+      demand_per_day: string;
+      discount: components['schemas']['NearExpiryDiscountRead'] | null;
+      /** Discount Unavailable */
+      discount_unavailable: string | null;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /** Forecast */
+      forecast: number;
+      /** On Hand */
+      on_hand: number;
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days: number;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Provision Units */
+      provision_units: number;
+      /** Provision Value */
+      provision_value: string | null;
+      /**
+       * Regulated Price Checked
+       * @default false
+       */
+      regulated_price_checked: boolean;
+      /** Reserved */
+      reserved: number;
+      /**
+       * Return Terms Recorded
+       * @default false
+       */
+      return_terms_recorded: boolean;
+      /** Sellable Days */
+      sellable_days: number;
+      /** Supplier Id */
+      supplier_id: string | null;
+      /** Targets */
+      targets: components['schemas']['NearExpiryTargetRead'][];
+      /** Transfers */
+      transfers: components['schemas']['NearExpiryTransferRead'][];
+      /** Unit Cost */
+      unit_cost: string | null;
+      /** Warehouse Code */
+      warehouse_code: string;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+    };
+    /** NearExpiryReportRead */
+    NearExpiryReportRead: {
+      /** Configured */
+      configured: boolean;
+      /** Currency Code */
+      currency_code: string;
+      /**
+       * Evaluated On
+       * Format: date
+       */
+      evaluated_on: string;
+      /** Items */
+      items: components['schemas']['NearExpiryItemRead'][];
+      settings: components['schemas']['NearExpirySettingsRead'];
+    };
+    /** NearExpirySettingsRead */
+    NearExpirySettingsRead: {
+      /** Demand Lookback Days */
+      demand_lookback_days: number | null;
+      /** Missing */
+      missing: string[];
+      /** Near Expiry Review Days */
+      near_expiry_review_days: number | null;
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days: number | null;
+    };
+    /**
+     * NearExpirySettingsUpdate
+     * @description Only the fields sent change; send null to clear one.
+     */
+    NearExpirySettingsUpdate: {
+      /** Demand Lookback Days */
+      demand_lookback_days?: number | null;
+      /** Near Expiry Review Days */
+      near_expiry_review_days?: number | null;
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days?: number | null;
+    };
+    /** NearExpiryTargetRead */
+    NearExpiryTargetRead: {
+      /** Name */
+      name: string;
+      /**
+       * Pharmacy Id
+       * Format: uuid
+       */
+      pharmacy_id: string;
+      /** Quantity Ordered */
+      quantity_ordered: number;
+    };
+    /** NearExpiryTransferRead */
+    NearExpiryTransferRead: {
+      /** Demand Per Day */
+      demand_per_day: string;
+      /** Quantity */
+      quantity: number;
+      /** Room */
+      room: number;
+      /** Warehouse Code */
+      warehouse_code: string;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+    };
     /**
      * NotificationAudience
      * @enum {string}
@@ -8346,6 +8554,21 @@ export interface components {
       quantity: number;
       /** Revenue */
       revenue: string;
+    };
+    /** ProductShelfDaysRead */
+    ProductShelfDaysRead: {
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days: number | null;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+    };
+    /** ProductShelfDaysUpdate */
+    ProductShelfDaysUpdate: {
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days: number | null;
     };
     /**
      * ProductStatus
@@ -13437,6 +13660,114 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StockMovementPage'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  near_expiry_report_api_v1_inventory_near_expiry_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NearExpiryReportRead'];
+        };
+      };
+    };
+  };
+  set_product_shelf_days_api_v1_inventory_near_expiry_products__product_id__shelf_days_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        product_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProductShelfDaysUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProductShelfDaysRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  near_expiry_settings_api_v1_inventory_near_expiry_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NearExpirySettingsRead'];
+        };
+      };
+    };
+  };
+  update_near_expiry_settings_api_v1_inventory_near_expiry_settings_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NearExpirySettingsUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NearExpirySettingsRead'];
         };
       };
       /** @description Validation Error */
