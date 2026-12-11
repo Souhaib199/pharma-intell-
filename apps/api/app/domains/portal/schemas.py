@@ -24,6 +24,14 @@ class PortalInvitationPreview(BaseModel):
     expires_at: datetime | None = None
 
 
+class PortalDepotContact(BaseModel):
+    """What a pharmacy needs before it has an account: whose portal this is,
+    and the number to call. Nothing here is private to the depot."""
+
+    name: str
+    phone: str | None = None
+
+
 class PortalPasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=1, max_length=1024)

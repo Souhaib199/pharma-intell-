@@ -522,5 +522,20 @@
     "print_invoice": "Imprimer la facture",
     "print_labels": "Imprimer les étiquettes",
     "print_note": "Imprimer le bon"
+  },
+  "welcome": {
+    "account_body": "Votre compte est ouvert par le dépôt qui vous livre. Appelez-le et demandez l'accès au portail pour votre officine. Appelez aussi si vous n'arrivez pas à vous connecter.",
+    "account_heading": "Obtenir un compte",
+    "call": "Appeler {{depot}}",
+    "can_1": "Parcourir le catalogue du dépôt et commander ce qui est réellement disponible.",
+    "can_2": "Suivre chaque commande, de la confirmation à la livraison.",
+    "can_3": "Voir, ligne par ligne, ce qui a été commandé, préparé et reçu.",
+    "can_heading": "Ce que vous pouvez y faire",
+    "eyebrow": "Portail officine",
+    "lead": "Ce portail relie votre officine au dépôt qui la livre. Vous y voyez son stock réel et vous suivez chaque commande jusqu'à votre porte.",
+    "no_account": "Pas encore de compte ?",
+    "no_number": "Appelez le dépôt qui vous a envoyé ce lien.",
+    "sign_in": "J'ai un compte, me connecter",
+    "title": "Commandez à votre dépôt depuis votre téléphone"
   }
 }

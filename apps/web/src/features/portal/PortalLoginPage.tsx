@@ -98,6 +98,15 @@ export function PortalLoginPage() {
         </button>
       </form>
 
+      <p className="mt-4 text-center text-[0.8125rem]">
+        <Link
+          to="/portal/welcome"
+          className="font-medium text-brand-700 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-600"
+        >
+          {t('welcome.no_account')}
+        </Link>
+      </p>
+
       <p className="mt-8 border-t border-ink-200 pt-5 text-[0.8125rem] text-ink-500">
         {t('auth.staff_prompt')}{' '}
         <Link
