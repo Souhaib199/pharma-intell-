@@ -34,6 +34,9 @@ const ME = {
     'products.manage',
     'inventory.read',
     'inventory.manage',
+    'quality.read',
+    'quality.manage',
+    'quality.release',
   ],
   csrf_token: 'token-from-the-session',
 };
@@ -119,6 +122,48 @@ const STOCK_ROW = {
   quality_status: 'released',
   expiry_days: 110,
   expiry_bucket: 'over_90_days',
+};
+const LOT = {
+  id: '00000000-0000-0000-0000-0000000000d1',
+  tenant_id: TENANT,
+  product_id: '00000000-0000-0000-0000-0000000000c1',
+  product_code: 'AMOX-500',
+  product_name: 'Amoxil',
+  batch_number: 'LOT-4471',
+  expiry_date: '2027-03-31',
+  quantity: 40,
+  quality_status: 'under_review',
+  inspection_status: 'pending',
+  inspection_count: 1,
+  certificate_count: 0,
+  supplier_name: null,
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+  storage_class: 'ambient',
+  inspections: [
+    {
+      id: '00000000-0000-0000-0000-0000000000e1',
+      test_type: 'appearance',
+      status: 'pending',
+      laboratory_reference: null,
+      test_date: '2026-12-11',
+      result_summary: null,
+    },
+  ],
+  certificates: [],
+  placements: [
+    {
+      location_id: LOCATION.id,
+      location_code: 'A-01',
+      location_name: 'Rayonnage A',
+      quantity: 40,
+      available_quantity: 0,
+      sellable_after_release: true,
+      failures: [],
+    },
+  ],
+  units_sellable_after_release: 40,
+  units_held_after_release: 0,
 };
 const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
 
@@ -212,7 +257,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -346,6 +391,74 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
       { status: 'discontinued' },
       { pharmacy_shelf_days: 45 },
     ]);
+  });
+
+  it('records an inspection result, a new inspection and a certificate on a lot', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init]);
+        const path = url.split('?')[0];
+        if (/\/quality\/batches$/.test(path)) {
+          const waiting = url.includes('quality_status=under_review');
+          return new Response(JSON.stringify(page(waiting ? [LOT] : [])), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (/\/quality\/batches\/[^/]+$/.test(path)) {
+          return new Response(JSON.stringify(LOT), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (init?.method === 'POST' && /\/quality\//.test(path)) {
+          return new Response(JSON.stringify({ id: 'x' }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return answer(url);
+      }),
+    );
+    const sent = (pattern: RegExp) =>
+      calls.filter(([url, init]) => init?.method === 'POST' && pattern.test(url.split('?')[0]));
+
+    await open('/quality', lang);
+    fireEvent.click(await screen.findByRole('button', { name: t('quality.mark_passed') }));
+    await waitFor(() => expect(sent(/\/inspections\/[^/]+\/complete$/)).toHaveLength(1));
+    expect(JSON.parse(String(sent(/\/complete$/)[0][1]!.body))).toEqual({
+      status: 'passed',
+      result_summary: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('quality.add_inspection') }));
+    const addButtons = screen.getAllByRole('button', { name: t('quality.add_inspection') });
+    fireEvent.click(addButtons.find((button) => (button as HTMLButtonElement).type === 'submit')!);
+    await waitFor(() => expect(sent(/\/batches\/[^/]+\/inspections$/)).toHaveLength(1));
+    expect(JSON.parse(String(sent(/\/inspections$/)[0][1]!.body))).toMatchObject({
+      test_type: 'appearance',
+      laboratory_reference: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('quality.upload_certificate') }));
+    fireEvent.change(screen.getByLabelText(new RegExp(t('quality.issuer'))), {
+      target: { value: 'Laboratoire test' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(t('quality.issued_on'))), {
+      target: { value: '2026-12-01' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(t('quality.certificate_file'))), {
+      target: { files: [new File(['%PDF-1.4'], 'coa.pdf', { type: 'application/pdf' })] },
+    });
+    const uploads = screen.getAllByRole('button', { name: t('quality.upload_certificate') });
+    fireEvent.click(uploads.find((button) => (button as HTMLButtonElement).type === 'submit')!);
+    await waitFor(() => expect(sent(/\/certificates$/)).toHaveLength(1));
+    const form = sent(/\/certificates$/)[0][1]!.body as FormData;
+    expect(form.get('certificate_type')).toBe('analysis');
+    expect(form.get('issuing_entity')).toBe('Laboratoire test');
+    expect(form.get('issue_date')).toBe('2026-12-01');
+    expect((form.get('document') as File).name).toBe('coa.pdf');
+    expect(rawKeys()).toEqual([]);
   });
 
   it("lets an administrator reset someone else's two-step sign-in, after asking", async () => {

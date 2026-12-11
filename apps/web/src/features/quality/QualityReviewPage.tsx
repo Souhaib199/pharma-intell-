@@ -17,6 +17,9 @@ import { qty } from '../../lib/format';
 import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
 import { signInErrorMessage } from '../auth/errors';
+import { useSession } from '../auth/AuthProvider';
+import { can } from '../auth/session';
+import { AddInspection, InspectionResult, UploadCertificate } from './QualityForms';
 import { type ApiBatchDetail, type ApiBatchSummary, toQueueRow, toReviewBatch } from './adapters';
 import {
   OPEN_STATUSES,
@@ -152,9 +155,14 @@ export function QualityReviewPage() {
   const { t } = useTranslation();
   const now = useMemo(() => Date.now(), []);
   const queryClient = useQueryClient();
+  const session = useSession();
+  // Release is the pharmacist's; recording tests and papers is anyone in
+  // quality, which the server checks again on every call.
+  const manage = can(session, 'quality.manage');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [adding, setAdding] = useState<'inspection' | 'certificate' | null>(null);
 
   // Two queries rather than one: the endpoint filters on a single status,
   // and fetching unfiltered would let a page of released lots crowd the
@@ -205,6 +213,7 @@ export function QualityReviewPage() {
       if (verb !== 'review') {
         setSelectedId(null);
         setConfirmed(false);
+        setAdding(null);
       }
       await refresh();
     },
@@ -279,6 +288,7 @@ export function QualityReviewPage() {
                 // Confirmation belongs to one lot. Carrying it across would
                 // let a pharmacist sign for a carton they never looked at.
                 setConfirmed(false);
+                setAdding(null);
               }}
             />
           ))}
@@ -335,10 +345,29 @@ export function QualityReviewPage() {
                 <FlaskConical className="size-3.5 text-ink-400" aria-hidden />
                 {t('quality.inspections')}
               </h3>
-              <Button size="sm" variant="ghost">
-                {t('quality.add_inspection')}
-              </Button>
+              {manage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={batch.status !== 'under_review'}
+                  title={batch.status !== 'under_review' ? t('quality.review_first') : undefined}
+                  onClick={() => setAdding(adding === 'inspection' ? null : 'inspection')}
+                >
+                  {t('quality.add_inspection')}
+                </Button>
+              ) : null}
             </header>
+            {adding === 'inspection' && batch.status === 'under_review' ? (
+              <AddInspection
+                batchId={batch.id}
+                onCancel={() => setAdding(null)}
+                onDone={async () => {
+                  setAdding(null);
+                  await refresh();
+                }}
+              />
+            ) : null}
             {batch.inspections.length === 0 ? (
               <p className="px-5 py-6 text-center text-xs text-ink-400">
                 {t('quality.blocked_inspection_pending')}
@@ -374,6 +403,9 @@ export function QualityReviewPage() {
                           <bdi>{item.laboratoryReference}</bdi>
                         </p>
                       ) : null}
+                      {manage && item.status === 'pending' ? (
+                        <InspectionResult inspectionId={item.id} onDone={refresh} />
+                      ) : null}
                     </div>
                   </li>
                 ))}
@@ -387,11 +419,28 @@ export function QualityReviewPage() {
                 <FileCheck2 className="size-3.5 text-ink-400" aria-hidden />
                 {t('quality.certificates')}
               </h3>
-              <Button size="sm" variant="ghost">
-                <Upload className="size-3.5" aria-hidden />
-                {t('quality.upload_certificate')}
-              </Button>
+              {manage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAdding(adding === 'certificate' ? null : 'certificate')}
+                >
+                  <Upload className="size-3.5" aria-hidden />
+                  {t('quality.upload_certificate')}
+                </Button>
+              ) : null}
             </header>
+            {adding === 'certificate' ? (
+              <UploadCertificate
+                batchId={batch.id}
+                onCancel={() => setAdding(null)}
+                onDone={async () => {
+                  setAdding(null);
+                  await refresh();
+                }}
+              />
+            ) : null}
             {batch.certificates.length === 0 ? (
               <p className="px-5 py-6 text-center text-xs text-warn-700">
                 {t('quality.no_certificate')}
