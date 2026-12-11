@@ -18,6 +18,8 @@ import { DeliveryNotePage } from '../features/print/DeliveryNotePage';
 import { InvoicePage } from '../features/print/InvoicePage';
 import { LabelSheetPage } from '../features/print/LabelSheetPage';
 import { PutAwayPage } from '../features/warehouse/PutAwayPage';
+import { NearExpiryPage } from '../features/stock/NearExpiryPage';
+import { ReorderPointsPage } from '../features/stock/ReorderPointsPage';
 import { QualityReviewPage } from '../features/quality/QualityReviewPage';
 import { ReceivingPage } from '../features/quality/ReceivingPage';
 import { PortalApp } from '../features/portal/PortalApp';
@@ -125,6 +127,8 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/warehouse', permission: 'inventory.manage', element: <PutAwayPage /> },
   { path: '/actions', permission: 'actions.read', element: <ActionCenterRoute /> },
   { path: '/quality', permission: 'quality.release', element: <QualityReviewPage /> },
+  { path: '/near-expiry', permission: 'inventory.read', element: <NearExpiryPage /> },
+  { path: '/reorder', permission: 'inventory.read', element: <ReorderPointsPage /> },
   { path: '/orders', permission: 'orders.manage', element: <OrderDeskPage /> },
   { path: '/pricing', permission: 'pricing.read', element: <PricingPage /> },
   { path: '/accounting', permission: 'purchasing.read', element: <InvoiceIntakePage /> },

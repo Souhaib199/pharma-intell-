@@ -143,11 +143,12 @@ function toApiError(status: number, payload: unknown): ApiError {
 async function request<T>(
   method: string,
   path: string,
-  options: { query?: Query; body?: unknown; idempotencyKey?: string } = {},
+  options: { query?: Query; body?: unknown; form?: FormData; idempotencyKey?: string } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
 
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  // A FormData body sets its own multipart Content-Type, boundary included.
+  if (options.body !== undefined && !options.form) headers['Content-Type'] = 'application/json';
 
   // Mutations carry CSRF. The server enforces it; this is the client half.
   if (method !== 'GET') {
@@ -163,7 +164,7 @@ async function request<T>(
       method,
       headers,
       credentials: 'include',
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     });
   } catch {
     // No status to report: the request never reached the server.
@@ -215,6 +216,22 @@ export const api = {
     request<T>('POST', path, { body, idempotencyKey }),
 
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body }),
+
+  put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
+
+  /** `delete` is a reserved word as a property name in some tooling. */
+  remove: <T = void>(path: string) => request<T>('DELETE', path),
+
+  /**
+   * A file, sent as multipart form data. The browser sets the boundary, so
+   * no Content-Type is set here.
+   */
+  upload: <T>(path: string, form: FormData) => request<T>('POST', path, { form }),
 };
+
+/** A full address for a link the browser follows itself, such as a download. */
+export function apiUrl(path: string): string {
+  return `${BASE}${path}`;
+}
 
 export type { paths };
