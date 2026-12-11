@@ -170,6 +170,20 @@ export const NAV: readonly NavGroup[] = [
         title: 'admin.roles_page_title',
         subtitle: 'admin.roles_page_subtitle',
       },
+      {
+        key: 'nav.depots',
+        path: '/settings/depots',
+        permission: 'warehouses.read',
+        title: 'depots.page_title',
+        subtitle: 'depots.page_subtitle',
+      },
+      {
+        key: 'nav.audit',
+        path: '/settings/audit',
+        permission: 'audit.read',
+        title: 'audit.page_title',
+        subtitle: 'audit.page_subtitle',
+      },
     ],
   },
 ];

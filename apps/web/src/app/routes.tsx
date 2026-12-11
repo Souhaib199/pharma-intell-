@@ -5,7 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api/client';
 
 import { AppShell } from './AppShell';
+import { AuditPage } from '../features/admin/AuditPage';
 import { CompanyPage } from '../features/admin/CompanyPage';
+import { DepotsPage } from '../features/admin/DepotsPage';
 import { RolesPage } from '../features/admin/RolesPage';
 import { UsersPage } from '../features/admin/UsersPage';
 import { useAuth } from '../features/auth/AuthProvider';
@@ -145,6 +147,8 @@ const STAFF_SCREENS: readonly { path: string; permission: string; element: React
   { path: '/settings/company', permission: 'tenant.read', element: <CompanyPage /> },
   { path: '/settings/users', permission: 'users.read', element: <UsersPage /> },
   { path: '/settings/roles', permission: 'roles.read', element: <RolesPage /> },
+  { path: '/settings/depots', permission: 'warehouses.read', element: <DepotsPage /> },
+  { path: '/settings/audit', permission: 'audit.read', element: <AuditPage /> },
 ];
 
 /** The printable documents, each behind the permission that reads it. */

@@ -23,6 +23,8 @@ import {
   Building2,
   ShieldCheck,
   Users,
+  Warehouse,
+  ScrollText,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
@@ -50,6 +52,8 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.company': Building2,
   'nav.users': Users,
   'nav.roles': ShieldCheck,
+  'nav.depots': Warehouse,
+  'nav.audit': ScrollText,
 };
 
 function BrandMark({ className }: { className?: string }) {
