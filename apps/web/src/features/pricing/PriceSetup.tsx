@@ -17,7 +17,8 @@ import {
   Input,
   LoadingBlock,
 } from '../../components/ui/primitives';
-import { adminErrorMessage, type Page } from '../admin/admin-data';
+import type { Page } from '../admin/admin-data';
+import { signInErrorMessage } from '../auth/errors';
 import { useSession } from '../auth/AuthProvider';
 import { can } from '../auth/session';
 import { useSearchState } from '../parties/PartyList';
@@ -65,7 +66,7 @@ function RulesForm({ policy, manage }: { policy: ApiPricingPolicy; manage: boole
       queryClient.setQueryData(POLICY_KEY, next);
       await queryClient.invalidateQueries({ queryKey: ['pricing-products'] });
     },
-    onError: (error) => setFailure(adminErrorMessage(error, t)),
+    onError: (error) => setFailure(signInErrorMessage(error, t)),
   });
 
   return (
@@ -232,7 +233,7 @@ function ProductEditor({ row, onDone }: { row: ApiProductPricing; onDone: () => 
       await queryClient.invalidateQueries({ queryKey: ['pricing-products'] });
       onDone();
     },
-    onError: (error) => setFailure(adminErrorMessage(error, t)),
+    onError: (error) => setFailure(signInErrorMessage(error, t)),
   });
 
   return (
@@ -402,7 +403,7 @@ function PriceList({ manage }: { manage: boolean }) {
       ) : query.isError ? (
         <ErrorState
           title={t('common.error_title')}
-          message={adminErrorMessage(query.error, t)}
+          message={signInErrorMessage(query.error, t)}
           onRetry={() => void query.refetch()}
           retryLabel={t('common.retry')}
         />
@@ -493,7 +494,7 @@ export function PriceSetup() {
     return (
       <ErrorState
         title={t('common.error_title')}
-        message={adminErrorMessage(policy.error, t)}
+        message={signInErrorMessage(policy.error, t)}
         onRetry={() => void policy.refetch()}
         retryLabel={t('common.retry')}
       />
