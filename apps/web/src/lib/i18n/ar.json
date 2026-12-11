@@ -26,7 +26,9 @@
     "section_admin": "الإدارة",
     "company": "الشركة",
     "users": "المستخدمون",
-    "roles": "الأدوار"
+    "roles": "الأدوار",
+    "open_menu": "فتح القائمة",
+    "close_menu": "إغلاق القائمة"
   },
   "common": {
     "search": "بحث",
