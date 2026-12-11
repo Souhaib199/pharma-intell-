@@ -443,7 +443,21 @@
     "test_cold_chain": "Cold chain",
     "test_identity": "Identity",
     "upload_certificate": "Upload a certificate",
-    "waiting_days": "Waiting"
+    "waiting_days": "Waiting",
+    "test_type": "Test",
+    "test_date": "Test date",
+    "lab_reference": "Laboratory reference",
+    "result_note": "What was found (optional)",
+    "mark_passed": "Passed",
+    "mark_failed": "Failed",
+    "review_first": "Start the review first",
+    "certificate_type": "Certificate type",
+    "issuer": "Issued by",
+    "certificate_number": "Certificate number",
+    "issued_on": "Issued on",
+    "valid_until": "Valid until",
+    "certificate_file": "File",
+    "certificate_file_hint": "PDF, PNG or JPEG, up to 10 MB."
   },
   "auth": {
     "email": "Email",

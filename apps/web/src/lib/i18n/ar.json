@@ -443,7 +443,21 @@
     "test_cold_chain": "سلسلة التبريد",
     "test_identity": "الهوية",
     "upload_certificate": "رفع شهادة",
-    "waiting_days": "منتظر منذ"
+    "waiting_days": "منتظر منذ",
+    "test_type": "نوع الفحص",
+    "test_date": "تاريخ الفحص",
+    "lab_reference": "مرجع المخبر",
+    "result_note": "ما لوحظ (اختياري)",
+    "mark_passed": "مطابق",
+    "mark_failed": "غير مطابق",
+    "review_first": "ابدأ المراجعة أولاً",
+    "certificate_type": "نوع الشهادة",
+    "issuer": "الجهة المصدرة",
+    "certificate_number": "رقم الشهادة",
+    "issued_on": "تاريخ الإصدار",
+    "valid_until": "صالحة حتى",
+    "certificate_file": "الملف",
+    "certificate_file_hint": "PDF أو PNG أو JPEG، حتى 10 ميغابايت."
   },
   "auth": {
     "email": "البريد الإلكتروني",

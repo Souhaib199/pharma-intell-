@@ -443,7 +443,21 @@
     "test_cold_chain": "Chaîne du froid",
     "test_identity": "Identité",
     "upload_certificate": "Déposer un certificat",
-    "waiting_days": "En attente depuis"
+    "waiting_days": "En attente depuis",
+    "test_type": "Type de contrôle",
+    "test_date": "Date du contrôle",
+    "lab_reference": "Référence du laboratoire",
+    "result_note": "Constat (facultatif)",
+    "mark_passed": "Conforme",
+    "mark_failed": "Non conforme",
+    "review_first": "Commencez d'abord l'examen",
+    "certificate_type": "Type de certificat",
+    "issuer": "Émis par",
+    "certificate_number": "Numéro du certificat",
+    "issued_on": "Date d'émission",
+    "valid_until": "Valable jusqu'au",
+    "certificate_file": "Fichier",
+    "certificate_file_hint": "PDF, PNG ou JPEG, 10 Mo au plus."
   },
   "auth": {
     "email": "E-mail",
