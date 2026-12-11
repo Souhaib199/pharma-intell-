@@ -543,6 +543,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/compliance/documents/{document_id}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download Regulatory Document File */
+    get: operations['download_regulatory_document_file_api_v1_compliance_documents__document_id__file_get'];
+    put?: never;
+    /**
+     * Attach Regulatory Document File
+     * @description Attach the scanned paper. PDF, PNG or JPEG, checked by its content.
+     */
+    post: operations['attach_regulatory_document_file_api_v1_compliance_documents__document_id__file_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/compliance/documents/{document_id}/withdraw': {
     parameters: {
       query?: never;
@@ -4908,6 +4929,7 @@ export interface components {
       | 'compliance.document_recorded'
       | 'compliance.document_updated'
       | 'compliance.document_withdrawn'
+      | 'compliance.document_file_attached'
       | 'import.staged'
       | 'import.committed'
       | 'import.discarded'
@@ -5336,6 +5358,14 @@ export interface components {
       supplier_receipts: {
         [key: string]: unknown;
       }[];
+    };
+    /** Body_attach_regulatory_document_file_api_v1_compliance_documents__document_id__file_post */
+    Body_attach_regulatory_document_file_api_v1_compliance_documents__document_id__file_post: {
+      /**
+       * Document
+       * Format: binary
+       */
+      document: string;
     };
     /** Body_stage_import_api_v1_imports__kind__post */
     Body_stage_import_api_v1_imports__kind__post: {
@@ -10190,6 +10220,8 @@ export interface components {
        * Format: date
        */
       expires_on: string;
+      /** Has File */
+      has_file: boolean;
       /**
        * Id
        * Format: uuid
@@ -10201,6 +10233,8 @@ export interface components {
       notes: string | null;
       /** Notice Days */
       notice_days: number;
+      /** Original Filename */
+      original_filename: string | null;
       /** Reference */
       reference: string | null;
       /** Standing */
@@ -13181,6 +13215,72 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['RegulatoryDocumentUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegulatoryDocumentRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  download_regulatory_document_file_api_v1_compliance_documents__document_id__file_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  attach_regulatory_document_file_api_v1_compliance_documents__document_id__file_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_attach_regulatory_document_file_api_v1_compliance_documents__document_id__file_post'];
       };
     };
     responses: {

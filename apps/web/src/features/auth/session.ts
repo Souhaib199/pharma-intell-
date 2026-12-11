@@ -85,6 +85,20 @@ export const NAV: readonly NavGroup[] = [
         title: 'stock.reorder_title',
         subtitle: 'stock.reorder_subtitle',
       },
+      {
+        key: 'nav.destructions',
+        path: '/destructions',
+        permission: 'inventory.read',
+        title: 'destruction.title',
+        subtitle: 'destruction.subtitle',
+      },
+      {
+        key: 'nav.documents',
+        path: '/documents',
+        permission: 'tenant.read',
+        title: 'documents.title',
+        subtitle: 'documents.subtitle',
+      },
     ],
   },
   {

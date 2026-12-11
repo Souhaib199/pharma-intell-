@@ -124,5 +124,11 @@ class RegulatoryDocument(IDMixin, TimestampMixin, Base):
         PostgreSQLUUID(as_uuid=True), nullable=True
     )
     withdrawn_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: The scanned paper, kept in the same document store as quality
+    #: certificates. All four are empty until a scan is attached.
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    storage_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     updated_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
