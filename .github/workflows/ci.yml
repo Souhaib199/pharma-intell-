@@ -66,9 +66,6 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall app tests alembic
 
-      - name: Run tests
-        run: python -m pytest
-
       # Gate: the schema must build from nothing. The original 40-migration
       # chain could not — migration 0030 put CREATE FUNCTION and CREATE TRIGGER
       # in one prepared statement, which asyncpg rejects. CI never ran
@@ -77,27 +74,29 @@ jobs:
         run: python -m alembic upgrade head
 
       # The application must NOT connect as a superuser: superusers bypass
-      # row-level security entirely, whatever the policies say. Tests run as
-      # the same restricted role production uses.
+      # row-level security entirely, whatever the policies say. The script
+      # takes the password as a quoted psql variable and refuses to run
+      # without it.
       - name: Provision the application database role
         env:
           PGPASSWORD: medix
         run: |
           psql -h localhost -U medix -d medixos_ci -v ON_ERROR_STOP=1 \
+            -v app_password="'ci-app-password'" \
             -f scripts/bootstrap_app_role.sql
-          psql -h localhost -U medix -d medixos_ci -v ON_ERROR_STOP=1 \
-            -c "ALTER ROLE medixos_app PASSWORD 'ci-app-password'"
 
       # Gate: models and migrations must not drift apart.
       - name: Check for schema drift
         run: python -m alembic check
 
-      # Gate: tenant isolation, proved against PostgreSQL as the restricted
-      # role rather than asserted in a docstring.
-      - name: Tenant isolation tests
+      # The whole suite runs as the restricted role production uses, not
+      # only test_rls.py. Four tenant-isolation bugs lived in ordinary paths
+      # (staff sign-in, the portal session, every portal read, provisioning
+      # a tenant) and only showed up under this role.
+      - name: Run tests as the application role
         env:
           DATABASE_URL: postgresql+asyncpg://medixos_app:ci-app-password@localhost:5432/medixos_ci
-        run: python -m pytest tests/test_rls.py -q
+        run: python -m pytest -q
 
       - name: Verify migrations are reversible
         run: |
