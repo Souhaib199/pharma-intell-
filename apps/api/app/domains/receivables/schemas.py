@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domains.receivables.models import InvoiceStatus, PaymentMethod
 
@@ -81,6 +81,11 @@ class InvoicePage(BaseModel):
     total: int
 
 
+class PaymentAllocationCreate(BaseModel):
+    invoice_id: UUID
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+
+
 class PaymentCreate(BaseModel):
     pharmacy_id: UUID
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
@@ -89,6 +94,9 @@ class PaymentCreate(BaseModel):
     payment_date: date = Field(default_factory=date.today)
     external_reference: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=1000)
+    # Applied in the same transaction, so a payment is never left half
+    # allocated because the second of three invoices was refused.
+    allocations: list[PaymentAllocationCreate] = Field(default_factory=list, max_length=100)
 
     @field_validator("currency_code", mode="before")
     @classmethod
@@ -100,10 +108,14 @@ class PaymentCreate(BaseModel):
     def clean_text(cls, value: str | None) -> str | None:
         return _text(value)
 
-
-class PaymentAllocationCreate(BaseModel):
-    invoice_id: UUID
-    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    @model_validator(mode="after")
+    def allocations_fit(self) -> "PaymentCreate":
+        invoices = [item.invoice_id for item in self.allocations]
+        if len(set(invoices)) != len(invoices):
+            raise ValueError("Each invoice can appear only once in a payment's allocations.")
+        if sum((item.amount for item in self.allocations), Decimal("0")) > self.amount:
+            raise ValueError("The allocations add up to more than the payment.")
+        return self
 
 
 class PaymentAllocationRead(BaseModel):

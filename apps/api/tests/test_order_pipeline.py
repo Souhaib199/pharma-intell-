@@ -56,7 +56,7 @@ from app.domains.orders.sweep import release_stale_reservations
 from app.domains.pharmacies.models import Pharmacy
 from app.domains.quality.models import InspectionStatus, QualityInspection
 from app.domains.quality.service import QualityService
-from app.domains.receivables.schemas import InvoiceCreate
+from app.domains.receivables.schemas import InvoiceCreate, PaymentAllocationCreate, PaymentCreate
 from app.domains.receivables.service import ReceivablesConflict, ReceivablesService
 from app.domains.users.models import User
 
@@ -979,3 +979,90 @@ async def test_a_line_with_nothing_on_the_shelf_reads_zero_not_unknown(depot, se
 
     detail = await service.get_order(depot.tenant, record.order.id)
     assert detail.lines[0].available_quantity == 0
+
+
+async def _issued(session, depot, quantity: int):
+    record, _delivery_id = await _to_the_door(depot, session, quantity=quantity)
+    invoice = await _invoice(session, depot, record.order.id)
+    depot.pharmacy.tax_id = "000000000000000"
+    depot.pharmacy.register_number = "00/00-0000000X00"
+    await session.flush()
+    issued = await ReceivablesService(session, actor_user_id=depot.actor).issue_invoice(
+        depot.tenant, invoice.invoice.id
+    )
+    return issued.invoice
+
+
+async def test_a_payment_is_applied_to_its_invoices_in_one_step(depot, session) -> None:
+    """The accountant splits one cheque across a pharmacy's invoices. Either
+    every part lands or none does: a payment half applied leaves a balance
+    that no one can explain."""
+    first = await _issued(session, depot, quantity=10)  # 18,400.00
+    second = await _issued(session, depot, quantity=5)  # 9,200.00
+    receivables = ReceivablesService(session, actor_user_id=depot.actor)
+
+    payment = await receivables.create_payment(
+        depot.tenant,
+        PaymentCreate(
+            pharmacy_id=depot.pharmacy.id,
+            amount=Decimal("20000.00"),
+            currency_code="DZD",
+            payment_method="cheque",
+            external_reference="0000001",
+            allocations=[
+                PaymentAllocationCreate(invoice_id=first.id, amount=Decimal("18400.00")),
+                PaymentAllocationCreate(invoice_id=second.id, amount=Decimal("1600.00")),
+            ],
+        ),
+    )
+    assert payment.payment.amount == Decimal("20000.00")
+    assert len(payment.allocations) == 2
+    # The lists count what they hold, not the one count row.
+    listed = await receivables.list_invoices(depot.tenant, page=1, page_size=25)
+    assert listed.total == 2
+    payments = await receivables.list_payments(depot.tenant, page=1, page_size=25)
+    assert payments.total == 1
+    assert (await receivables.get_invoice(depot.tenant, first.id)).invoice.status == "paid"
+    assert (await receivables.get_invoice(depot.tenant, second.id)).invoice.status == (
+        "partially_paid"
+    )
+
+    before = await session.scalar(text("select count(*) from payments"))
+    with pytest.raises(ReceivablesConflict, match="outstanding"):
+        async with session.begin_nested():
+            await receivables.create_payment(
+                depot.tenant,
+                PaymentCreate(
+                    pharmacy_id=depot.pharmacy.id,
+                    amount=Decimal("9000.00"),
+                    currency_code="DZD",
+                    payment_method="cash",
+                    allocations=[
+                        PaymentAllocationCreate(invoice_id=second.id, amount=Decimal("9000.00"))
+                    ],
+                ),
+            )
+    assert await session.scalar(text("select count(*) from payments")) == before
+
+
+def test_a_payment_cannot_be_applied_beyond_its_amount() -> None:
+    invoice = uuid4()
+    with pytest.raises(ValueError, match="more than the payment"):
+        PaymentCreate(
+            pharmacy_id=uuid4(),
+            amount=Decimal("100.00"),
+            currency_code="DZD",
+            payment_method="cash",
+            allocations=[PaymentAllocationCreate(invoice_id=invoice, amount=Decimal("100.01"))],
+        )
+    with pytest.raises(ValueError, match="only once"):
+        PaymentCreate(
+            pharmacy_id=uuid4(),
+            amount=Decimal("100.00"),
+            currency_code="DZD",
+            payment_method="cash",
+            allocations=[
+                PaymentAllocationCreate(invoice_id=invoice, amount=Decimal("10.00")),
+                PaymentAllocationCreate(invoice_id=invoice, amount=Decimal("10.00")),
+            ],
+        )

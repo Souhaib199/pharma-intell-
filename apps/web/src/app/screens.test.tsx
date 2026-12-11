@@ -48,6 +48,9 @@ const ME = {
     'orders.manage',
     'invoices.read',
     'invoices.manage',
+    'payments.read',
+    'payments.manage',
+    'receivables.read',
     'pricing.read',
     'pricing.manage',
   ],
@@ -387,7 +390,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing|desk)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing|desk|payments)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -742,6 +745,104 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
       lines: [{ product_id: PRODUCT.id, quantity: 3 }],
     });
     expect((await screen.findAllByText('CMD-000123')).length).toBeGreaterThan(0);
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('records a cheque and applies it to the invoice due first', async () => {
+    const balance = {
+      pharmacy_id: PHARMACY.id,
+      pharmacy_code: 'TEST-PH-01',
+      pharmacy_name: 'Pharmacie Test',
+      currency_code: 'DZD',
+      total_invoiced: '1500.00',
+      total_paid: '0.00',
+      outstanding: '1500.00',
+      overdue: '1000.00',
+      open_invoice_count: 2,
+    };
+    const invoice = (id: string, due: string, outstanding: string, overdue: boolean) => ({
+      id,
+      invoice_number: `FAC-${id}`,
+      order_number: `ORD-${id}`,
+      status: 'issued',
+      currency_code: 'DZD',
+      grand_total: outstanding,
+      outstanding,
+      overdue,
+      issue_date: due,
+      due_date: due,
+    });
+    let sent: { amount: string; allocations: { invoice_id: string; amount: string }[] } | null =
+      null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const path = url.split('?')[0];
+        const json = (body: unknown, status = 200) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status }));
+        if (path.endsWith('/receivables/summary')) {
+          return json({
+            currency_code: 'DZD',
+            outstanding: '1500.00',
+            overdue: '1000.00',
+            customers_with_balance: 1,
+            overdue_invoice_count: 1,
+          });
+        }
+        if (path.endsWith('/receivables/customers')) return json(page([balance]));
+        if (path.endsWith('/v1/invoices')) {
+          return json(
+            page([
+              invoice('2', '2027-02-01', '500.00', false),
+              invoice('1', '2026-11-01', '1000.00', true),
+            ]),
+          );
+        }
+        if (path.endsWith('/v1/payments') && init?.method === 'POST') {
+          sent = JSON.parse(String(init.body));
+          return json(
+            {
+              id: 'pay-1',
+              payment_number: 'PAY-2026-000001',
+              amount: '1200.00',
+              amount_unallocated: '0.00',
+              payment_method: 'cheque',
+              payment_date: '2026-12-12',
+              external_reference: null,
+              allocations: [],
+            },
+            201,
+          );
+        }
+        if (path.endsWith('/v1/payments')) return json(page([]));
+        return Promise.resolve(answer(url));
+      }),
+    );
+    await open('/payments', lang);
+    fireEvent.click(await screen.findByRole('button', { name: /Pharmacie Test/ }));
+    fireEvent.change(await screen.findByLabelText(t('payments.amount'), { exact: false }), {
+      target: { value: '1200' },
+    });
+    expect(
+      (screen.getByLabelText(t('payments.apply_amount', { number: 'FAC-1' })) as HTMLInputElement)
+        .value,
+    ).toBe('1000.00');
+    expect(
+      (screen.getByLabelText(t('payments.apply_amount', { number: 'FAC-2' })) as HTMLInputElement)
+        .value,
+    ).toBe('200.00');
+    fireEvent.click(screen.getByRole('button', { name: t('payments.save') }));
+    expect(
+      await screen.findByText(t('payments.saved', { number: 'PAY-2026-000001' })),
+    ).toBeTruthy();
+    expect(sent).toMatchObject({
+      amount: '1200.00',
+      payment_method: 'cheque',
+      allocations: [
+        { invoice_id: '1', amount: '1000.00' },
+        { invoice_id: '2', amount: '200.00' },
+      ],
+    });
     expect(rawKeys()).toEqual([]);
   });
 
