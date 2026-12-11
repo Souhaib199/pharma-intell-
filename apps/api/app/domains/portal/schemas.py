@@ -64,6 +64,9 @@ class PortalMeRead(BaseModel):
     email: str
     role: PortalMembershipRole
     capabilities: list[str]
+    #: Sent back as X-CSRF-Token. Derived from the session, so it does not
+    #: depend on a second cookie surviving the proxy in front of the API.
+    csrf_token: str | None = None
 
 
 class PortalCatalogItem(BaseModel):

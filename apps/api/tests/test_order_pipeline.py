@@ -827,6 +827,31 @@ async def test_a_reprinted_invoice_says_what_the_original_said(depot, session) -
     assert document.buyer.register_number == "16/00-0000001A26"
 
 
+async def test_an_invoice_is_not_issued_without_the_buyers_nif_and_rc(depot, session) -> None:
+    """A blank NIF on an issued invoice is fined at 80% of its amount, so
+    the draft waits until the pharmacy's numbers are typed in, and then
+    carries the numbers as they stand at issue, not as they stood at draft."""
+    record, _delivery_id = await _to_the_door(depot, session, quantity=90)
+    invoice = await _invoice(session, depot, record.order.id)
+    receivables = ReceivablesService(session, actor_user_id=depot.actor)
+
+    with pytest.raises(ReceivablesConflict, match="NIF and RC"):
+        await receivables.issue_invoice(depot.tenant, invoice.invoice.id)
+
+    depot.pharmacy.tax_id = "000000000000000"
+    await session.flush()
+    with pytest.raises(ReceivablesConflict, match="RC before"):
+        await receivables.issue_invoice(depot.tenant, invoice.invoice.id)
+
+    depot.pharmacy.register_number = "00/00-0000000X00"
+    await session.flush()
+    issued = await receivables.issue_invoice(depot.tenant, invoice.invoice.id)
+
+    assert issued.invoice.status == "issued"
+    assert issued.invoice.pharmacy_tax_id_snapshot == "000000000000000"
+    assert issued.invoice.pharmacy_register_number_snapshot == "00/00-0000000X00"
+
+
 async def test_an_invoice_reports_the_mentions_it_cannot_show(depot, session) -> None:
     """The depot in this fixture has typed in none of its papers. Better the
     person at the printer finds out than the customer's accountant."""

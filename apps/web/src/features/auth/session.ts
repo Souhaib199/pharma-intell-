@@ -131,6 +131,20 @@ export const NAV: readonly NavGroup[] = [
         subtitle: 'desk.subtitle',
       },
       {
+        key: 'nav.pharmacies',
+        path: '/pharmacies',
+        permission: 'pharmacies.read',
+        title: 'parties.pharmacies_page_title',
+        subtitle: 'parties.pharmacies_page_subtitle',
+      },
+      {
+        key: 'nav.suppliers',
+        path: '/suppliers',
+        permission: 'suppliers.read',
+        title: 'parties.suppliers_page_title',
+        subtitle: 'parties.suppliers_page_subtitle',
+      },
+      {
         key: 'nav.pricing',
         path: '/pricing',
         permission: 'pricing.read',

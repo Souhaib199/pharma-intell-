@@ -131,3 +131,43 @@ async def test_portal_logout_does_not_use_internal_csrf_cookie() -> None:
 
     assert response.status_code == HTTPStatus.OK
     assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.anyio
+async def test_portal_changes_take_the_token_derived_from_the_portal_session() -> None:
+    """The staff fix, on the pharmacy's side: a proxy that drops the second
+    Set-Cookie must not leave a signed-in pharmacy unable to change anything,
+    and a request with no token at all is still refused."""
+    from app.services.authentication import csrf_token_for_session
+
+    class StubPortalAuthService:
+        class Session:
+            async def commit(self):
+                return None
+
+        session = Session()
+
+        async def revoke_session(self, raw_token):
+            return True
+
+    app = create_app()
+    app.dependency_overrides[get_current_portal_context] = portal_context
+    app.dependency_overrides[get_portal_auth_service] = lambda: StubPortalAuthService()
+    cookies = {"pharma_portal_session": "portal-session"}
+
+    me = await request(app, "GET", "/api/v1/portal/me", cookies=cookies)
+    assert me.json()["csrf_token"] == csrf_token_for_session("portal-session")
+
+    accepted = await request(
+        app,
+        "POST",
+        "/api/v1/portal/logout",
+        cookies=cookies,
+        headers={"X-CSRF-Token": me.json()["csrf_token"]},
+    )
+    assert accepted.status_code == HTTPStatus.OK
+
+    refused = await request(app, "POST", "/api/v1/portal/logout", cookies=cookies)
+    assert refused.status_code == HTTPStatus.FORBIDDEN
+    assert refused.json()["error"]["details"] == {"header": False, "cookie": False}
+    app.dependency_overrides.clear()

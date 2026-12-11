@@ -40,6 +40,8 @@ class ImportKind(StrEnum):
     CATALOGUE = "catalogue"
     OPENING_STOCK = "opening_stock"
     OPENING_RECEIVABLES = "opening_receivables"
+    PHARMACIES = "pharmacies"
+    SUPPLIERS = "suppliers"
 
 
 class ImportStatus(StrEnum):
@@ -55,7 +57,8 @@ class ImportBatch(IDMixin, TimestampMixin, Base):
     __tablename__ = "import_batches"
     __table_args__ = (
         CheckConstraint(
-            "kind in ('catalogue', 'opening_stock', 'opening_receivables')",
+            "kind in ('catalogue', 'opening_stock', 'opening_receivables', "
+            "'pharmacies', 'suppliers')",
             name="ck_import_batches_kind",
         ),
         CheckConstraint(

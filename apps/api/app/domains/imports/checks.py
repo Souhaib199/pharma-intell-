@@ -20,8 +20,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domains.catalog.models import Manufacturer, Product, ProductStatus
-from app.domains.catalog.schemas import ProductCreate
+from app.domains.catalog.models import Manufacturer, Product, ProductStatus, Supplier
+from app.domains.catalog.schemas import ProductCreate, SupplierCreate
 from app.domains.imports.models import ImportKind, OpeningReceivable
 from app.domains.imports.reading import CellError, parse_amount, parse_date, parse_quantity, text
 from app.domains.inventory.models import (
@@ -34,6 +34,7 @@ from app.domains.inventory.models import (
     WarehouseStatus,
 )
 from app.domains.pharmacies.models import Pharmacy
+from app.domains.pharmacies.schemas import LEGAL_IDENTITY_FIELDS, PharmacyCreate
 
 #: Columns per kind. The CNAS reimbursement and generic flags are left out on
 #: purpose: the platform has no such columns yet, and what they should hold is
@@ -66,6 +67,25 @@ COLUMNS: dict[ImportKind, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ImportKind.OPENING_RECEIVABLES: (
         ("pharmacy_code", "document_number", "due_date", "amount"),
         ("document_date",),
+    ),
+    # Payment terms and credit limits are left out on purpose: each is set on
+    # the pharmacy by the person who answers for it, never loaded in bulk.
+    ImportKind.PHARMACIES: (
+        ("customer_code", "legal_name"),
+        (
+            "trade_name",
+            "region_code",
+            "region_name",
+            "locality",
+            "postal_address",
+            "business_phone",
+            "business_email",
+            *LEGAL_IDENTITY_FIELDS,
+        ),
+    ),
+    ImportKind.SUPPLIERS: (
+        ("supplier_code", "legal_name"),
+        ("display_name", "country_code", "business_phone", "business_email", "address"),
     ),
 }
 
@@ -364,6 +384,83 @@ async def check_opening_receivables(
     return checks
 
 
+def _validation_errors(check: RowCheck, exc: ValidationError) -> None:
+    for error in exc.errors():
+        column = str(error["loc"][0]) if error["loc"] else None
+        check.fail(column, str(error["msg"]).removeprefix("Value error, "))
+
+
+async def _check_parties(
+    session: AsyncSession,
+    tenant_id: UUID,
+    rows: list[tuple[int, dict[str, str], bool]],
+    kind: ImportKind,
+    code_column: str,
+    existing_codes,
+    schema,
+    noun: str,
+) -> list[RowCheck]:
+    """Pharmacies and suppliers: one new record per row, keyed by its code."""
+    checks = _start(rows)
+    codes = [_code(raw.get(code_column)) for _, raw, _ in rows]
+    repeated = {code for code, count in Counter(c for c in codes if c).items() if count > 1}
+    existing = set(await session.scalars(existing_codes({c for c in codes if c})))
+    required, optional = COLUMNS[kind]
+    for check, (_, raw, _), code in zip(checks, rows, codes, strict=True):
+        if code in repeated:
+            check.fail(code_column, "This code appears more than once in the file.")
+        if code in existing:
+            check.fail(code_column, f"A {noun} with this code already exists.")
+        fields = {name: value for name in required + optional if (value := text(raw.get(name)))}
+        for name in required:
+            if name not in fields:
+                check.fail(name, "Required.")
+        if any(name not in fields for name in required):
+            continue
+        try:
+            record = schema(**fields)
+        except ValidationError as exc:
+            _validation_errors(check, exc)
+        else:
+            if not check.errors:
+                check.values = {"record": record}
+    return checks
+
+
+async def check_pharmacies(
+    session: AsyncSession, tenant_id: UUID, rows: list[tuple[int, dict[str, str], bool]]
+) -> list[RowCheck]:
+    return await _check_parties(
+        session,
+        tenant_id,
+        rows,
+        ImportKind.PHARMACIES,
+        "customer_code",
+        lambda codes: select(Pharmacy.customer_code).where(
+            Pharmacy.tenant_id == tenant_id, Pharmacy.customer_code.in_(codes)
+        ),
+        PharmacyCreate,
+        "pharmacy",
+    )
+
+
+async def check_suppliers(
+    session: AsyncSession, tenant_id: UUID, rows: list[tuple[int, dict[str, str], bool]]
+) -> list[RowCheck]:
+    return await _check_parties(
+        session,
+        tenant_id,
+        rows,
+        ImportKind.SUPPLIERS,
+        "supplier_code",
+        lambda codes: select(Supplier.supplier_code).where(
+            Supplier.tenant_id == tenant_id, Supplier.supplier_code.in_(codes)
+        ),
+        SupplierCreate,
+        "supplier",
+    )
+
+
 async def check_rows(
     session: AsyncSession,
     tenant_id: UUID,
@@ -375,4 +472,8 @@ async def check_rows(
         return await check_catalogue(session, tenant_id, rows)
     if kind == ImportKind.OPENING_STOCK:
         return await check_opening_stock(session, tenant_id, rows, today)
+    if kind == ImportKind.PHARMACIES:
+        return await check_pharmacies(session, tenant_id, rows)
+    if kind == ImportKind.SUPPLIERS:
+        return await check_suppliers(session, tenant_id, rows)
     return await check_opening_receivables(session, tenant_id, rows)

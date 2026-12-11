@@ -57,7 +57,11 @@ from app.domains.returns.service import (
 )
 from app.domains.tenants.models import TenantStatus
 from app.domains.tenants.service import TenantService
-from app.services.authentication import generate_csrf_token, hash_session_token
+from app.services.authentication import (
+    csrf_token_for_session,
+    generate_csrf_token,
+    hash_session_token,
+)
 from app.services.throttling import LoginThrottleService
 
 router = APIRouter(prefix="/portal", tags=["Pharmacy portal"])
@@ -83,7 +87,7 @@ def _raise_portal_error(exc: Exception) -> None:
     raise exc
 
 
-def _me(context: PortalContext) -> PortalMeRead:
+def _me(context: PortalContext, raw_session_token: str | None = None) -> PortalMeRead:
     return PortalMeRead(
         portal_user_id=context.user.id,
         tenant_id=context.membership.tenant_id,
@@ -94,6 +98,7 @@ def _me(context: PortalContext) -> PortalMeRead:
         email=context.user.email,
         role=context.membership.role,
         capabilities=sorted(context.capabilities),
+        csrf_token=csrf_token_for_session(raw_session_token) if raw_session_token else None,
     )
 
 
@@ -143,7 +148,7 @@ async def login(
     await throttle.record_success(data.email, source)
     await service.session.commit()
     _set_cookies(response, settings, raw_token)
-    return _me(context)
+    return _me(context, raw_token)
 
 
 @router.post("/activate", response_model=PortalMeRead)
@@ -171,7 +176,7 @@ async def activate(
         _raise_portal_error(exc)
     await service.session.commit()
     _set_cookies(response, settings, raw_token)
-    return _me(context)
+    return _me(context, raw_token)
 
 
 @router.get("/depots/{slug}", response_model=PortalDepotContact)
@@ -279,9 +284,11 @@ async def logout(
 
 @router.get("/me", response_model=PortalMeRead)
 async def me(
+    request: Request,
     context: Annotated[PortalContext, Depends(get_current_portal_context)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> PortalMeRead:
-    return _me(context)
+    return _me(context, request.cookies.get(settings.portal_session_cookie_name))
 
 
 @router.get("/features", response_model=FeatureEntitlementPage)

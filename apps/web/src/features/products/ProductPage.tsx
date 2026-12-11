@@ -14,13 +14,16 @@ import {
   CardHeader,
   EmptyState,
   ErrorState,
+  Field,
+  Input,
   LoadingBlock,
   type Tone,
 } from '../../components/ui/primitives';
 import { useSession } from '../auth/AuthProvider';
 import { can } from '../auth/session';
 import { type Page, adminErrorMessage } from '../admin/admin-data';
-import { ProductFields } from './ProductForm';
+import type { ApiSupplier } from '../parties/party-data';
+import { ProductFields, SELECT } from './ProductForm';
 import {
   type ApiProduct,
   type ApiProductSupplier,
@@ -254,11 +257,122 @@ function Stock({ productId }: { productId: string }) {
   );
 }
 
-function Suppliers({ productId }: { productId: string }) {
+function LinkSupplier({
+  productId,
+  linked,
+  onDone,
+}: {
+  productId: string;
+  linked: string[];
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [supplierId, setSupplierId] = useState('');
+  const [code, setCode] = useState('');
+  const [preferred, setPreferred] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const suppliers = useQuery({
+    queryKey: ['suppliers', 'active-all'],
+    queryFn: () =>
+      api.getAt<Page<ApiSupplier>>('/api/v1/suppliers', {
+        page: 1,
+        page_size: 100,
+        status: 'active',
+      }),
+  });
+  const choices = (suppliers.data?.items ?? []).filter((item) => !linked.includes(item.id));
+
+  const link = useMutation({
+    mutationFn: () =>
+      api.post(`/api/v1/products/${productId}/suppliers/${supplierId}`, {
+        supplier_product_code: code.trim() || null,
+        is_preferred: preferred,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['product-suppliers', productId] });
+      await queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+      onDone();
+    },
+    onError: (error) => setFailure(adminErrorMessage(error, t)),
+  });
+
+  if (suppliers.isSuccess && choices.length === 0) {
+    return (
+      <p className="border-t border-ink-100 px-4 py-3 text-xs text-ink-500">
+        {t('products.no_supplier_to_link')}{' '}
+        <Link to="/suppliers" className="font-medium text-brand-700 hover:underline">
+          {t('products.go_suppliers')}
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="grid gap-3 border-t border-ink-100 p-4 sm:grid-cols-3"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (supplierId) link.mutate();
+      }}
+    >
+      <Field label={t('products.supplier')} required>
+        <select
+          className={SELECT}
+          value={supplierId}
+          onChange={(event) => setSupplierId(event.target.value)}
+        >
+          <option value="">{t('products.pick_supplier')}</option>
+          {choices.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.supplier_code} · {item.display_name || item.legal_name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={t('products.their_code')}>
+        <Input dir="ltr" maxLength={100} value={code} onChange={(e) => setCode(e.target.value)} />
+      </Field>
+      <label className="flex items-center gap-2 self-end pb-2 text-xs text-ink-700">
+        <input
+          type="checkbox"
+          checked={preferred}
+          onChange={(event) => setPreferred(event.target.checked)}
+        />
+        {t('products.make_preferred')}
+      </label>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+        <Button type="submit" size="sm" loading={link.isPending} disabled={!supplierId}>
+          {t('products.link_supplier')}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onDone}>
+          {t('common.cancel')}
+        </Button>
+        {failure ? (
+          <p role="alert" dir="auto" className="basis-full text-xs text-danger-700">
+            {failure}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+function Suppliers({ productId, manage }: { productId: string; manage: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [linking, setLinking] = useState(false);
   const suppliers = useQuery({
     queryKey: ['product-suppliers', productId],
     queryFn: () => api.getAt<ApiProductSupplier[]>(`/api/v1/products/${productId}/suppliers`),
+  });
+  const unlink = useMutation({
+    mutationFn: (supplierId: string) =>
+      api.remove(`/api/v1/products/${productId}/suppliers/${supplierId}`),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['product-suppliers', productId] });
+      await queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+    },
   });
   const items = [...(suppliers.data ?? [])].sort(
     (a, b) => Number(b.is_preferred) - Number(a.is_preferred),
@@ -286,9 +400,13 @@ function Suppliers({ productId }: { productId: string }) {
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
             >
               <span className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-ink-500" dir="ltr">
+                <Link
+                  to={`/suppliers/${supplier.supplier_id}`}
+                  className="font-mono text-ink-500 hover:underline"
+                  dir="ltr"
+                >
                   {supplier.supplier_code}
-                </span>
+                </Link>
                 <span className="font-medium text-ink-900" dir="auto">
                   {supplier.supplier_name}
                 </span>
@@ -299,18 +417,45 @@ function Suppliers({ productId }: { productId: string }) {
                   </Badge>
                 ) : null}
               </span>
-              {supplier.supplier_product_code ? (
-                <span className="text-ink-600">
-                  {t('products.their_code')}{' '}
-                  <span className="font-mono" dir="ltr">
-                    {supplier.supplier_product_code}
+              <span className="flex flex-wrap items-center gap-2">
+                {supplier.supplier_product_code ? (
+                  <span className="text-ink-600">
+                    {t('products.their_code')}{' '}
+                    <span className="font-mono" dir="ltr">
+                      {supplier.supplier_product_code}
+                    </span>
                   </span>
-                </span>
-              ) : null}
+                ) : null}
+                {manage ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={unlink.isPending}
+                    onClick={() => unlink.mutate(supplier.supplier_id)}
+                  >
+                    {t('products.unlink')}
+                  </Button>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {manage && suppliers.isSuccess ? (
+        linking ? (
+          <LinkSupplier
+            productId={productId}
+            linked={items.map((item) => item.supplier_id)}
+            onDone={() => setLinking(false)}
+          />
+        ) : (
+          <div className="border-t border-ink-100 px-4 py-3">
+            <Button size="sm" variant="secondary" onClick={() => setLinking(true)}>
+              {t('products.link_supplier')}
+            </Button>
+          </div>
+        )
+      ) : null}
     </Card>
   );
 }
@@ -407,7 +552,11 @@ export function ProductPage() {
         <Details product={item} />
       )}
       {can(session, 'inventory.read') ? <Stock productId={item.id} /> : null}
-      <Suppliers productId={item.id} />
+      {/* Linking needs the supplier list as well as the right to change the product. */}
+      <Suppliers
+        productId={item.id}
+        manage={can(session, 'products.manage') && can(session, 'suppliers.read')}
+      />
     </div>
   );
 }

@@ -6725,7 +6725,7 @@ export interface components {
      * ImportKind
      * @enum {string}
      */
-    ImportKind: 'catalogue' | 'opening_stock' | 'opening_receivables';
+    ImportKind: 'catalogue' | 'opening_stock' | 'opening_receivables' | 'pharmacies' | 'suppliers';
     /** ImportRead */
     ImportRead: {
       /** Committed At */
@@ -8183,18 +8183,30 @@ export interface components {
       customer_code: string;
       /** Latitude */
       latitude?: number | string | null;
+      /** Legal Form */
+      legal_form?: string | null;
       /** Legal Name */
       legal_name: string;
       /** Locality */
       locality?: string | null;
       /** Longitude */
       longitude?: number | string | null;
+      /** Pharmacist Licence Number */
+      pharmacist_licence_number?: string | null;
       /** Postal Address */
       postal_address?: string | null;
       /** Region Code */
       region_code?: string | null;
       /** Region Name */
       region_name?: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
       /** Trade Name */
       trade_name?: string | null;
     };
@@ -8486,19 +8498,31 @@ export interface components {
       id: string;
       /** Latitude */
       latitude: string | null;
+      /** Legal Form */
+      legal_form?: string | null;
       /** Legal Name */
       legal_name: string;
       /** Locality */
       locality: string | null;
       /** Longitude */
       longitude: string | null;
+      /** Pharmacist Licence Number */
+      pharmacist_licence_number?: string | null;
       /** Postal Address */
       postal_address: string | null;
       /** Region Code */
       region_code: string | null;
       /** Region Name */
       region_name: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
       status: components['schemas']['PharmacyStatus'];
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
       /**
        * Tenant Id
        * Format: uuid
@@ -8632,19 +8656,31 @@ export interface components {
       country_code?: string | null;
       /** Latitude */
       latitude?: number | string | null;
+      /** Legal Form */
+      legal_form?: string | null;
       /** Legal Name */
       legal_name?: string | null;
       /** Locality */
       locality?: string | null;
       /** Longitude */
       longitude?: number | string | null;
+      /** Pharmacist Licence Number */
+      pharmacist_licence_number?: string | null;
       /** Postal Address */
       postal_address?: string | null;
       /** Region Code */
       region_code?: string | null;
       /** Region Name */
       region_name?: string | null;
+      /** Register Number */
+      register_number?: string | null;
+      /** Statistical Id */
+      statistical_id?: string | null;
       status?: components['schemas']['PharmacyStatus'] | null;
+      /** Tax Id */
+      tax_id?: string | null;
+      /** Taxation Article */
+      taxation_article?: string | null;
       /** Trade Name */
       trade_name?: string | null;
     };
@@ -8902,6 +8938,8 @@ export interface components {
     PortalMeRead: {
       /** Capabilities */
       capabilities: string[];
+      /** Csrf Token */
+      csrf_token?: string | null;
       /** Customer Code */
       customer_code: string;
       /** Email */

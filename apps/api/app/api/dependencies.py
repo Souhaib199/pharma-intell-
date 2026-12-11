@@ -494,16 +494,26 @@ async def require_portal_csrf_token(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
-    if request.cookies.get(settings.portal_session_cookie_name) is None:
+    """The pharmacy portal's half of require_csrf_token: the header carries
+    either the token derived from the portal session (handed over in the
+    login, activation and /portal/me responses) or the portal CSRF cookie."""
+
+    session_token = request.cookies.get(settings.portal_session_cookie_name)
+    if session_token is None:
         return
-    cookie_token = request.cookies.get(settings.portal_csrf_cookie_name)
     header_token = request.headers.get(settings.csrf_header_name)
-    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
-        raise ApplicationError(
-            code="csrf_failed",
-            message="CSRF validation failed",
-            status_code=HTTPStatus.FORBIDDEN,
-        )
+    cookie_token = request.cookies.get(settings.portal_csrf_cookie_name)
+    if header_token and (
+        hmac.compare_digest(header_token, csrf_token_for_session(session_token))
+        or (cookie_token and hmac.compare_digest(cookie_token, header_token))
+    ):
+        return
+    raise ApplicationError(
+        code="csrf_failed",
+        message="CSRF validation failed",
+        status_code=HTTPStatus.FORBIDDEN,
+        details={"header": bool(header_token), "cookie": bool(cookie_token)},
+    )
 
 
 async def require_authenticated_actor(

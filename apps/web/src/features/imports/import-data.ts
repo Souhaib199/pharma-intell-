@@ -5,22 +5,34 @@
  * nothing. Only a clean file can be applied, all rows or none.
  */
 
-export type ImportKind = 'catalogue' | 'opening_stock' | 'opening_receivables';
+export type ImportKind =
+  'catalogue' | 'suppliers' | 'opening_stock' | 'pharmacies' | 'opening_receivables';
 export type ImportStatus = 'validated' | 'invalid' | 'committed' | 'discarded';
 
-export const KINDS: readonly ImportKind[] = ['catalogue', 'opening_stock', 'opening_receivables'];
+/** In the order a house loads them: each file may need the ones before it. */
+export const KINDS: readonly ImportKind[] = [
+  'catalogue',
+  'suppliers',
+  'opening_stock',
+  'pharmacies',
+  'opening_receivables',
+];
 
 /** Mirrors the server's table: who may load each kind, and who may read about it. */
 export const WRITE_PERMISSION: Record<ImportKind, string> = {
   catalogue: 'products.manage',
   opening_stock: 'inventory.adjust',
   opening_receivables: 'invoices.manage',
+  pharmacies: 'pharmacies.manage',
+  suppliers: 'suppliers.manage',
 };
 
 export const READ_PERMISSION: Record<ImportKind, string> = {
   catalogue: 'products.read',
   opening_stock: 'inventory.read',
   opening_receivables: 'invoices.read',
+  pharmacies: 'pharmacies.read',
+  suppliers: 'suppliers.read',
 };
 
 export type RowError = { row: number; field: string | null; message: string };

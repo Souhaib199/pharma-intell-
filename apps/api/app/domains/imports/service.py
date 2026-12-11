@@ -23,6 +23,7 @@ from app.domains.imports.reading import read_file
 from app.domains.inventory.models import Batch
 from app.domains.inventory.schemas import StockReceiptCreate
 from app.domains.inventory.service import InventoryConflict, InventoryNotFound, InventoryService
+from app.domains.pharmacies.service import PharmacyConflict, PharmacyService
 from app.domains.tenants.models import Tenant
 from app.services.audit import AuditService
 
@@ -151,7 +152,13 @@ class ImportService:
                 row.target_id = await self._apply(
                     tenant_id, kind, check, batch.id, reference, currency
                 )
-            except (CatalogConflict, CatalogNotFound, InventoryConflict, InventoryNotFound) as exc:
+            except (
+                CatalogConflict,
+                CatalogNotFound,
+                InventoryConflict,
+                InventoryNotFound,
+                PharmacyConflict,
+            ) as exc:
                 raise ImportConflict(f"Row {row.row_number}: {exc}") from exc
         batch.status = ImportStatus.COMMITTED.value
         batch.committed_by = self.actor_user_id
@@ -209,6 +216,18 @@ class ImportService:
             )
             product = await catalog.create_product(tenant_id, values["product"])
             return product.id
+        if kind == ImportKind.PHARMACIES:
+            pharmacies = PharmacyService(
+                self.session, actor_user_id=self.actor_user_id, request_id=self.request_id
+            )
+            pharmacy = await pharmacies.create_pharmacy(tenant_id, values["record"])
+            return pharmacy.id
+        if kind == ImportKind.SUPPLIERS:
+            catalog = CatalogService(
+                self.session, actor_user_id=self.actor_user_id, request_id=self.request_id
+            )
+            supplier = await catalog.create_supplier(tenant_id, values["record"])
+            return supplier.id
         if kind == ImportKind.OPENING_STOCK:
             # An earlier row of this file may have created the lot already.
             batch = values["batch"] or await self.session.scalar(

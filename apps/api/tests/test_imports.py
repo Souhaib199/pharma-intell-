@@ -12,11 +12,12 @@ import pytest
 from sqlalchemy import func, select
 
 from app.api.v1.imports import list_opening_balances
-from app.domains.catalog.models import Manufacturer, Product
+from app.domains.catalog.models import Manufacturer, Product, Supplier
 from app.domains.catalog.service import CatalogConflict, CatalogService
 from app.domains.imports.models import ImportKind, ImportRow, ImportStatus, OpeningReceivable
 from app.domains.imports.service import ImportConflict, ImportService
 from app.domains.inventory.models import Batch, BatchQualityStatus, InventoryBalance, StockMovement
+from app.domains.pharmacies.models import Pharmacy
 from app.main import create_app
 from app.services.authorization import CurrentActor
 from tests import test_order_pipeline as pipeline
@@ -396,6 +397,86 @@ async def test_opening_balance_rows_are_checked(depot) -> None:
         .where(OpeningReceivable.tenant_id == depot.tenant)
     )
     assert count == 1
+
+
+async def test_a_pharmacy_list_is_loaded_with_its_identifiers(depot) -> None:
+    """Customer lists come from another system. The NIF and RC travel with
+    them as typed; the numbers here are obvious zeros on purpose."""
+    first, second = _code(), _code()
+    report = await _stage(
+        depot,
+        ImportKind.PHARMACIES,
+        _csv(
+            "customer_code|legal_name|trade_name|locality|tax_id|register_number|business_email",
+            f"{first.lower()}|Pharmacie Test A|Test A|Alger|000000000000000|00/00-0000000X00|",
+            f"{second}|Pharmacie Test B||Oran|||a@test.example",
+        ),
+    )
+    assert report.batch.status == ImportStatus.VALIDATED, report.errors
+    done = await _service(depot).commit(depot.tenant, report.batch.id, TODAY)
+    assert done.batch.status == ImportStatus.COMMITTED
+    pharmacies = {
+        pharmacy.customer_code: pharmacy
+        for pharmacy in await depot.session.scalars(
+            select(Pharmacy).where(
+                Pharmacy.tenant_id == depot.tenant, Pharmacy.customer_code.in_([first, second])
+            )
+        )
+    }
+    assert pharmacies[first].tax_id == "000000000000000"
+    assert pharmacies[first].register_number == "00/00-0000000X00"
+    assert pharmacies[second].tax_id is None
+    # Terms and limits are set per pharmacy by hand, never by a file.
+    assert pharmacies[first].credit_limit is None
+
+
+async def test_pharmacy_and_supplier_rows_are_checked(depot) -> None:
+    repeated = _code()
+    pharmacies = await _stage(
+        depot,
+        ImportKind.PHARMACIES,
+        _csv(
+            "customer_code|legal_name|business_email",
+            f"{_code()}||",
+            f"{repeated}|Doublon 1|",
+            f"{repeated}|Doublon 2|",
+            f"{depot.pharmacy.customer_code}|Déjà là|",
+            f"{_code()}|Courriel|pas-un-courriel",
+            "x|Code trop court|",
+            f"{_code()}|Correcte|",
+        ),
+    )
+    assert pharmacies.batch.status == ImportStatus.INVALID
+    assert _errors(pharmacies) == {
+        (2, "legal_name"),
+        (3, "customer_code"),
+        (4, "customer_code"),
+        (5, "customer_code"),
+        (6, "business_email"),
+        (7, "customer_code"),
+    }
+
+    code = _code()
+    suppliers = await _stage(
+        depot,
+        ImportKind.SUPPLIERS,
+        _csv(
+            "supplier_code|legal_name|country_code|address",
+            f"{code}|Fournisseur Test|fr|Zone test",
+            f"{_code()}|Pays inconnu|FRA|",
+            "|Sans code||",
+        ),
+    )
+    assert _errors(suppliers) == {(3, "country_code"), (4, "supplier_code")}
+
+    clean = await _stage(
+        depot, ImportKind.SUPPLIERS, _csv("supplier_code|legal_name", f"{code}|Fournisseur Test")
+    )
+    await _service(depot).commit(depot.tenant, clean.batch.id, TODAY)
+    supplier = await depot.session.scalar(
+        select(Supplier).where(Supplier.tenant_id == depot.tenant, Supplier.supplier_code == code)
+    )
+    assert supplier is not None and supplier.country_code == "DZ"
 
 
 def test_the_routes_are_served() -> None:
