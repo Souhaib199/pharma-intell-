@@ -102,6 +102,8 @@ class PharmacyReorderPolicyRead(PharmacyReorderPolicyUpsert):
 
 
 class PharmacyInventorySettingsRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     expiry_warning_days: int
     market_visibility: str
     slow_moving_days: int = 30

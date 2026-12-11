@@ -668,53 +668,9 @@ class ReturnsService:
         )
 
     async def _notify_result(self, tenant_id: UUID, item: CustomerReturn, event_type: str) -> None:
-        if item.customer_workspace_id is not None:
-            await self._notify_owner(tenant_id, item.customer_workspace_id, event_type, item.id)
-        elif item.pharmacy_id is not None:
+        # A return owned by a customer workspace instead of a pharmacy has no
+        # portal user to tell: portal notifications go to pharmacies only.
+        # This used to call a notification method that does not exist, so
+        # every status change on such a return failed with a 500.
+        if item.pharmacy_id is not None:
             await self._notify(tenant_id, item.pharmacy_id, event_type, item.id)
-
-    async def _notify_owner(
-        self, tenant_id: UUID, workspace_id: UUID, event_type: str, return_id: UUID
-    ) -> None:
-        if self.notifications is None or not self.request_id:
-            return
-        messages = {
-            "return_requested": (
-                "Return requested",
-                "A return request was submitted for review.",
-                NotificationSeverity.INFO,
-            ),
-            "return_authorized": (
-                "Return authorized",
-                "Your return request was authorized.",
-                NotificationSeverity.SUCCESS,
-            ),
-            "return_received": (
-                "Return received",
-                "Your returned items were received into quality quarantine.",
-                NotificationSeverity.INFO,
-            ),
-            "return_restocked": (
-                "Return restocked",
-                "Your returned items passed review and were restocked.",
-                NotificationSeverity.SUCCESS,
-            ),
-            "return_rejected": (
-                "Return rejected",
-                "Your return request was rejected after review.",
-                NotificationSeverity.WARNING,
-            ),
-        }
-        title, message, severity = messages[event_type]
-        await self.notifications.emit_portal_for_institution(
-            tenant_id=tenant_id,
-            workspace_id=workspace_id,
-            event_type=event_type,
-            aggregate_type="customer_return",
-            aggregate_id=return_id,
-            event_key=f"portal:institution:return:{event_type}:{return_id}",
-            title=title,
-            message=message,
-            severity=severity,
-            required_permission="institution.commercial.orders.read",
-        )

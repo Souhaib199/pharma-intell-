@@ -141,24 +141,6 @@ async def test_return_receipt_idempotency_stays_on_receipt_not_stock_movement(mo
 
 
 @pytest.mark.anyio
-async def test_institution_return_notifications_use_institutional_notification_contract() -> None:
-    service = ReturnsService(AsyncMock(), actor_user_id=uuid4(), request_id="request-1")
-    service.notifications.emit_portal_for_institution = AsyncMock()
-    tenant_id = uuid4()
-    workspace_id = uuid4()
-    return_id = uuid4()
-
-    await service._notify_owner(tenant_id, workspace_id, "return_requested", return_id)
-
-    kwargs = service.notifications.emit_portal_for_institution.await_args.kwargs
-    assert kwargs["event_key"] == f"portal:institution:return:return_requested:{return_id}"
-    assert kwargs["required_permission"] == "institution.commercial.orders.read"
-    assert "notification_type" not in kwargs
-    assert "entity_type" not in kwargs
-    assert "entity_id" not in kwargs
-
-
-@pytest.mark.anyio
 async def test_pharmacy_return_rejects_quantity_already_consumed_by_prior_returns() -> None:
     tenant_id = uuid4()
     pharmacy_id = uuid4()
