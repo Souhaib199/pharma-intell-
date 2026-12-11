@@ -297,6 +297,23 @@ class ReceivablesService:
         tenant = await self.session.scalar(select(Tenant).where(Tenant.id == tenant_id))
         if pharmacy is None or tenant is None:
             raise ReceivablesNotFound
+        # The buyer's identifiers are taken again at issue, so a NIF or RC
+        # typed in after the draft was made reaches the invoice. An invoice
+        # without them is a billing default under law 04-02 article 33, so
+        # issuing one is refused rather than printed with a blank.
+        invoice.pharmacy_register_number_snapshot = pharmacy.register_number
+        invoice.pharmacy_tax_id_snapshot = pharmacy.tax_id
+        invoice.pharmacy_statistical_id_snapshot = pharmacy.statistical_id
+        invoice.pharmacy_taxation_article_snapshot = pharmacy.taxation_article
+        missing = [
+            label
+            for label, value in (("NIF", pharmacy.tax_id), ("RC", pharmacy.register_number))
+            if not value
+        ]
+        if missing:
+            raise ReceivablesConflict(
+                f"Add the pharmacy's {' and '.join(missing)} before issuing this invoice."
+            )
         payment_term_days = (
             pharmacy.payment_term_days
             if pharmacy.payment_term_days is not None

@@ -208,6 +208,11 @@ async def _issued_invoice(depot: Depot, session, quantity: int = 10):
     )
     receivables = ReceivablesService(session, actor_user_id=depot.actor)
     invoice = await receivables.create_invoice(depot.tenant, record.order.id, InvoiceCreate())
+    # An invoice is only issued to a buyer with a NIF and an RC. Obvious
+    # zeros, never a plausible real number.
+    depot.pharmacy.tax_id = "000000000000000"
+    depot.pharmacy.register_number = "00/00-0000000X00"
+    await session.flush()
     issued = await receivables.issue_invoice(depot.tenant, invoice.invoice.id)
     return issued.invoice
 

@@ -100,3 +100,29 @@ def test_pharmacy_read_shape_uses_timezone_aware_timestamps() -> None:
 
     assert pharmacy.created_at.tzinfo is not None
     assert pharmacy.updated_at.tzinfo is not None
+
+
+def test_pharmacy_legal_identifiers_are_kept_as_typed_and_blank_clears_them() -> None:
+    """The NIF, RC and NIS print on every invoice to this pharmacy. They are
+    stored as typed, trimmed: guessing their official shape would refuse a
+    real number. The values here are obvious zeros on purpose."""
+    created = PharmacyCreate(
+        legal_name="Pharmacie Test",
+        customer_code="test-001",
+        legal_form="  Officine ",
+        register_number=" 00/00-0000000X00 ",
+        tax_id="000000000000000",
+        statistical_id="000000000000000",
+        taxation_article="00000000000",
+        pharmacist_licence_number="  ",
+    )
+    assert created.legal_form == "Officine"
+    assert created.register_number == "00/00-0000000X00"
+    assert created.pharmacist_licence_number is None
+
+    cleared = PharmacyUpdate(tax_id="")
+    assert "tax_id" in cleared.model_fields_set
+    assert cleared.tax_id is None
+
+    with pytest.raises(ValueError):
+        PharmacyCreate(legal_name="Pharmacie Test", customer_code="TEST-001", tax_id="0" * 33)
