@@ -33,6 +33,7 @@ from app.domains.receivables.schemas import (
 )
 from app.domains.receivables.service import (
     CustomerBalanceResult,
+    InvoiceBuyerIdsMissing,
     InvoiceRecord,
     PaymentRecord,
     ReceivablesConflict,
@@ -50,6 +51,15 @@ def _raise_receivables_error(exc: Exception) -> None:
             code="not_found",
             message="Resource not found",
             status_code=HTTPStatus.NOT_FOUND,
+        ) from exc
+    if isinstance(exc, InvoiceBuyerIdsMissing):
+        # Its own code, so a screen can say which numbers are missing and
+        # send the user to the pharmacy to add them.
+        raise ApplicationError(
+            code="invoice_buyer_ids_missing",
+            message=str(exc),
+            status_code=HTTPStatus.CONFLICT,
+            details={"missing": exc.missing},
         ) from exc
     if isinstance(exc, ReceivablesConflict):
         raise ApplicationError(

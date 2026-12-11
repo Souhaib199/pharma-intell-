@@ -614,7 +614,18 @@
     "error_credit_hold": "Cette pharmacie est bloquée. La comptabilité doit lever le blocage avant que la commande passe.",
     "error_insufficient_stock": "Le stock libéré ne suffit pas pour réserver cette commande.",
     "error_buyer_ids": "Ajoutez le {{numbers}} de la pharmacie avant d’émettre cette facture.",
-    "error_unpriced": "Un produit de cette commande n’a pas de prix de vente aujourd’hui. Fixez-le dans Prix."
+    "error_unpriced": "Un produit de cette commande n’a pas de prix de vente aujourd’hui. Fixez-le dans Prix.",
+    "invoice_none": "Livrée et pas encore facturée.",
+    "invoice_draft": "Facture brouillon {{number}}. Émettez-la pour la dater et l’envoyer à la pharmacie.",
+    "invoice_state": "Facture {{number}} : {{status}}",
+    "invoice_status_issued": "émise",
+    "invoice_status_partially_paid": "payée en partie",
+    "invoice_status_paid": "payée",
+    "invoice_status_void": "annulée",
+    "invoice_create": "Créer la facture",
+    "invoice_issue": "Émettre la facture",
+    "invoice_no_tax": "Aucune TVA n’est ajoutée. Les factures ne portent aucune taxe tant que votre comptable n’a pas donné les règles.",
+    "open_pharmacy": "Ouvrir la pharmacie"
   },
   "print": {
     "action": "Imprimer",

@@ -68,6 +68,14 @@ class ReceivablesConflict(Exception):
     """A financial operation conflicts with current state."""
 
 
+class InvoiceBuyerIdsMissing(ReceivablesConflict):
+    """The pharmacy's NIF or RC is missing, so the invoice cannot be issued."""
+
+    def __init__(self, missing: list[str]) -> None:
+        self.missing = missing
+        super().__init__(f"Add the pharmacy's {' and '.join(missing)} before issuing this invoice.")
+
+
 @dataclass(frozen=True, slots=True)
 class InvoiceRecord:
     invoice: Invoice
@@ -311,9 +319,7 @@ class ReceivablesService:
             if not value
         ]
         if missing:
-            raise ReceivablesConflict(
-                f"Add the pharmacy's {' and '.join(missing)} before issuing this invoice."
-            )
+            raise InvoiceBuyerIdsMissing(missing)
         payment_term_days = (
             pharmacy.payment_term_days
             if pharmacy.payment_term_days is not None

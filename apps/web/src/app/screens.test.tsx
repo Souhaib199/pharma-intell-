@@ -46,6 +46,8 @@ const ME = {
     'portal.access.manage',
     'orders.read',
     'orders.manage',
+    'invoices.read',
+    'invoices.manage',
     'pricing.read',
     'pricing.manage',
   ],
@@ -740,6 +742,56 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
       lines: [{ product_id: PRODUCT.id, quantity: 3 }],
     });
     expect((await screen.findAllByText('CMD-000123')).length).toBeGreaterThan(0);
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('invoices a delivered order and sends the user to add the missing NIF and RC', async () => {
+    const delivered = { ...ORDER, status: 'delivered', allocation_status: 'allocated' };
+    const draft = {
+      id: 'inv-1',
+      invoice_number: 'FAC-2026-000001',
+      status: 'draft',
+      issue_date: null,
+    };
+    let created = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const path = url.split('?')[0];
+        const json = (body: unknown, status = 200) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status }));
+        if (path.endsWith(`/orders/${ORDER.id}/invoice`)) {
+          created = true;
+          return json(draft, 201);
+        }
+        if (path.endsWith('/invoices/inv-1/issue')) {
+          return json(
+            {
+              error: {
+                code: 'invoice_buyer_ids_missing',
+                message: "Add the pharmacy's NIF and RC before issuing this invoice.",
+                details: { missing: ['NIF', 'RC'] },
+              },
+            },
+            409,
+          );
+        }
+        if (path.endsWith('/v1/invoices')) return json(page(created ? [draft] : []));
+        if (path.endsWith('/v1/orders') && init?.method !== 'POST') return json(page([delivered]));
+        return Promise.resolve(answer(url));
+      }),
+    );
+    await open(`/orders?order=${ORDER.id}`, lang);
+    expect(await screen.findByText(t('desk.invoice_none'))).toBeTruthy();
+    expect(screen.getByText(t('desk.invoice_no_tax'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('desk.invoice_create') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('desk.invoice_issue') }));
+    expect(
+      await screen.findByText(t('desk.error_buyer_ids', { numbers: 'NIF + RC' }), { exact: false }),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('desk.open_pharmacy') }).getAttribute('href')).toBe(
+      `/pharmacies/${PHARMACY.id}`,
+    );
     expect(rawKeys()).toEqual([]);
   });
 

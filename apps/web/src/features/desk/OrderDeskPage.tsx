@@ -8,7 +8,8 @@ import { cn } from '../../lib/cn';
 import { money, qty } from '../../lib/format';
 import { api } from '../../lib/api/client';
 import { Button } from '../../components/ui/primitives';
-import { signInErrorMessage } from '../auth/errors';
+import { DeskInvoice, type ApiDeskInvoice } from './DeskInvoice';
+import { deskErrorMessage } from './desk-errors';
 import {
   DeliveryProofForm,
   type ProofInput,
@@ -182,11 +183,15 @@ export function OrderDeskPage() {
   // selected, because the queue does not need it.
   const invoiceQuery = useQuery({
     queryKey: ['desk-invoice', selected?.id],
-    queryFn: () => api.get('/api/v1/invoices', { order_id: selected!.id, page_size: 1 }),
+    queryFn: () =>
+      api.getAt<{ items: ApiDeskInvoice[] }>('/api/v1/invoices', {
+        order_id: selected!.id,
+        page_size: 1,
+      }),
     enabled: Boolean(selected),
   });
-  const invoiceId =
-    ((invoiceQuery.data as { items?: { id: string }[] } | undefined)?.items ?? [])[0]?.id ?? null;
+  const invoice = invoiceQuery.data?.items[0] ?? null;
+  const invoiceId = invoice?.id ?? null;
 
   // The count at the door is only fetched when it is about to be taken.
   const { lines: proofLines, loading: proofLoading } = useProofLines(
@@ -259,7 +264,7 @@ export function OrderDeskPage() {
       setProof(emptyProof());
       await refresh();
     },
-    onError: (error) => setFailure(signInErrorMessage(error, t)),
+    onError: (error) => setFailure(deskErrorMessage(error, t)),
   });
 
   /** The error-reporting the desk asked for: it becomes an owned action. */
@@ -276,7 +281,7 @@ export function OrderDeskPage() {
       setFailure(null);
       await refresh();
     },
-    onError: (error) => setFailure(signInErrorMessage(error, t)),
+    onError: (error) => setFailure(deskErrorMessage(error, t)),
   });
 
   if (ordersQuery.isPending) {
@@ -293,7 +298,7 @@ export function OrderDeskPage() {
       <div className="rounded-(--radius-card) bg-white px-5 py-16 text-center shadow-(--shadow-card)">
         <p className="text-sm font-medium text-ink-900">{t('common.error_title')}</p>
         <p dir="auto" className="mt-1 text-xs text-ink-500">
-          {signInErrorMessage(ordersQuery.error, t)}
+          {deskErrorMessage(ordersQuery.error, t)}
         </p>
       </div>
     );
@@ -561,6 +566,8 @@ export function OrderDeskPage() {
                 {t('desk.report')}
               </Button>
             </div>
+
+            {invoiceQuery.isSuccess ? <DeskInvoice order={selected} invoice={invoice} /> : null}
 
             {/* The paperwork that goes with the van, and the one the
                 pharmacist rings up asking for. Both open on their own page,
