@@ -508,6 +508,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/compliance/documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Regulatory Documents */
+    get: operations['list_regulatory_documents_api_v1_compliance_documents_get'];
+    put?: never;
+    /** Record Regulatory Document */
+    post: operations['record_regulatory_document_api_v1_compliance_documents_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/compliance/documents/{document_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Correct Regulatory Document */
+    put: operations['correct_regulatory_document_api_v1_compliance_documents__document_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/compliance/documents/{document_id}/withdraw': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Withdraw Regulatory Document */
+    post: operations['withdraw_regulatory_document_api_v1_compliance_documents__document_id__withdraw_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/deliveries': {
     parameters: {
       query?: never;
@@ -4497,6 +4549,7 @@ export interface components {
       | 'finance.payment_overdue'
       | 'logistics.delivery_failed'
       | 'logistics.delivery_short_received'
+      | 'compliance.regulatory_document_expiring'
       | 'desk.staff_reported_error';
     /**
      * AdjustmentDirection
@@ -4726,6 +4779,9 @@ export interface components {
       | 'inventory.destruction_approved'
       | 'inventory.destruction_recorded'
       | 'inventory.destruction_cancelled'
+      | 'compliance.document_recorded'
+      | 'compliance.document_updated'
+      | 'compliance.document_withdrawn'
       | 'price.created'
       | 'price.updated'
       | 'price.deleted'
@@ -9817,6 +9873,112 @@ export interface components {
       /** Total Paid */
       total_paid: string;
     };
+    /** RegulatoryDocumentCreate */
+    RegulatoryDocumentCreate: {
+      document_type: components['schemas']['RegulatoryDocumentType'];
+      /**
+       * Expires On
+       * Format: date
+       */
+      expires_on: string;
+      /** Issued On */
+      issued_on?: string | null;
+      /** Notes */
+      notes?: string | null;
+      /** Notice Days */
+      notice_days: number;
+      /** Reference */
+      reference?: string | null;
+      /** Replaces Id */
+      replaces_id?: string | null;
+      /** Title */
+      title: string;
+      /** Warehouse Id */
+      warehouse_id?: string | null;
+    };
+    /** RegulatoryDocumentRead */
+    RegulatoryDocumentRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Days Left */
+      days_left: number;
+      document_type: components['schemas']['RegulatoryDocumentType'];
+      /**
+       * Expires On
+       * Format: date
+       */
+      expires_on: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Issued On */
+      issued_on: string | null;
+      /** Notes */
+      notes: string | null;
+      /** Notice Days */
+      notice_days: number;
+      /** Reference */
+      reference: string | null;
+      /** Standing */
+      standing: string | null;
+      status: components['schemas']['RegulatoryDocumentStatus'];
+      /** Superseded By Id */
+      superseded_by_id: string | null;
+      /** Title */
+      title: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Warehouse Code */
+      warehouse_code: string | null;
+      /** Warehouse Id */
+      warehouse_id: string | null;
+      /** Withdrawn Reason */
+      withdrawn_reason: string | null;
+    };
+    /**
+     * RegulatoryDocumentStatus
+     * @enum {string}
+     */
+    RegulatoryDocumentStatus: 'current' | 'superseded' | 'withdrawn';
+    /**
+     * RegulatoryDocumentType
+     * @enum {string}
+     */
+    RegulatoryDocumentType: 'licence' | 'cahier_des_charges' | 'other';
+    /** RegulatoryDocumentUpdate */
+    RegulatoryDocumentUpdate: {
+      document_type: components['schemas']['RegulatoryDocumentType'];
+      /**
+       * Expires On
+       * Format: date
+       */
+      expires_on: string;
+      /** Issued On */
+      issued_on?: string | null;
+      /** Notes */
+      notes?: string | null;
+      /** Notice Days */
+      notice_days: number;
+      /** Reference */
+      reference?: string | null;
+      /** Title */
+      title: string;
+      /** Warehouse Id */
+      warehouse_id?: string | null;
+    };
+    /** RegulatoryDocumentWithdraw */
+    RegulatoryDocumentWithdraw: {
+      /** Reason */
+      reason: string;
+    };
     /**
      * RejectionReason
      * @enum {string}
@@ -12660,6 +12822,140 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AuthenticatedUserRead'];
+        };
+      };
+    };
+  };
+  list_regulatory_documents_api_v1_compliance_documents_get: {
+    parameters: {
+      query?: {
+        status?: components['schemas']['RegulatoryDocumentStatus'] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegulatoryDocumentRead'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  record_regulatory_document_api_v1_compliance_documents_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RegulatoryDocumentCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegulatoryDocumentRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  correct_regulatory_document_api_v1_compliance_documents__document_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RegulatoryDocumentUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegulatoryDocumentRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  withdraw_regulatory_document_api_v1_compliance_documents__document_id__withdraw_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RegulatoryDocumentWithdraw'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegulatoryDocumentRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

@@ -37,6 +37,9 @@ class ActionTrigger(StrEnum):
     DELIVERY_FAILED = "logistics.delivery_failed"
     DELIVERY_SHORT_RECEIVED = "logistics.delivery_short_received"
 
+    # the house's own papers
+    REGULATORY_DOCUMENT_EXPIRING = "compliance.regulatory_document_expiring"
+
     # raised by a person rather than detected
     STAFF_REPORTED_ERROR = "desk.staff_reported_error"
 
@@ -150,6 +153,12 @@ TRIGGER_POLICIES: dict[ActionTrigger, TriggerPolicy] = {
     # against the driver.
     ActionTrigger.DELIVERY_SHORT_RECEIVED: TriggerPolicy(
         role="order_desk", severity="high", sla_hours=24, requires_evidence=True
+    ),
+    # A licence or cahier des charges inside the warning period its owner
+    # set, or already past its date. Trading without it is the business's
+    # problem, not one department's, so it goes to the owner.
+    ActionTrigger.REGULATORY_DOCUMENT_EXPIRING: TriggerPolicy(
+        role="owner", severity="high", sla_hours=72, requires_evidence=True
     ),
     ActionTrigger.STAFF_REPORTED_ERROR: TriggerPolicy(
         # Routed by category once triaged; the desk owns it until then.

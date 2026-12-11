@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.actions.service import ActionService
 from app.domains.actions.triggers import ActionTrigger
+from app.domains.compliance.service import raise_document_actions
 from app.domains.credit_control.models import ReceivableGracePeriod
 from app.domains.credit_control.service import ZERO, aging_state, collection_state
 from app.domains.inventory.destruction import raise_expired_stock_actions
@@ -44,6 +45,7 @@ class SweepCounts:
     near_expiry_at_risk: int = 0
     reorder_points_breached: int = 0
     expired_stock_on_hand: int = 0
+    documents_expiring: int = 0
 
 
 async def raise_expired_certificates(
@@ -197,6 +199,7 @@ async def run_detection_sweeps(
         near_expiry_at_risk=await raise_near_expiry_actions(session, tenant_id, actions, today),
         reorder_points_breached=await raise_reorder_actions(session, tenant_id, actions, today),
         expired_stock_on_hand=await raise_expired_stock_actions(session, tenant_id, actions, today),
+        documents_expiring=await raise_document_actions(session, tenant_id, actions, today),
     )
     await session.flush()
     return counts

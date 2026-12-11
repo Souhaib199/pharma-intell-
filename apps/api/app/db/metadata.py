@@ -5,6 +5,7 @@ from app.domains.auth import mfa_models as auth_mfa_models  # noqa: F401
 from app.domains.auth import models as auth_models  # noqa: F401
 from app.domains.catalog import models as catalog_models  # noqa: F401
 from app.domains.communications import models as communications_models  # noqa: F401
+from app.domains.compliance import models as compliance_models  # noqa: F401
 from app.domains.credit_control import models as credit_control_models  # noqa: F401
 from app.domains.customer_segments import models as customer_segment_models  # noqa: F401
 from app.domains.fulfillment import models as fulfillment_models  # noqa: F401
