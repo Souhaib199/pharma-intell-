@@ -30,6 +30,10 @@ const ME = {
     'warehouses.manage',
     'audit.read',
     'tenant.read',
+    'products.read',
+    'products.manage',
+    'inventory.read',
+    'inventory.manage',
   ],
   csrf_token: 'token-from-the-session',
 };
@@ -70,6 +74,51 @@ const EVENT = {
   request_id: 'r',
   occurred_at: '2026-12-11T09:30:00Z',
   metadata: {},
+};
+const PRODUCT = {
+  id: '00000000-0000-0000-0000-0000000000c1',
+  tenant_id: TENANT,
+  product_code: 'AMOX-500',
+  commercial_name: 'Amoxil',
+  generic_name: 'Amoxicilline',
+  category: 'medicine',
+  strength: '500 mg',
+  dosage_form: 'capsule',
+  presentation: 'Boîte de 12',
+  manufacturer_id: null,
+  manufacturer_name: null,
+  country_of_manufacture: 'DZ',
+  barcode_gtin: '6130000000001',
+  registration_reference: null,
+  storage_class: 'refrigerated',
+  status: 'active',
+  pharmacy_shelf_days: null,
+  supplier_count: 1,
+  stock_units: 300,
+  available_units: 240,
+  created_at: '2026-12-11T08:00:00Z',
+  updated_at: '2026-12-11T08:00:00Z',
+};
+const STOCK_ROW = {
+  tenant_id: TENANT,
+  location_id: LOCATION.id,
+  warehouse_id: DEPOT.id,
+  product_id: PRODUCT.id,
+  batch_id: '00000000-0000-0000-0000-0000000000b1',
+  warehouse_code: 'ALG-01',
+  warehouse_name: 'Dépôt Alger',
+  location_code: 'COLD-A1',
+  location_name: 'Chambre froide',
+  product_code: PRODUCT.product_code,
+  product_name: PRODUCT.commercial_name,
+  batch_number: 'LOT-4471',
+  expiry_date: '2027-03-31',
+  quantity: 300,
+  available_quantity: 240,
+  status: 'available',
+  quality_status: 'released',
+  expiry_days: 110,
+  expiry_bucket: 'over_90_days',
 };
 const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
 
@@ -114,6 +163,23 @@ const ANSWERS: [RegExp, unknown][] = [
     ]),
   ],
   [/\/admin\/roles/, page([])],
+  [
+    /\/products\/[^/]+\/suppliers$/,
+    [
+      {
+        supplier_id: 's1',
+        supplier_code: 'SUP-01',
+        supplier_name: 'Saidal',
+        supplier_product_code: 'SA-778',
+        is_preferred: true,
+      },
+    ],
+  ],
+  [/\/products\/[^/]+$/, PRODUCT],
+  [/\/products$/, page([PRODUCT])],
+  [/\/manufacturers$/, page([])],
+  [/\/inventory\/near-expiry\/products\/[^/]+\/shelf-days$/, { pharmacy_shelf_days: 45 }],
+  [/\/inventory$/, page([STOCK_ROW])],
   [/\/actions\/summary/, { open: 0, overdue: 0 }],
 ];
 
@@ -144,7 +210,11 @@ async function open(path: string, lang: Language) {
 /** A translation key on screen means a label nobody wrote. */
 function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
-  return text.match(/\b(account|admin|audit|depots|auth|nav|common)\.[a-z_]+\b/g) ?? [];
+  return (
+    text.match(
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status)\.[a-z_]+\b/g,
+    ) ?? []
+  );
 }
 
 beforeEach(() => {
@@ -211,6 +281,71 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
     await waitFor(() =>
       expect(screen.getAllByRole('link', { name: new RegExp(t('nav.audit')) }).length).toBe(2),
     );
+  });
+
+  it('lists the catalogue and opens a product with its stock and suppliers', async () => {
+    await open('/products', lang);
+    expect(await screen.findByText('Amoxil')).toBeTruthy();
+    expect(screen.getByText(t('products.units', { n: '300' }))).toBeTruthy();
+    fireEvent.click(screen.getByText('Amoxil'));
+    expect(await screen.findByText('LOT-4471')).toBeTruthy();
+    expect(screen.getByText(t('products.stock_title'))).toBeTruthy();
+    expect(await screen.findByText('Saidal')).toBeTruthy();
+    expect(screen.getByText(t('products.preferred'))).toBeTruthy();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('adds a product and sends only what was filled in', async () => {
+    await open('/products', lang);
+    fireEvent.click(await screen.findByRole('button', { name: t('products.add') }));
+    fireEvent.change(screen.getByLabelText(new RegExp(t('products.code'))), {
+      target: { value: 'para-500' },
+    });
+    fireEvent.change(screen.getByLabelText(new RegExp(t('products.name'))), {
+      target: { value: 'Doliprane' },
+    });
+    const submit = screen
+      .getAllByRole('button', { name: t('products.add') })
+      .find((button) => (button as HTMLButtonElement).type === 'submit');
+    fireEvent.click(submit!);
+    await screen.findByText('LOT-4471');
+    const [, init] = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+      ([url, request]) => url.endsWith('/api/v1/products') && request?.method === 'POST',
+    )!;
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      product_code: 'PARA-500',
+      commercial_name: 'Doliprane',
+      generic_name: null,
+      storage_class: 'ambient',
+    });
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('discontinues a product and sets its shelf time', async () => {
+    await open(`/products/${PRODUCT.id}`, lang);
+    fireEvent.click(await screen.findByRole('button', { name: t('admin.edit') }));
+    fireEvent.change(screen.getByLabelText(t('products.status')), {
+      target: { value: 'discontinued' },
+    });
+    expect(screen.getByText(t('products.discontinue_hint'))).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(t('products.shelf_days')), {
+      target: { value: '45' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() =>
+      expect(
+        (vi.mocked(fetch).mock.calls as [string, RequestInit][]).some(([url]) =>
+          url.endsWith('/shelf-days'),
+        ),
+      ).toBe(true),
+    );
+    const sent = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).filter(
+      ([, request]) => request?.method === 'PATCH' || request?.method === 'PUT',
+    );
+    expect(sent.map(([, request]) => JSON.parse(String(request.body)))).toEqual([
+      { status: 'discontinued' },
+      { pharmacy_shelf_days: 45 },
+    ]);
   });
 
   it("lets an administrator reset someone else's two-step sign-in, after asking", async () => {

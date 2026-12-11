@@ -29,6 +29,7 @@ from app.domains.catalog.schemas import (
     SupplierCreate,
     SupplierUpdate,
 )
+from app.domains.inventory.models import InventoryBalance
 from app.services.audit import AuditService
 
 CATALOG_PAGE_SIZE_MAX = 100
@@ -47,6 +48,8 @@ class ProductRecord:
     product: Product
     manufacturer_name: str | None
     supplier_count: int
+    stock_units: int = 0
+    available_units: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,8 +336,8 @@ class CatalogService:
         )
         return ProductPageResult(
             [
-                ProductRecord(product, manufacturer_name, int(count))
-                for product, manufacturer_name, count in result.all()
+                ProductRecord(product, manufacturer_name, int(count), int(units), int(available))
+                for product, manufacturer_name, count, units, available in result.all()
             ],
             page,
             page_size,
@@ -451,8 +454,8 @@ class CatalogService:
         )
         result = await self.session.execute(statement.order_by(Product.commercial_name, Product.id))
         return [
-            ProductRecord(product, manufacturer_name, int(count))
-            for product, manufacturer_name, count in result.all()
+            ProductRecord(product, manufacturer_name, int(count), int(units), int(available))
+            for product, manufacturer_name, count, units, available in result.all()
         ]
 
     def _product_query(self, tenant_id: UUID):
@@ -465,8 +468,20 @@ class CatalogService:
             .correlate(Product)
             .scalar_subquery()
         )
+        # Units across every depot, so the catalogue can say at a glance what
+        # is in stock without a second request per row.
+        stock_units, available_units = (
+            select(func.coalesce(func.sum(column), 0))
+            .where(
+                InventoryBalance.tenant_id == tenant_id,
+                InventoryBalance.product_id == Product.id,
+            )
+            .correlate(Product)
+            .scalar_subquery()
+            for column in (InventoryBalance.quantity, InventoryBalance.available_quantity)
+        )
         return (
-            select(Product, Manufacturer.name, supplier_count)
+            select(Product, Manufacturer.name, supplier_count, stock_units, available_units)
             .outerjoin(
                 Manufacturer,
                 and_(
@@ -484,7 +499,9 @@ class CatalogService:
             self._product_query(tenant_id).where(Product.id == product_id)
         )
         row = result.first()
-        return ProductRecord(row[0], row[1], int(row[2])) if row else None
+        if not row:
+            return None
+        return ProductRecord(row[0], row[1], int(row[2]), int(row[3]), int(row[4]))
 
     async def _record(
         self, tenant_id: UUID, action_code: AuditActionCode, target_id: UUID

@@ -100,6 +100,13 @@ export const NAV: readonly NavGroup[] = [
         subtitle: 'documents.subtitle',
       },
       {
+        key: 'nav.products',
+        path: '/products',
+        permission: 'products.read',
+        title: 'products.page_title',
+        subtitle: 'products.page_subtitle',
+      },
+      {
         key: 'nav.imports',
         path: '/imports',
         // The rail takes one permission. Reading the catalogue is the widest
@@ -191,8 +198,12 @@ export const NAV: readonly NavGroup[] = [
 /** Every screen, flat. The rail groups them; the router does not care. */
 export const SCREENS: readonly NavItem[] = NAV.flatMap((group) => group.items);
 
+/** The screen a path belongs to, its own pages (a product's, say) included. */
 export function screenAt(path: string): NavItem | undefined {
-  return SCREENS.find((item) => item.path === path);
+  return (
+    SCREENS.find((item) => item.path === path) ??
+    SCREENS.find((item) => path.startsWith(`${item.path}/`))
+  );
 }
 
 export function can(session: Session | null, permission: string): boolean {

@@ -9334,6 +9334,11 @@ export interface components {
     };
     /** ProductRead */
     ProductRead: {
+      /**
+       * Available Units
+       * @default 0
+       */
+      available_units: number;
       /** Barcode Gtin */
       barcode_gtin: string | null;
       category: components['schemas']['ProductCategory'];
@@ -9358,6 +9363,8 @@ export interface components {
       manufacturer_id: string | null;
       /** Manufacturer Name */
       manufacturer_name?: string | null;
+      /** Pharmacy Shelf Days */
+      pharmacy_shelf_days?: number | null;
       /** Presentation */
       presentation: string | null;
       /** Product Code */
@@ -9365,6 +9372,11 @@ export interface components {
       /** Registration Reference */
       registration_reference: string | null;
       status: components['schemas']['ProductStatus'];
+      /**
+       * Stock Units
+       * @default 0
+       */
+      stock_units: number;
       storage_class: components['schemas']['StorageClass'];
       /** Strength */
       strength: string | null;

@@ -71,6 +71,8 @@ def _product_read(record: ProductRecord) -> ProductRead:
         update={
             "manufacturer_name": record.manufacturer_name,
             "supplier_count": record.supplier_count,
+            "stock_units": record.stock_units,
+            "available_units": record.available_units,
         }
     )
 
