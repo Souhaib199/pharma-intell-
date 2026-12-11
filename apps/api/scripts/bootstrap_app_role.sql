@@ -29,7 +29,22 @@ $$;
 ALTER ROLE medixos_app PASSWORD :app_password;
 
 -- Never let this drift: an ALTER elsewhere must not hand the app a bypass.
-ALTER ROLE medixos_app NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+-- Only issued when something has drifted, because a managed database's
+-- owner (Render's, for one) is not a superuser and may not touch these
+-- attributes at all; on a clean role there is nothing to undo. If one has
+-- drifted and the owner cannot undo it, this fails, and the app does not
+-- start, which is the point.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = 'medixos_app'
+          AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)
+    ) THEN
+        ALTER ROLE medixos_app NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+    END IF;
+END
+$$;
 
 GRANT USAGE ON SCHEMA public TO medixos_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO medixos_app;
