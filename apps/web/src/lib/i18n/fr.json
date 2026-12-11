@@ -610,7 +610,11 @@
     "place_order": "Passer la commande",
     "place_again": "Réessayer",
     "no_tax_note": "Prix hors TVA. Les factures ne portent aucune taxe tant que les règles ne sont pas fixées.",
-    "saved_as": "La commande {{number}} est enregistrée. Réessayer reprend là où elle s’est arrêtée."
+    "saved_as": "La commande {{number}} est enregistrée. Réessayer reprend là où elle s’est arrêtée.",
+    "error_credit_hold": "Cette pharmacie est bloquée. La comptabilité doit lever le blocage avant que la commande passe.",
+    "error_insufficient_stock": "Le stock libéré ne suffit pas pour réserver cette commande.",
+    "error_buyer_ids": "Ajoutez le {{numbers}} de la pharmacie avant d’émettre cette facture.",
+    "error_unpriced": "Un produit de cette commande n’a pas de prix de vente aujourd’hui. Fixez-le dans Prix."
   },
   "print": {
     "action": "Imprimer",

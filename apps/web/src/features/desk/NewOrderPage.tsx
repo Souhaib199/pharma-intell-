@@ -9,7 +9,7 @@ import { money, qty } from '../../lib/format';
 import { api } from '../../lib/api/client';
 import { Button, Card, CardHeader, Field, Input } from '../../components/ui/primitives';
 import { type ComboOption, Combobox } from '../../components/ui/Combobox';
-import { adminErrorMessage } from '../admin/admin-data';
+import { deskErrorMessage } from './desk-errors';
 import type { ApiPharmacy } from '../parties/party-data';
 import type { ApiProductPricing } from '../pricing/price-list-data';
 import {
@@ -243,7 +243,7 @@ export function NewOrderPage() {
       await queryClient.invalidateQueries({ queryKey: ['desk'] });
       navigate(`/orders?order=${orderId}`);
     },
-    onError: (error) => setFailure(adminErrorMessage(error, t)),
+    onError: (error) => setFailure(deskErrorMessage(error, t)),
   });
 
   const ready = pharmacy !== null && lines.length > 0 && lines.every((line) => line.quantity > 0);

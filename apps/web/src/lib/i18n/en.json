@@ -610,7 +610,11 @@
     "place_order": "Place the order",
     "place_again": "Try again",
     "no_tax_note": "Prices are without TVA. Invoices carry no tax until the rules are set.",
-    "saved_as": "Order {{number}} is saved. Trying again carries on from where it stopped."
+    "saved_as": "Order {{number}} is saved. Trying again carries on from where it stopped.",
+    "error_credit_hold": "This pharmacy is on credit hold. Finance has to release it before the order can go through.",
+    "error_insufficient_stock": "There is not enough released stock to reserve this order.",
+    "error_buyer_ids": "Add the pharmacy’s {{numbers}} before issuing this invoice.",
+    "error_unpriced": "A product on this order has no selling price today. Set one in Pricing."
   },
   "print": {
     "action": "Print",
