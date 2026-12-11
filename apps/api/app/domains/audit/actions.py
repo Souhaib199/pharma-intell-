@@ -53,6 +53,7 @@ class AuditActionCode(StrEnum):
     INVENTORY_ADJUSTED = "inventory.adjusted"
     INVENTORY_TRANSFERRED = "inventory.transferred"
     INVENTORY_NEAR_EXPIRY_SETTINGS_CHANGED = "inventory.near_expiry_settings_changed"
+    INVENTORY_REORDER_POINT_CHANGED = "inventory.reorder_point_changed"
     PRICE_CREATED = "price.created"
     PRICE_UPDATED = "price.updated"
     PRICE_DELETED = "price.deleted"

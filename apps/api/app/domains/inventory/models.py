@@ -344,3 +344,51 @@ class StockMovement(IDMixin, CreatedAtMixin, Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
+
+
+class ReorderPoint(IDMixin, TimestampMixin, Base):
+    """The stock level at which a depot should buy more of a product.
+
+    Set by a person, per product and depot, because the right figure depends
+    on the supplier's lead time and how much cover the business wants to
+    hold, neither of which the platform records. There is deliberately no
+    computed default: a product with no row here is never reported as
+    running low, rather than reported against a number nobody chose.
+    """
+
+    __tablename__ = "reorder_points"
+    __table_args__ = (
+        CheckConstraint("reorder_point >= 0", name="ck_reorder_points_point_nonnegative"),
+        CheckConstraint(
+            "reorder_quantity is null or reorder_quantity > 0",
+            name="ck_reorder_points_quantity_positive",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "product_id"],
+            ["products.tenant_id", "products.id"],
+            name="fk_reorder_points_tenant_product",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id"],
+            ["warehouses.tenant_id", "warehouses.id"],
+            name="fk_reorder_points_tenant_warehouse",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_reorder_points_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id", "product_id", "warehouse_id", name="uq_reorder_points_product_warehouse"
+        ),
+        Index("ix_reorder_points_tenant_warehouse", "tenant_id", "warehouse_id"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
+    product_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    warehouse_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    #: At or below this many sellable, unreserved units, the depot should reorder.
+    reorder_point: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: How much to order when it does, if someone has said. Informational.
+    reorder_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_by: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)

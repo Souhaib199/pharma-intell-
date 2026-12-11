@@ -1167,6 +1167,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/inventory/reorder-points': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Reorder Points */
+    get: operations['list_reorder_points_api_v1_inventory_reorder_points_get'];
+    /** Set Reorder Point */
+    put: operations['set_reorder_point_api_v1_inventory_reorder_points_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/inventory/reorder-points/{point_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Reorder Point */
+    delete: operations['remove_reorder_point_api_v1_inventory_reorder_points__point_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/inventory/summary': {
     parameters: {
       query?: never;
@@ -4617,6 +4652,7 @@ export interface components {
       | 'inventory.adjusted'
       | 'inventory.transferred'
       | 'inventory.near_expiry_settings_changed'
+      | 'inventory.reorder_point_changed'
       | 'price.created'
       | 'price.updated'
       | 'price.deleted'
@@ -9592,6 +9628,57 @@ export interface components {
       | 'wrong_product'
       | 'wrong_batch'
       | 'other';
+    /** ReorderPointSet */
+    ReorderPointSet: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Reorder Point */
+      reorder_point: number;
+      /** Reorder Quantity */
+      reorder_quantity?: number | null;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+    };
+    /** ReorderStatusRead */
+    ReorderStatusRead: {
+      /** Available */
+      available: number;
+      /** Breached */
+      breached: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** On Order */
+      on_order: number;
+      /** Product Code */
+      product_code: string;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Reorder Point */
+      reorder_point: number;
+      /** Reorder Quantity */
+      reorder_quantity: number | null;
+      /** Warehouse Code */
+      warehouse_code: string;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+    };
     /** ReorderSuggestionRead */
     ReorderSuggestionRead: {
       /** Average Daily Sales */
@@ -13866,6 +13953,100 @@ export interface operations {
         content: {
           'application/json': components['schemas']['InventoryOperation'];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_reorder_points_api_v1_inventory_reorder_points_get: {
+    parameters: {
+      query?: {
+        warehouse_id?: string | null;
+        breached_only?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReorderStatusRead'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  set_reorder_point_api_v1_inventory_reorder_points_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReorderPointSet'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReorderStatusRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remove_reorder_point_api_v1_inventory_reorder_points__point_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        point_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

@@ -30,6 +30,7 @@ from app.api.v1.purchasing_intake import router as purchasing_intake_router
 from app.api.v1.quality import router as quality_router
 from app.api.v1.recalls import router as recalls_router
 from app.api.v1.receivables import router as receivables_router
+from app.api.v1.reorder_points import router as reorder_points_router
 from app.api.v1.returns import router as returns_router
 from app.api.v1.supplier_quality import router as supplier_quality_router
 from app.core.config import get_settings
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router, prefix=API_V1_PREFIX)
     app.include_router(credit_control_router, prefix=API_V1_PREFIX)
     app.include_router(near_expiry_router, prefix=API_V1_PREFIX)
+    app.include_router(reorder_points_router, prefix=API_V1_PREFIX)
     app.include_router(inventory_router, prefix=API_V1_PREFIX)
     app.include_router(pricing_router, prefix=API_V1_PREFIX)
     app.include_router(orders_router, prefix=API_V1_PREFIX)

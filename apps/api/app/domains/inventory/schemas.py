@@ -551,3 +551,31 @@ class NearExpiryReportRead(BaseModel):
     settings: NearExpirySettingsRead
     currency_code: str
     items: list[NearExpiryItemRead]
+
+
+class ReorderPointSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    warehouse_id: UUID
+    reorder_point: int = Field(ge=0, le=10_000_000)
+    reorder_quantity: int | None = Field(default=None, gt=0, le=10_000_000)
+
+
+class ReorderStatusRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    product_id: UUID
+    product_code: str
+    product_name: str
+    warehouse_id: UUID
+    warehouse_code: str
+    reorder_point: int
+    reorder_quantity: int | None
+    #: Sellable and unreserved in this depot now.
+    available: int
+    #: Still to arrive on open purchase orders, all depots: a purchase order
+    #: is not tied to a depot until it is received.
+    on_order: int
+    breached: bool
