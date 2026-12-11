@@ -12,6 +12,8 @@ export type PortalAuthState =
 type PortalAuthContextValue = {
   state: PortalAuthState;
   signIn: (email: string, password: string) => Promise<PortalSession>;
+  /** Turns an invitation into an account, and signs the pharmacy in with it. */
+  activate: (token: string, password: string) => Promise<PortalSession>;
   signOut: () => Promise<void>;
 };
 
@@ -57,6 +59,16 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
     return session;
   }, []);
 
+  const activate = useCallback(async (token: string, password: string) => {
+    const me = await api.post<Parameters<typeof toPortalSession>[0]>('/api/v1/portal/activate', {
+      token,
+      password,
+    });
+    const session = toPortalSession(me);
+    setState({ status: 'authenticated', session });
+    return session;
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await api.post('/api/v1/portal/logout');
@@ -66,7 +78,10 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'anonymous' });
   }, []);
 
-  const value = useMemo(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
+  const value = useMemo(
+    () => ({ state, signIn, activate, signOut }),
+    [state, signIn, activate, signOut],
+  );
 
   return <PortalAuthContext.Provider value={value}>{children}</PortalAuthContext.Provider>;
 }

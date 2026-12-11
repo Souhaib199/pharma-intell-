@@ -537,5 +537,29 @@
     "no_number": "Appelez le dépôt qui vous a envoyé ce lien.",
     "sign_in": "J'ai un compte, me connecter",
     "title": "Commandez à votre dépôt depuis votre téléphone"
+  },
+  "portal_access": {
+    "activate_for": "Invitation pour",
+    "activate_heading": "Activez l'accès de votre pharmacie",
+    "activate_submit": "Activer et se connecter",
+    "back_to_sign_in": "Retour à la connexion",
+    "confirm_password": "Répétez le mot de passe",
+    "forgot_heading": "Réinitialiser le mot de passe",
+    "forgot_lead": "Saisissez l'e-mail avec lequel vous vous connectez. S'il correspond à un compte, un lien y sera envoyé.",
+    "forgot_link": "Mot de passe oublié ?",
+    "forgot_sent": "Si cet e-mail correspond à un compte, un lien de réinitialisation est en route. Vérifiez votre boîte de réception.",
+    "forgot_submit": "Envoyer le lien",
+    "invitation_accepted": "Cette invitation a déjà été utilisée. Connectez-vous avec le mot de passe que vous avez choisi.",
+    "invitation_expired": "Cette invitation a expiré. Demandez au dépôt de vous en envoyer une nouvelle.",
+    "invitation_invalid": "Ce lien n'est pas valide. Demandez au dépôt de vous envoyer une nouvelle invitation.",
+    "invitation_pharmacy_inactive": "Cette pharmacie n'est pas active sur le portail. Contactez le dépôt.",
+    "invitation_pharmacy_suspended": "L'accès de cette pharmacie au portail est suspendu. Contactez le dépôt.",
+    "invitation_revoked": "Le dépôt a annulé cette invitation. Demandez-lui-en une nouvelle.",
+    "mismatch": "Les deux mots de passe ne correspondent pas.",
+    "new_password": "Nouveau mot de passe",
+    "reset_done": "Votre mot de passe a été changé. Vous pouvez maintenant vous connecter avec.",
+    "reset_heading": "Choisissez un nouveau mot de passe",
+    "reset_link_dead": "Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau.",
+    "reset_submit": "Enregistrer le nouveau mot de passe"
   }
 }

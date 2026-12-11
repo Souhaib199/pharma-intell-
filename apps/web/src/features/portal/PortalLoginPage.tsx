@@ -78,6 +78,15 @@ export function PortalLoginPage() {
           />
         </div>
 
+        <p className="-mt-2 text-end text-[0.8125rem]">
+          <Link
+            to="/portal/reset"
+            className="font-medium text-brand-700 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-600"
+          >
+            {t('portal_access.forgot_link')}
+          </Link>
+        </p>
+
         {error ? (
           <p
             role="alert"

@@ -537,5 +537,29 @@
     "no_number": "Call the depot that sent you this link.",
     "sign_in": "I have an account, sign in",
     "title": "Order from your depot, from your phone"
+  },
+  "portal_access": {
+    "activate_for": "Invitation for",
+    "activate_heading": "Activate your pharmacy's access",
+    "activate_submit": "Activate and sign in",
+    "back_to_sign_in": "Back to sign in",
+    "confirm_password": "Repeat the password",
+    "forgot_heading": "Reset your password",
+    "forgot_lead": "Enter the email you sign in with. If it has an account, a link will be sent to it.",
+    "forgot_link": "Forgot your password?",
+    "forgot_sent": "If this email has an account, a reset link is on its way. Check your inbox.",
+    "forgot_submit": "Send the link",
+    "invitation_accepted": "This invitation has already been used. Sign in with the password you chose.",
+    "invitation_expired": "This invitation has expired. Ask the depot to send you a new one.",
+    "invitation_invalid": "This link is not valid. Ask the depot to send you a new invitation.",
+    "invitation_pharmacy_inactive": "This pharmacy is not active on the portal. Contact the depot.",
+    "invitation_pharmacy_suspended": "This pharmacy's portal access is suspended. Contact the depot.",
+    "invitation_revoked": "The depot cancelled this invitation. Ask them for a new one.",
+    "mismatch": "The two passwords do not match.",
+    "new_password": "New password",
+    "reset_done": "Your password has been changed. You can sign in with it now.",
+    "reset_heading": "Choose a new password",
+    "reset_link_dead": "This link has expired or was already used. Ask for a new one.",
+    "reset_submit": "Save the new password"
   }
 }
