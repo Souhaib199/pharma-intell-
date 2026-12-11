@@ -751,6 +751,29 @@ class OrderService:
             entity_id=entity_id,
         )
 
+    async def credit_position(
+        self, tenant_id: UUID, pharmacy_id: UUID
+    ) -> tuple[Decimal | None, Decimal, bool]:
+        """The limit, what is owed or committed, and whether a hold stands.
+
+        For the person taking the order to see before confirming. Going over
+        the limit is still only reported on confirmation, as before.
+        """
+        pharmacy = await self.session.scalar(
+            select(Pharmacy).where(Pharmacy.tenant_id == tenant_id, Pharmacy.id == pharmacy_id)
+        )
+        if pharmacy is None:
+            raise OrdersNotFound
+        exposure = await customer_exposure(self.session, tenant_id, pharmacy_id)
+        hold = await self.session.scalar(
+            select(CustomerCreditHold.id).where(
+                CustomerCreditHold.tenant_id == tenant_id,
+                CustomerCreditHold.pharmacy_id == pharmacy_id,
+                CustomerCreditHold.status == "active",
+            )
+        )
+        return pharmacy.credit_limit, exposure, hold is not None
+
     async def get_product_availability(
         self, tenant_id: UUID, product_id: UUID
     ) -> AvailabilityResult:

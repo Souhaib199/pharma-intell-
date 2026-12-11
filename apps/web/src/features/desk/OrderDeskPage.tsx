@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Loader2, Phone, Printer, TriangleAlert } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronLeft, Loader2, Phone, Plus, Printer, TriangleAlert } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { cn } from '../../lib/cn';
 import { money, qty } from '../../lib/format';
@@ -121,7 +121,9 @@ export function OrderDeskPage() {
   const queryClient = useQueryClient();
   const now = useMemo(() => Date.now(), []);
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('open');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // An order just placed from the new-order screen opens selected.
+  const [params] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('order'));
   const [failure, setFailure] = useState<string | null>(null);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [proof, setProof] = useState<ProofInput>(emptyProof);
@@ -303,7 +305,16 @@ export function OrderDeskPage() {
     <div className="grid gap-4 lg:grid-cols-[23rem_1fr]">
       <section className="overflow-hidden rounded-(--radius-card) bg-white shadow-(--shadow-card)">
         <header className="border-b border-ink-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-ink-900">{t('desk.queue')}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink-900">{t('desk.queue')}</h2>
+            <Link
+              to="/orders/new"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy-950 px-3 text-xs font-medium text-white hover:bg-navy-800"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              {t('desk.new_order')}
+            </Link>
+          </div>
           <div className="mt-2.5 flex gap-1">
             {TABS.map((item) => (
               <button

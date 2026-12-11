@@ -1860,6 +1860,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/orders/credit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Credit Position */
+    get: operations['get_credit_position_api_v1_orders_credit_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/orders/{order_id}': {
     parameters: {
       query?: never;
@@ -5830,6 +5847,23 @@ export interface components {
       outstanding: string;
       /** Overdue */
       overdue: string;
+    };
+    /**
+     * CreditPosition
+     * @description Where a pharmacy stands before a new order: shown, never enforced here.
+     */
+    CreditPosition: {
+      /** Credit Limit */
+      credit_limit: string | null;
+      /** Exposure */
+      exposure: string;
+      /** On Hold */
+      on_hold: boolean;
+      /**
+       * Pharmacy Id
+       * Format: uuid
+       */
+      pharmacy_id: string;
     };
     /** CurrentPrice */
     CurrentPrice: {
@@ -16630,6 +16664,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AvailabilityRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_credit_position_api_v1_orders_credit_get: {
+    parameters: {
+      query: {
+        pharmacy_id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreditPosition'];
         };
       };
       /** @description Validation Error */
