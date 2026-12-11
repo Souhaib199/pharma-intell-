@@ -220,11 +220,15 @@ class PortalAuthService:
 
     async def accept_invitation(self, token: str, password: str) -> tuple[PortalContext, str]:
         validate_new_password(password, self.settings)
-        invitation = await self.session.scalar(
-            select(PortalInvitation)
-            .where(PortalInvitation.token_hash == _hash(token))
-            .with_for_update()
-        )
+        # The token is all an anonymous visitor brings, and only the invitation
+        # it names knows the tenant. Find it across tenants, then do every
+        # write inside that tenant, as any other request would.
+        async with platform_scope(self.session):
+            invitation = await self.session.scalar(
+                select(PortalInvitation)
+                .where(PortalInvitation.token_hash == _hash(token))
+                .with_for_update()
+            )
         now = utc_now()
         if (
             invitation is None
@@ -233,61 +237,66 @@ class PortalAuthService:
             or invitation.expires_at <= now
         ):
             raise PortalNotFound
-        pharmacy = await self.session.scalar(
-            select(Pharmacy).where(
-                Pharmacy.tenant_id == invitation.tenant_id, Pharmacy.id == invitation.pharmacy_id
-            )
-        )
-        if pharmacy is None or pharmacy.status != PharmacyStatus.ACTIVE.value:
-            raise PortalConflict("This pharmacy is not accepting portal access.")
-        portal_user = await self.session.scalar(
-            select(PortalUser)
-            .where(PortalUser.normalized_email == invitation.normalized_email)
-            .with_for_update()
-        )
-        if portal_user is not None:
-            existing = await self.session.scalar(
-                select(PharmacyMembership).where(
-                    PharmacyMembership.tenant_id == invitation.tenant_id,
-                    PharmacyMembership.portal_user_id == portal_user.id,
+        async with tenant_scope(self.session, invitation.tenant_id):
+            pharmacy = await self.session.scalar(
+                select(Pharmacy).where(
+                    Pharmacy.tenant_id == invitation.tenant_id,
+                    Pharmacy.id == invitation.pharmacy_id,
                 )
             )
-            if existing is not None:
-                raise PortalConflict("This portal account has already been activated.")
-            if portal_user.tenant_id != invitation.tenant_id:
-                raise PortalConflict("This invitation cannot be activated.")
-            portal_user.password_hash = self.passwords.hash_password(password)
-            portal_user.status = PortalUserStatus.ACTIVE.value
-        else:
-            portal_user = PortalUser(
+            if pharmacy is None or pharmacy.status != PharmacyStatus.ACTIVE.value:
+                raise PortalConflict("This pharmacy is not accepting portal access.")
+            # An email is unique across depots, so an account another depot
+            # owns has to be seen here to be refused, not hit as a duplicate.
+            async with platform_scope(self.session):
+                portal_user = await self.session.scalar(
+                    select(PortalUser)
+                    .where(PortalUser.normalized_email == invitation.normalized_email)
+                    .with_for_update()
+                )
+            if portal_user is not None:
+                existing = await self.session.scalar(
+                    select(PharmacyMembership).where(
+                        PharmacyMembership.tenant_id == invitation.tenant_id,
+                        PharmacyMembership.portal_user_id == portal_user.id,
+                    )
+                )
+                if existing is not None:
+                    raise PortalConflict("This portal account has already been activated.")
+                if portal_user.tenant_id != invitation.tenant_id:
+                    raise PortalConflict("This invitation cannot be activated.")
+                portal_user.password_hash = self.passwords.hash_password(password)
+                portal_user.status = PortalUserStatus.ACTIVE.value
+            else:
+                portal_user = PortalUser(
+                    tenant_id=invitation.tenant_id,
+                    email=invitation.email,
+                    normalized_email=invitation.normalized_email,
+                    password_hash=self.passwords.hash_password(password),
+                )
+                self.session.add(portal_user)
+                await self.session.flush()
+            membership = PharmacyMembership(
                 tenant_id=invitation.tenant_id,
-                email=invitation.email,
-                normalized_email=invitation.normalized_email,
-                password_hash=self.passwords.hash_password(password),
+                pharmacy_id=invitation.pharmacy_id,
+                portal_user_id=portal_user.id,
+                role=invitation.role,
+                status=PortalMembershipStatus.ACTIVE.value,
+                activated_at=now,
             )
-            self.session.add(portal_user)
+            self.session.add(membership)
+            invitation.accepted_at = now
             await self.session.flush()
-        membership = PharmacyMembership(
-            tenant_id=invitation.tenant_id,
-            pharmacy_id=invitation.pharmacy_id,
-            portal_user_id=portal_user.id,
-            role=invitation.role,
-            status=PortalMembershipStatus.ACTIVE.value,
-            activated_at=now,
-        )
-        self.session.add(membership)
-        invitation.accepted_at = now
-        await self.session.flush()
-        await AuditService(self.session).record_event(
-            tenant_id=invitation.tenant_id,
-            actor_user_id=portal_user.id,
-            action_code=AuditActionCode.PORTAL_USER_ACTIVATED,
-            target_type="portal_user",
-            target_id=portal_user.id,
-            request_id="portal-activation",
-        )
-        session, raw_token = await self.create_session(portal_user.id)
-        return PortalContext(portal_user, membership, pharmacy, session), raw_token
+            await AuditService(self.session).record_event(
+                tenant_id=invitation.tenant_id,
+                actor_user_id=portal_user.id,
+                action_code=AuditActionCode.PORTAL_USER_ACTIVATED,
+                target_type="portal_user",
+                target_id=portal_user.id,
+                request_id="portal-activation",
+            )
+            session, raw_token = await self.create_session(portal_user.id)
+            return PortalContext(portal_user, membership, pharmacy, session), raw_token
 
     async def create_session(self, portal_user_id: UUID) -> tuple[PortalSession, str]:
         portal_user = await self.session.get(PortalUser, portal_user_id)
@@ -380,31 +389,36 @@ class PortalAuthService:
 
     async def request_password_reset(self, email: str) -> tuple[PortalUser, str] | None:
         """Create a reset record without revealing whether the email is registered."""
-        user = await self.session.scalar(
-            select(PortalUser).where(PortalUser.normalized_email == normalize_email(email))
-        )
+        async with platform_scope(self.session):
+            user = await self.session.scalar(
+                select(PortalUser).where(PortalUser.normalized_email == normalize_email(email))
+            )
         if user is None or user.status != PortalUserStatus.ACTIVE.value:
             return None
-        membership = await self.session.scalar(
-            select(PharmacyMembership).where(
-                PharmacyMembership.tenant_id == user.tenant_id,
-                PharmacyMembership.portal_user_id == user.id,
-                PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+        async with tenant_scope(self.session, user.tenant_id):
+            membership = await self.session.scalar(
+                select(PharmacyMembership).where(
+                    PharmacyMembership.tenant_id == user.tenant_id,
+                    PharmacyMembership.portal_user_id == user.id,
+                    PharmacyMembership.status == PortalMembershipStatus.ACTIVE.value,
+                )
             )
-        )
-        if membership is None:
-            return None
-        _, raw_token = await self._create_password_reset(user, membership.pharmacy_id, None)
-        await CommunicationService(self.session, self.settings).enqueue_email(
-            tenant_id=user.tenant_id,
-            recipient_type="portal_user",
-            recipient_id=user.id,
-            template_key="portal_password_reset",
-            provider=self.email_provider.name,
-            deduplication_key=f"portal:password-reset:{user.id}:{hash_session_token(raw_token)}",
-            payload={"recipient": user.email, "token": raw_token},
-        )
-        return user, raw_token
+            if membership is None:
+                return None
+            _, raw_token = await self._create_password_reset(user, membership.pharmacy_id, None)
+            await CommunicationService(self.session, self.settings).enqueue_email(
+                tenant_id=user.tenant_id,
+                recipient_type="portal_user",
+                recipient_id=user.id,
+                template_key="portal_password_reset",
+                provider=self.email_provider.name,
+                deduplication_key=f"portal:password-reset:{user.id}:{hash_session_token(raw_token)}",
+                payload={"recipient": user.email, "token": raw_token},
+            )
+            # Row security checks a row when it is written, so the writes
+            # have to reach the database while the tenant is still bound.
+            await self.session.flush()
+            return user, raw_token
 
     async def dispatch_password_reset(self, user: PortalUser, raw_token: str) -> None:
         """Retained for callers from the previous immediate-dispatch contract."""
@@ -438,11 +452,12 @@ class PortalAuthService:
         if new_password != confirm_password:
             raise PortalValidation("Passwords do not match.")
         validate_new_password(new_password, self.settings)
-        reset = await self.session.scalar(
-            select(PortalPasswordResetToken)
-            .where(PortalPasswordResetToken.token_hash == _hash(token))
-            .with_for_update()
-        )
+        async with platform_scope(self.session):
+            reset = await self.session.scalar(
+                select(PortalPasswordResetToken)
+                .where(PortalPasswordResetToken.token_hash == _hash(token))
+                .with_for_update()
+            )
         now = utc_now()
         if (
             reset is None
@@ -451,29 +466,30 @@ class PortalAuthService:
             or reset.expires_at <= now
         ):
             raise PortalNotFound
-        user = await self.session.scalar(
-            select(PortalUser)
-            .where(
-                PortalUser.tenant_id == reset.tenant_id,
-                PortalUser.id == reset.portal_user_id,
-                PortalUser.status == PortalUserStatus.ACTIVE.value,
+        async with tenant_scope(self.session, reset.tenant_id):
+            user = await self.session.scalar(
+                select(PortalUser)
+                .where(
+                    PortalUser.tenant_id == reset.tenant_id,
+                    PortalUser.id == reset.portal_user_id,
+                    PortalUser.status == PortalUserStatus.ACTIVE.value,
+                )
+                .with_for_update()
             )
-            .with_for_update()
-        )
-        if user is None:
-            raise PortalNotFound
-        user.password_hash = self.passwords.hash_password(new_password)
-        reset.used_at = now
-        await self.revoke_all_for_user(user.id)
-        await AuditService(self.session).record_event(
-            tenant_id=user.tenant_id,
-            actor_user_id=user.id,
-            action_code=AuditActionCode.PORTAL_PASSWORD_RESET_COMPLETED,
-            target_type="portal_user",
-            target_id=user.id,
-            request_id="portal-password-reset",
-        )
-        await self.session.flush()
+            if user is None:
+                raise PortalNotFound
+            user.password_hash = self.passwords.hash_password(new_password)
+            reset.used_at = now
+            await self.revoke_all_for_user(user.id)
+            await AuditService(self.session).record_event(
+                tenant_id=user.tenant_id,
+                actor_user_id=user.id,
+                action_code=AuditActionCode.PORTAL_PASSWORD_RESET_COMPLETED,
+                target_type="portal_user",
+                target_id=user.id,
+                request_id="portal-password-reset",
+            )
+            await self.session.flush()
 
     async def _create_password_reset(
         self, user: PortalUser, pharmacy_id: UUID, actor_user_id: UUID | None
@@ -888,16 +904,19 @@ class PortalService:
         return order
 
     async def invitation_preview(self, token: str) -> dict:
-        invitation = await self.session.scalar(
-            select(PortalInvitation).where(PortalInvitation.token_hash == _hash(token))
-        )
+        async with platform_scope(self.session):
+            invitation = await self.session.scalar(
+                select(PortalInvitation).where(PortalInvitation.token_hash == _hash(token))
+            )
         if invitation is None:
             return {"status": "invalid"}
-        pharmacy = await self.session.scalar(
-            select(Pharmacy).where(
-                Pharmacy.tenant_id == invitation.tenant_id, Pharmacy.id == invitation.pharmacy_id
+        async with tenant_scope(self.session, invitation.tenant_id):
+            pharmacy = await self.session.scalar(
+                select(Pharmacy).where(
+                    Pharmacy.tenant_id == invitation.tenant_id,
+                    Pharmacy.id == invitation.pharmacy_id,
+                )
             )
-        )
         if invitation.accepted_at is not None:
             status = "accepted"
         elif invitation.revoked_at is not None:
@@ -1270,12 +1289,14 @@ class PortalService:
         if pharmacy.status != PharmacyStatus.ACTIVE.value:
             raise PortalConflict("Portal access can only be invited for an active pharmacy.")
         normalized = normalize_email(data.email)
-        if (
-            await self.session.scalar(
-                select(PortalUser).where(PortalUser.normalized_email == normalized)
+        # Emails are unique across depots. Looking only inside this tenant
+        # would let staff invite an address another depot already holds, and
+        # the pharmacist would find out at activation instead of the depot now.
+        async with platform_scope(self.session):
+            taken = await self.session.scalar(
+                select(PortalUser.id).where(PortalUser.normalized_email == normalized)
             )
-            is not None
-        ):
+        if taken is not None:
             raise PortalConflict("A portal account already exists for this email.")
         now = utc_now()
         await self.session.execute(

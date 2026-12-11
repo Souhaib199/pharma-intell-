@@ -23,6 +23,8 @@ import { ReceivingPage } from '../features/quality/ReceivingPage';
 import { PortalApp } from '../features/portal/PortalApp';
 import { PortalAuthProvider, usePortalAuth } from '../features/portal/PortalAuthProvider';
 import { PortalLoginPage } from '../features/portal/PortalLoginPage';
+import { PortalActivatePage } from '../features/portal/PortalActivatePage';
+import { PortalResetPage } from '../features/portal/PortalResetPage';
 import { PortalWelcomePage } from '../features/portal/PortalWelcomePage';
 
 /**
@@ -109,6 +111,8 @@ function PortalRoutes() {
         <Route path="login" element={<PortalLoginPage />} />
         <Route path="welcome" element={<PortalWelcomePage />} />
         <Route path="welcome/:depot" element={<PortalWelcomePage />} />
+        <Route path="activate" element={<PortalActivatePage />} />
+        <Route path="reset" element={<PortalResetPage />} />
         <Route path="*" element={<PortalGate />} />
       </Routes>
     </PortalAuthProvider>

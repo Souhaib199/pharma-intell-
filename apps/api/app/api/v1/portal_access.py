@@ -209,7 +209,7 @@ async def create_member_password_reset(
         return PortalPasswordResetRead(
             id=reset.id,
             expires_at=reset.expires_at,
-            reset_url=f"{service.settings.frontend_public_base_url.rstrip('/')}/portal/reset-password?token={raw_token}",
+            reset_url=f"{service.settings.frontend_public_base_url.rstrip('/')}/portal/reset?token={raw_token}",
         )
     except Exception as exc:
         _raise(exc)
