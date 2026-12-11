@@ -13,6 +13,7 @@ from app.api.v1.destructions import router as destructions_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.fulfillment import router as fulfillment_router
 from app.api.v1.health import router as health_router
+from app.api.v1.imports import router as imports_router
 from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.inventory import router as inventory_router
 from app.api.v1.logistics import router as logistics_router
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
     app.include_router(reorder_points_router, prefix=API_V1_PREFIX)
     app.include_router(destructions_router, prefix=API_V1_PREFIX)
     app.include_router(regulatory_documents_router, prefix=API_V1_PREFIX)
+    app.include_router(imports_router, prefix=API_V1_PREFIX)
     app.include_router(inventory_router, prefix=API_V1_PREFIX)
     app.include_router(pricing_router, prefix=API_V1_PREFIX)
     app.include_router(orders_router, prefix=API_V1_PREFIX)

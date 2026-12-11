@@ -924,6 +924,115 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/imports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Imports */
+    get: operations['list_imports_api_v1_imports_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/imports/templates/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Import Template */
+    get: operations['import_template_api_v1_imports_templates__kind__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/imports/{import_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Import */
+    get: operations['get_import_api_v1_imports__import_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/imports/{import_id}/commit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Commit Import
+     * @description Apply every row or none. Check `status`: a file that no longer passes
+     *     is returned as `invalid` with the new problems and nothing applied.
+     */
+    post: operations['commit_import_api_v1_imports__import_id__commit_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/imports/{import_id}/discard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Discard Import */
+    post: operations['discard_import_api_v1_imports__import_id__discard_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/imports/{kind}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stage Import
+     * @description The dry run: read and check the file. Nothing is applied.
+     */
+    post: operations['stage_import_api_v1_imports__kind__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/intelligence/finance': {
     parameters: {
       query?: never;
@@ -3935,6 +4044,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/receivables/opening-balances': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Opening Balances */
+    get: operations['list_opening_balances_api_v1_receivables_opening_balances_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/receivables/pharmacies/{pharmacy_id}': {
     parameters: {
       query?: never;
@@ -4782,6 +4908,9 @@ export interface components {
       | 'compliance.document_recorded'
       | 'compliance.document_updated'
       | 'compliance.document_withdrawn'
+      | 'import.staged'
+      | 'import.committed'
+      | 'import.discarded'
       | 'price.created'
       | 'price.updated'
       | 'price.deleted'
@@ -5207,6 +5336,14 @@ export interface components {
       supplier_receipts: {
         [key: string]: unknown;
       }[];
+    };
+    /** Body_stage_import_api_v1_imports__kind__post */
+    Body_stage_import_api_v1_imports__kind__post: {
+      /**
+       * File
+       * Format: binary
+       */
+      file: string;
     };
     /** Body_upload_quality_certificate_api_v1_quality_batches__batch_id__certificates_post */
     Body_upload_quality_certificate_api_v1_quality_batches__batch_id__certificates_post: {
@@ -6335,6 +6472,107 @@ export interface components {
       /** Reason */
       reason: string;
     };
+    /** ImportErrorRead */
+    ImportErrorRead: {
+      /** Field */
+      field: string | null;
+      /** Message */
+      message: string;
+      /** Row Number */
+      row_number: number;
+    };
+    /**
+     * ImportKind
+     * @enum {string}
+     */
+    ImportKind: 'catalogue' | 'opening_stock' | 'opening_receivables';
+    /** ImportRead */
+    ImportRead: {
+      /** Committed At */
+      committed_at: string | null;
+      /** Committed By */
+      committed_by: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Created By
+       * Format: uuid
+       */
+      created_by: string;
+      /** Discarded At */
+      discarded_at: string | null;
+      /** Error Count */
+      error_count: number;
+      /** File Errors */
+      file_errors: string[];
+      /** File Sha256 */
+      file_sha256: string;
+      /** Filename */
+      filename: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components['schemas']['ImportKind'];
+      /** Row Count */
+      row_count: number;
+      status: components['schemas']['ImportStatus'];
+    };
+    /** ImportReportRead */
+    ImportReportRead: {
+      /** Committed At */
+      committed_at: string | null;
+      /** Committed By */
+      committed_by: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Created By
+       * Format: uuid
+       */
+      created_by: string;
+      /** Discarded At */
+      discarded_at: string | null;
+      /** Error Count */
+      error_count: number;
+      /** Errors */
+      errors: components['schemas']['ImportErrorRead'][];
+      /** File Errors */
+      file_errors: string[];
+      /** File Sha256 */
+      file_sha256: string;
+      /** Filename */
+      filename: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      kind: components['schemas']['ImportKind'];
+      /** Row Count */
+      row_count: number;
+      status: components['schemas']['ImportStatus'];
+    };
+    /**
+     * ImportStatus
+     * @enum {string}
+     */
+    ImportStatus: 'validated' | 'invalid' | 'committed' | 'discarded';
+    /** ImportTemplateRead */
+    ImportTemplateRead: {
+      kind: components['schemas']['ImportKind'];
+      /** Optional Columns */
+      optional_columns: string[];
+      /** Required Columns */
+      required_columns: string[];
+    };
     /** InspectionComplete */
     InspectionComplete: {
       /** Result Summary */
@@ -7212,6 +7450,47 @@ export interface components {
     NotificationUnreadCount: {
       /** Unread Count */
       unread_count: number;
+    };
+    /** OpeningReceivableRead */
+    OpeningReceivableRead: {
+      /** Aging Bucket */
+      aging_bucket: string;
+      /** Amount */
+      amount: string;
+      /** Currency Code */
+      currency_code: string;
+      /** Days Overdue */
+      days_overdue: number;
+      /** Document Date */
+      document_date: string | null;
+      /** Document Number */
+      document_number: string;
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Import Id
+       * Format: uuid
+       */
+      import_id: string;
+      /** Pharmacy Code */
+      pharmacy_code: string;
+      /**
+       * Pharmacy Id
+       * Format: uuid
+       */
+      pharmacy_id: string;
+      /** Pharmacy Name */
+      pharmacy_name: string;
+      /** State */
+      state: string;
     };
     /** OrderCreate */
     OrderCreate: {
@@ -13817,6 +14096,185 @@ export interface operations {
           'application/json': {
             [key: string]: string;
           };
+        };
+      };
+    };
+  };
+  list_imports_api_v1_imports_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportRead'][];
+        };
+      };
+    };
+  };
+  import_template_api_v1_imports_templates__kind__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        kind: components['schemas']['ImportKind'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportTemplateRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_import_api_v1_imports__import_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        import_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReportRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  commit_import_api_v1_imports__import_id__commit_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        import_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReportRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  discard_import_api_v1_imports__import_id__discard_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        import_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReportRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  stage_import_api_v1_imports__kind__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        kind: components['schemas']['ImportKind'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_stage_import_api_v1_imports__kind__post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReportRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };
@@ -20472,6 +20930,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CustomerBalancePage'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_opening_balances_api_v1_receivables_opening_balances_get: {
+    parameters: {
+      query?: {
+        pharmacy_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OpeningReceivableRead'][];
         };
       };
       /** @description Validation Error */

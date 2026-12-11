@@ -9,6 +9,7 @@ from app.domains.compliance import models as compliance_models  # noqa: F401
 from app.domains.credit_control import models as credit_control_models  # noqa: F401
 from app.domains.customer_segments import models as customer_segment_models  # noqa: F401
 from app.domains.fulfillment import models as fulfillment_models  # noqa: F401
+from app.domains.imports import models as import_models  # noqa: F401
 from app.domains.inventory import models as inventory_models  # noqa: F401
 from app.domains.logistics import models as logistics_models  # noqa: F401
 from app.domains.logistics import proof_models as logistics_proof_models  # noqa: F401
