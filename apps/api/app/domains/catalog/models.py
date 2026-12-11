@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     UniqueConstraint,
 )
@@ -167,6 +168,10 @@ class Product(IDMixin, TimestampMixin, Base):
             "barcode_gtin is null or barcode_gtin ~ '^[0-9]{8,14}$'",
             name="ck_products_barcode_format",
         ),
+        CheckConstraint(
+            "pharmacy_shelf_days is null or pharmacy_shelf_days >= 0",
+            name="ck_products_pharmacy_shelf_nonnegative",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "manufacturer_id"],
             ["manufacturers.tenant_id", "manufacturers.id"],
@@ -200,6 +205,9 @@ class Product(IDMixin, TimestampMixin, Base):
     country_of_manufacture: Mapped[str | None] = mapped_column(String(2), nullable=True)
     barcode_gtin: Mapped[str | None] = mapped_column(String(14), nullable=True)
     registration_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: Overrides the tenant's pharmacy shelf time for this product. Null
+    #: means "use the tenant's figure".
+    pharmacy_shelf_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_class: Mapped[str] = mapped_column(
         String(24), nullable=False, default=StorageClass.AMBIENT.value, server_default="ambient"
     )

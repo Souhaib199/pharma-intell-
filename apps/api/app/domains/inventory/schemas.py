@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
@@ -444,3 +445,109 @@ class PutAwayQueue(BaseModel):
     #: Every active location, so a destination can be named without a
     #: second call and no offered id is one the client cannot resolve.
     locations: list[LocationRead]
+
+
+class NearExpirySettingsRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    near_expiry_review_days: int | None
+    pharmacy_shelf_days: int | None
+    demand_lookback_days: int | None
+    #: The settings still unset. While any are, the check does not run.
+    missing: list[str]
+
+
+class NearExpirySettingsUpdate(BaseModel):
+    """Only the fields sent change; send null to clear one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    near_expiry_review_days: int | None = Field(default=None, gt=0, le=3650)
+    pharmacy_shelf_days: int | None = Field(default=None, ge=0, le=3650)
+    demand_lookback_days: int | None = Field(default=None, gt=0, le=3650)
+
+
+class ProductShelfDaysUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Null goes back to the tenant's figure.
+    pharmacy_shelf_days: int | None = Field(ge=0, le=3650)
+
+
+class ProductShelfDaysRead(BaseModel):
+    product_id: UUID
+    pharmacy_shelf_days: int | None
+
+
+class NearExpiryTransferRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    warehouse_id: UUID
+    warehouse_code: str
+    quantity: int
+    demand_per_day: Decimal
+    room: int
+
+
+class NearExpiryTargetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    pharmacy_id: UUID
+    name: str
+    quantity_ordered: int
+
+
+class NearExpiryDiscountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    list_price: Decimal
+    unit_cost: Decimal
+    discount_rate: Decimal
+    price: Decimal
+    floored: bool
+
+
+class NearExpiryItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    batch_id: UUID
+    batch_number: str
+    product_id: UUID
+    product_name: str
+    warehouse_id: UUID
+    warehouse_code: str
+    expiry_date: date
+    days_to_expiry: int
+    pharmacy_shelf_days: int
+    sellable_days: int
+    demand_per_day: Decimal
+    demand_before_deadline: int
+    claimed_by_earlier_lots: int
+    forecast: int
+    on_hand: int
+    reserved: int
+    at_risk: int
+    transfers: list[NearExpiryTransferRead]
+    after_transfers: int
+    supplier_id: UUID | None
+    #: Supplier return terms are not recorded anywhere in the platform, so
+    #: the return option is always "check the contract".
+    return_terms_recorded: bool = False
+    targets: list[NearExpiryTargetRead]
+    discount: NearExpiryDiscountRead | None
+    #: Why no discount could be priced: no_price, no_cost or no_price_no_cost.
+    discount_unavailable: str | None
+    #: The rule that rejects a discount below a regulated price is not
+    #: applied, because which products are regulated is not recorded yet.
+    regulated_price_checked: bool = False
+    unit_cost: Decimal | None
+    provision_units: int
+    provision_value: Decimal | None
+
+
+class NearExpiryReportRead(BaseModel):
+    evaluated_on: date
+    configured: bool
+    settings: NearExpirySettingsRead
+    currency_code: str
+    items: list[NearExpiryItemRead]

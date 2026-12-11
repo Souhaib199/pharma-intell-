@@ -39,6 +39,18 @@ class Tenant(IDMixin, TimestampMixin, Base):
         CheckConstraint(
             "default_grace_period_days >= 0", name="ck_tenants_grace_period_nonnegative"
         ),
+        CheckConstraint(
+            "near_expiry_review_days is null or near_expiry_review_days > 0",
+            name="ck_tenants_near_expiry_review_positive",
+        ),
+        CheckConstraint(
+            "pharmacy_shelf_days is null or pharmacy_shelf_days >= 0",
+            name="ck_tenants_pharmacy_shelf_nonnegative",
+        ),
+        CheckConstraint(
+            "demand_lookback_days is null or demand_lookback_days > 0",
+            name="ck_tenants_demand_lookback_positive",
+        ),
         Index("ix_tenants_slug", "slug", unique=True),
         Index("ix_tenants_status", "status"),
     )
@@ -76,6 +88,12 @@ class Tenant(IDMixin, TimestampMixin, Base):
     default_grace_period_days: Mapped[int] = mapped_column(
         Integer, nullable=False, default=10, server_default="10"
     )
+    # The near-expiry check (inventory/near_expiry.py). No defaults: until
+    # someone who knows this market sets all three, the check reports that it
+    # is not configured rather than raising Actions on invented figures.
+    near_expiry_review_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pharmacy_shelf_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    demand_lookback_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payment_terms_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

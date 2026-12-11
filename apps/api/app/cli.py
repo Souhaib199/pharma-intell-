@@ -64,7 +64,7 @@ async def _detect_actions() -> int:
     engine = create_db_engine(settings.database_url)
     session_factory = create_session_factory(engine)
     today = date.today()
-    certificates = payments = 0
+    certificates = payments = near_expiry = 0
     try:
         async with session_factory() as session:
             async with platform_scope(session):
@@ -76,10 +76,14 @@ async def _detect_actions() -> int:
                     )
                 certificates += counts.certificates_expired
                 payments += counts.payments_overdue
+                near_expiry += counts.near_expiry_at_risk
             await session.commit()
     finally:
         await engine.dispose()
-    print(f"detect-actions: certificates_expired={certificates} payments_overdue={payments}")
+    print(
+        f"detect-actions: certificates_expired={certificates} payments_overdue={payments} "
+        f"near_expiry_at_risk={near_expiry}"
+    )
     return 0
 
 
