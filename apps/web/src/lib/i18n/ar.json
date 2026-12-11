@@ -614,7 +614,18 @@
     "error_credit_hold": "هذه الصيدلية موقوفة ائتمانيًا. يجب أن ترفع المحاسبة الإيقاف أولًا.",
     "error_insufficient_stock": "المخزون المُفرَج عنه لا يكفي لحجز هذه الطلبية.",
     "error_buyer_ids": "أضف {{numbers}} الصيدلية قبل إصدار هذه الفاتورة.",
-    "error_unpriced": "منتج في هذه الطلبية بلا سعر بيع اليوم. حدّده في التسعير."
+    "error_unpriced": "منتج في هذه الطلبية بلا سعر بيع اليوم. حدّده في التسعير.",
+    "invoice_none": "سُلِّمت ولم تُفوتَر بعد.",
+    "invoice_draft": "مسودة الفاتورة {{number}}. أصدرها لتأخذ تاريخًا وتُرسَل للصيدلية.",
+    "invoice_state": "الفاتورة {{number}}: {{status}}",
+    "invoice_status_issued": "صادرة",
+    "invoice_status_partially_paid": "مدفوعة جزئيًا",
+    "invoice_status_paid": "مدفوعة",
+    "invoice_status_void": "ملغاة",
+    "invoice_create": "إنشاء الفاتورة",
+    "invoice_issue": "إصدار الفاتورة",
+    "invoice_no_tax": "لا تُضاف رسم القيمة المضافة. لا تحمل الفواتير أي ضريبة حتى يحدّد محاسبك القواعد.",
+    "open_pharmacy": "فتح الصيدلية"
   },
   "print": {
     "action": "طباعة",

@@ -614,7 +614,18 @@
     "error_credit_hold": "This pharmacy is on credit hold. Finance has to release it before the order can go through.",
     "error_insufficient_stock": "There is not enough released stock to reserve this order.",
     "error_buyer_ids": "Add the pharmacy’s {{numbers}} before issuing this invoice.",
-    "error_unpriced": "A product on this order has no selling price today. Set one in Pricing."
+    "error_unpriced": "A product on this order has no selling price today. Set one in Pricing.",
+    "invoice_none": "Delivered and not invoiced yet.",
+    "invoice_draft": "Draft invoice {{number}}. Issue it to give it a date and send it to the pharmacy.",
+    "invoice_state": "Invoice {{number}}: {{status}}",
+    "invoice_status_issued": "issued",
+    "invoice_status_partially_paid": "partly paid",
+    "invoice_status_paid": "paid",
+    "invoice_status_void": "void",
+    "invoice_create": "Create the invoice",
+    "invoice_issue": "Issue the invoice",
+    "invoice_no_tax": "No TVA is added. Invoices carry no tax until your accountant gives the rules.",
+    "open_pharmacy": "Open the pharmacy"
   },
   "print": {
     "action": "Print",

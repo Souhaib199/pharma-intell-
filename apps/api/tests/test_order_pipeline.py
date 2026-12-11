@@ -835,8 +835,10 @@ async def test_an_invoice_is_not_issued_without_the_buyers_nif_and_rc(depot, ses
     invoice = await _invoice(session, depot, record.order.id)
     receivables = ReceivablesService(session, actor_user_id=depot.actor)
 
-    with pytest.raises(ReceivablesConflict, match="NIF and RC"):
+    with pytest.raises(ReceivablesConflict, match="NIF and RC") as refused:
         await receivables.issue_invoice(depot.tenant, invoice.invoice.id)
+    # Named, so the screen can say which numbers to add.
+    assert refused.value.missing == ["NIF", "RC"]
 
     depot.pharmacy.tax_id = "000000000000000"
     await session.flush()

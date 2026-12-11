@@ -101,3 +101,19 @@ def test_receivables_routes_are_registered() -> None:
     } <= routes.keys()
     assert InvoiceStatus.DRAFT.value == "draft"
     assert Payment.__table__.c.amount.type.precision == 18
+
+
+def test_a_refused_invoice_tells_the_desk_which_ids_are_missing() -> None:
+    # The order desk shows "add the NIF and RC" with a link to the pharmacy
+    # only when the refusal carries its own code and the missing list.
+    import pytest
+
+    from app.api.v1.receivables import _raise_receivables_error
+    from app.core.errors import ApplicationError
+    from app.domains.receivables.service import InvoiceBuyerIdsMissing
+
+    with pytest.raises(ApplicationError) as refused:
+        _raise_receivables_error(InvoiceBuyerIdsMissing(["NIF", "RC"]))
+    assert refused.value.code == "invoice_buyer_ids_missing"
+    assert refused.value.status_code == 409
+    assert refused.value.details == {"missing": ["NIF", "RC"]}
