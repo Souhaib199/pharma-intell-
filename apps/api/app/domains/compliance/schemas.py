@@ -73,5 +73,8 @@ class RegulatoryDocumentRead(BaseModel):
     #: `ok`, `due` (inside the warning period) or `expired`. Only for a
     #: current paper; a replaced or withdrawn one has no standing.
     standing: str | None
+    #: Whether a scan of the paper is attached, and the name it was sent under.
+    has_file: bool
+    original_filename: str | None
     created_at: datetime
     updated_at: datetime

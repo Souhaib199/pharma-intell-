@@ -18,6 +18,7 @@ from app.domains.compliance.models import (
 from app.domains.compliance.schemas import RegulatoryDocumentCreate, RegulatoryDocumentFields
 from app.domains.inventory.models import Warehouse
 from app.services.audit import AuditService
+from app.services.document_storage import StoredDocument
 
 TYPE_LABELS = {
     RegulatoryDocumentType.LICENCE.value: "Licence",
@@ -51,6 +52,8 @@ class DocumentRow:
     withdrawn_reason: str | None
     days_left: int
     standing: str | None
+    has_file: bool
+    original_filename: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -105,6 +108,8 @@ async def list_documents(
             withdrawn_reason=document.withdrawn_reason,
             days_left=(document.expires_on - today).days,
             standing=standing(document, today),
+            has_file=document.storage_id is not None,
+            original_filename=document.original_filename,
             created_at=document.created_at,
             updated_at=document.updated_at,
         )
@@ -213,6 +218,38 @@ class ComplianceService:
         document.updated_by = self.actor_user_id
         await self.session.flush()
         await self._record(tenant_id, AuditActionCode.COMPLIANCE_DOCUMENT_WITHDRAWN, document.id)
+        return document
+
+    async def attach_file(
+        self, tenant_id: UUID, document_id: UUID, stored: StoredDocument
+    ) -> RegulatoryDocument:
+        """Keep the scan of the paper with its record, replacing any earlier one.
+
+        A replaced or withdrawn paper keeps the scan it had: it is the record
+        of what the depot traded under at the time, and is not edited after.
+        """
+        document = await self._lock(tenant_id, document_id)
+        if document.status != RegulatoryDocumentStatus.CURRENT:
+            raise DocumentConflict("A scan can only be attached to a current document.")
+        document.original_filename = stored.original_filename
+        document.storage_id = stored.storage_id
+        document.content_type = stored.content_type
+        document.size_bytes = stored.size_bytes
+        document.updated_by = self.actor_user_id
+        await self.session.flush()
+        await self._record(
+            tenant_id, AuditActionCode.COMPLIANCE_DOCUMENT_FILE_ATTACHED, document.id
+        )
+        return document
+
+    async def get(self, tenant_id: UUID, document_id: UUID) -> RegulatoryDocument:
+        document = await self.session.scalar(
+            select(RegulatoryDocument).where(
+                RegulatoryDocument.tenant_id == tenant_id, RegulatoryDocument.id == document_id
+            )
+        )
+        if document is None:
+            raise DocumentNotFound
         return document
 
     @staticmethod

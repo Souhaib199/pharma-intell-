@@ -61,6 +61,7 @@ class AuditActionCode(StrEnum):
     COMPLIANCE_DOCUMENT_RECORDED = "compliance.document_recorded"
     COMPLIANCE_DOCUMENT_UPDATED = "compliance.document_updated"
     COMPLIANCE_DOCUMENT_WITHDRAWN = "compliance.document_withdrawn"
+    COMPLIANCE_DOCUMENT_FILE_ATTACHED = "compliance.document_file_attached"
     IMPORT_STAGED = "import.staged"
     IMPORT_COMMITTED = "import.committed"
     IMPORT_DISCARDED = "import.discarded"

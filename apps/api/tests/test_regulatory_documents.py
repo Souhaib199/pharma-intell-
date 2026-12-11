@@ -20,6 +20,7 @@ from app.domains.compliance.service import (
     list_documents,
 )
 from app.main import create_app
+from app.services.document_storage import DocumentStorageError, LocalDevelopmentStorage
 from tests import test_order_pipeline as pipeline
 from tests.test_order_pipeline import POSTGRES, Depot
 
@@ -188,3 +189,45 @@ def test_the_routes_are_served() -> None:
     assert "/api/v1/compliance/documents" in paths
     assert "/api/v1/compliance/documents/{document_id}" in paths
     assert "/api/v1/compliance/documents/{document_id}/withdraw" in paths
+    assert "/api/v1/compliance/documents/{document_id}/file" in paths
+
+
+PDF = b"%PDF-1.4\n% a scanned licence\n"
+
+
+async def test_the_scan_is_kept_with_the_paper(depot, tmp_path) -> None:
+    storage = LocalDevelopmentStorage(tmp_path, 1024)
+    service = _service(depot)
+    document = await service.record(depot.tenant, _paper())
+    [before] = await list_documents(depot.session, depot.tenant, TODAY, document_id=document.id)
+    assert before.has_file is False
+    assert before.original_filename is None
+
+    stored = await storage.store(depot.tenant, "agrément.pdf", "application/pdf", PDF)
+    await service.attach_file(depot.tenant, document.id, stored)
+
+    [after] = await list_documents(depot.session, depot.tenant, TODAY, document_id=document.id)
+    assert after.has_file is True
+    assert after.original_filename == "agr_ment.pdf"
+    kept = await service.get(depot.tenant, document.id)
+    assert await storage.read(depot.tenant, kept.storage_id, kept.content_type) == PDF
+
+
+async def test_a_scan_must_be_a_real_pdf_or_picture(tmp_path) -> None:
+    storage = LocalDevelopmentStorage(tmp_path, 1024)
+    with pytest.raises(DocumentStorageError):
+        await storage.store(uuid4(), "licence.pdf", "application/pdf", b"not a pdf")
+    with pytest.raises(DocumentStorageError):
+        await storage.store(uuid4(), "licence.txt", "text/plain", b"%PDF-1.4")
+
+
+async def test_a_replaced_or_withdrawn_paper_keeps_the_scan_it_had(depot, tmp_path) -> None:
+    storage = LocalDevelopmentStorage(tmp_path, 1024)
+    service = _service(depot)
+    document = await service.record(depot.tenant, _paper())
+    await service.withdraw(depot.tenant, document.id, "Dépôt fermé")
+    stored = await storage.store(depot.tenant, "licence.pdf", "application/pdf", PDF)
+    with pytest.raises(DocumentConflict):
+        await service.attach_file(depot.tenant, document.id, stored)
+    with pytest.raises(DocumentNotFound):
+        await service.attach_file(depot.tenant, uuid4(), stored)
