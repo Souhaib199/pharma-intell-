@@ -15,6 +15,9 @@ const TRANSLATED: Record<string, string> = {
   too_many_attempts: 'auth.error_too_many_attempts',
   network_unreachable: 'auth.unreachable',
   csrf_failed: 'auth.error_session_stale',
+  mfa_required: 'auth.mfa_prompt',
+  mfa_invalid: 'auth.error_mfa_invalid',
+  mfa_unavailable: 'auth.error_mfa_unavailable',
 };
 
 export function signInErrorMessage(error: unknown, t: TFunction): string {

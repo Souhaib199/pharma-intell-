@@ -115,18 +115,31 @@ function AccountBlock() {
   const { session } = state;
 
   return (
-    <div className="flex items-center gap-2.5 rounded-lg bg-white/5 px-2.5 py-2">
-      <div className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-600 text-[0.6875rem] font-semibold text-white">
-        <bdi>{initials(session)}</bdi>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium text-white" dir="auto">
-          {fullName(session)}
-        </p>
-        <p className="truncate text-[0.6875rem] text-white/45" dir="ltr">
-          {session.email}
-        </p>
-      </div>
+    <div className="flex items-center gap-1 rounded-lg bg-white/5 p-1">
+      {/* Their own account is open to everyone, so it hangs off their name
+          rather than taking a line in a menu built from permissions. */}
+      <NavLink
+        to="/account"
+        title={t('account.page_title')}
+        className={({ isActive }) =>
+          cn(
+            'flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40',
+            isActive && 'bg-white/10',
+          )
+        }
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-600 text-[0.6875rem] font-semibold text-white">
+          <bdi>{initials(session)}</bdi>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs font-medium text-white" dir="auto">
+            {fullName(session)}
+          </span>
+          <span className="block truncate text-[0.6875rem] text-white/45">
+            {t('account.my_account')}
+          </span>
+        </span>
+      </NavLink>
       <button
         type="button"
         onClick={() => void signOut()}

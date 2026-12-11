@@ -119,3 +119,18 @@ async def update_user(
     except Exception as exc:
         raise_admin_error(exc)
     return AdminUserRead.model_validate(user)
+
+
+@router.delete("/{user_id}/mfa")
+async def reset_user_mfa(
+    user_id: UUID,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.USERS_MANAGE))],
+    service: Annotated[AdministrationService, Depends(get_administration_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> dict[str, bool]:
+    try:
+        removed = await service.reset_user_mfa(current_tenant_id(actor), user_id)
+        await commit_or_raise(service.session)
+    except Exception as exc:
+        raise_admin_error(exc)
+    return {"removed": removed}

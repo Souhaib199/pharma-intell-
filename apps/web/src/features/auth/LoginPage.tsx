@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
+import { ApiError } from '../../lib/api/client';
 import { useAuth } from './AuthProvider';
 import { signInErrorMessage } from './errors';
 import { LoginShell } from './LoginShell';
@@ -19,6 +20,10 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set once the server has accepted the password and asked for the code
+  // from the authenticator app: the same form, one more box.
+  const [askCode, setAskCode] = useState(false);
+  const [code, setCode] = useState('');
 
   // Where they were headed before the door stopped them.
   const intended = (location.state as { from?: string } | null)?.from;
@@ -30,7 +35,11 @@ export function LoginPage() {
     setError(null);
 
     try {
-      const session = await signIn(email.trim(), password);
+      const session = await signIn(
+        email.trim(),
+        password,
+        askCode ? code.replace(/\s+/g, '') : undefined,
+      );
       const destination = intended ?? landingFor(session);
       if (!destination) {
         // Credentials were right; the account simply opens nothing. Saying so
@@ -41,6 +50,12 @@ export function LoginPage() {
       }
       void navigate(destination, { replace: true });
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'mfa_required') {
+        setAskCode(true);
+        setError(null);
+        setBusy(false);
+        return;
+      }
       setError(signInErrorMessage(caught, t));
       setBusy(false);
     }
@@ -86,6 +101,27 @@ export function LoginPage() {
           />
         </div>
 
+        {askCode ? (
+          <div>
+            <label htmlFor="mfa-code" className="block text-[0.8125rem] font-medium text-ink-700">
+              {t('auth.mfa_code')}
+            </label>
+            <p className="mt-0.5 text-xs text-ink-500">{t('auth.mfa_prompt')}</p>
+            <input
+              id="mfa-code"
+              name="mfa-code"
+              dir="ltr"
+              autoFocus
+              autoComplete="one-time-code"
+              inputMode="text"
+              maxLength={32}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              className="mt-1.5 block w-full rounded-lg border border-ink-300 bg-white px-3 py-2 font-mono text-sm tracking-widest text-ink-900 focus:border-brand-600 focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
+            />
+          </div>
+        ) : null}
+
         {error ? (
           <p
             role="alert"
@@ -98,7 +134,7 @@ export function LoginPage() {
 
         <button
           type="submit"
-          disabled={busy || !email.trim() || !password}
+          disabled={busy || !email.trim() || !password || (askCode && !code.trim())}
           className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:bg-ink-300"
         >
           {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}

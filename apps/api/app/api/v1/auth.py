@@ -11,12 +11,28 @@ from app.api.dependencies import (
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import ApplicationError
-from app.domains.auth.schemas import AuthenticatedUserRead, LoginRequest
+from app.domains.auth.schemas import (
+    AuthenticatedUserRead,
+    LoginRequest,
+    MfaCode,
+    MfaEnrolmentRead,
+    MfaStatusRead,
+    PasswordChange,
+)
+from app.services.account import (
+    AccountError,
+    AccountService,
+    MfaCodeRefused,
+    MfaRequiredByRole,
+    MfaUnavailable,
+    WrongPassword,
+)
 from app.services.authentication import (
     AuthenticatedContext,
     AuthenticationService,
     generate_csrf_token,
 )
+from app.services.mfa import MfaError
 from app.services.throttling import LoginThrottleService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -76,6 +92,27 @@ async def login(
             status_code=HTTPStatus.UNAUTHORIZED,
         )
 
+    # Two-step sign-in: the password alone opens nothing. The client is told
+    # a code is needed only after the password proved right, and sends both
+    # again; no half-signed-in session exists in between.
+    if await service.second_factor_enabled(user.id):
+        if not data.mfa_code:
+            raise ApplicationError(
+                code="mfa_required",
+                message="Enter the code from your authenticator app.",
+                status_code=HTTPStatus.UNAUTHORIZED,
+            )
+        try:
+            await service.verify_second_factor(user.id, data.mfa_code)
+        except MfaUnavailable as exc:
+            raise _account_error(exc) from exc
+        except MfaError as exc:
+            raise ApplicationError(
+                code="mfa_invalid",
+                message="That code is not valid.",
+                status_code=HTTPStatus.UNAUTHORIZED,
+            ) from exc
+
     await throttle.record_success(data.email, source)
     _, raw_session_token = await service.create_session(user.id)
     await service.session.commit()
@@ -102,3 +139,125 @@ async def me(
     context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
 ) -> AuthenticatedUserRead:
     return AuthenticatedUserRead.from_user(context.user, context.actor.permissions)
+
+
+# ------------------------------------------------------------- own account
+
+
+def _account_error(exc: Exception) -> ApplicationError:
+    if isinstance(exc, WrongPassword):
+        return ApplicationError(
+            code="wrong_password", message=str(exc), status_code=HTTPStatus.BAD_REQUEST
+        )
+    if isinstance(exc, MfaUnavailable):
+        return ApplicationError(
+            code="mfa_unavailable", message=str(exc), status_code=HTTPStatus.SERVICE_UNAVAILABLE
+        )
+    if isinstance(exc, MfaRequiredByRole):
+        return ApplicationError(
+            code="mfa_required_by_role", message=str(exc), status_code=HTTPStatus.CONFLICT
+        )
+    if isinstance(exc, MfaCodeRefused):
+        return ApplicationError(
+            code="mfa_invalid", message=str(exc), status_code=HTTPStatus.BAD_REQUEST
+        )
+    if isinstance(exc, ValueError):
+        return ApplicationError(
+            code="validation_error",
+            message=str(exc),
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+        )
+    return ApplicationError(code="conflict", message=str(exc), status_code=HTTPStatus.CONFLICT)
+
+
+def _account(
+    request: Request,
+    context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
+    service: Annotated[AuthenticationService, Depends(get_authentication_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AccountService:
+    return AccountService(
+        service.session,
+        settings,
+        user_id=context.user.id,
+        tenant_id=context.user.tenant_id,
+        permissions=context.actor.permissions,
+        request_id=request.state.request_id,
+    )
+
+
+@router.post("/password")
+async def change_password(
+    data: PasswordChange,
+    context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
+    account: Annotated[AccountService, Depends(_account)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> dict[str, int]:
+    try:
+        closed = await account.change_password(
+            data.current_password, data.new_password, keep_session_id=context.session.id
+        )
+    except (AccountError, ValueError) as exc:
+        raise _account_error(exc) from exc
+    await account.session.commit()
+    return {"other_sessions_closed": closed}
+
+
+@router.get("/mfa", response_model=MfaStatusRead)
+async def mfa_status(
+    account: Annotated[AccountService, Depends(_account)],
+) -> MfaStatusRead:
+    status = await account.mfa_status()
+    return MfaStatusRead(
+        available=status.available,
+        enabled=status.enabled,
+        required=status.required,
+        recovery_codes_left=status.recovery_codes_left,
+    )
+
+
+@router.post("/mfa/enrolment", response_model=MfaEnrolmentRead)
+async def begin_mfa(
+    context: Annotated[AuthenticatedContext, Depends(get_current_authentication)],
+    account: Annotated[AccountService, Depends(_account)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> MfaEnrolmentRead:
+    """The only time the secret and the recovery codes are ever shown."""
+    try:
+        enrolment = await account.begin_mfa(context.user.email)
+    except AccountError as exc:
+        raise _account_error(exc) from exc
+    await account.session.commit()
+    return MfaEnrolmentRead(
+        secret=enrolment.secret,
+        otpauth_uri=enrolment.otpauth_uri,
+        recovery_codes=list(enrolment.recovery_codes),
+    )
+
+
+@router.post("/mfa/confirm")
+async def confirm_mfa(
+    data: MfaCode,
+    account: Annotated[AccountService, Depends(_account)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> dict[str, str]:
+    try:
+        await account.confirm_mfa(data.code)
+    except AccountError as exc:
+        raise _account_error(exc) from exc
+    await account.session.commit()
+    return {"status": "ok"}
+
+
+@router.post("/mfa/disable")
+async def disable_mfa(
+    data: MfaCode,
+    account: Annotated[AccountService, Depends(_account)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> dict[str, str]:
+    try:
+        await account.disable_mfa(data.code)
+    except AccountError as exc:
+        raise _account_error(exc) from exc
+    await account.session.commit()
+    return {"status": "ok"}

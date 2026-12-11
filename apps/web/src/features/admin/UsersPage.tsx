@@ -287,6 +287,64 @@ function StatusButton({ user }: { user: ApiUser }) {
   );
 }
 
+/**
+ * For someone who lost the phone with their authenticator app. It removes the
+ * second factor and signs them out everywhere; they set it up again after
+ * signing in with their password. Asked twice because it weakens the account.
+ */
+function ResetMfa({ user }: { user: ApiUser }) {
+  const { t } = useTranslation();
+  const [sure, setSure] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const reset = useMutation({
+    mutationFn: () => api.remove<{ removed: boolean }>(`/api/v1/admin/users/${user.id}/mfa`),
+    onSuccess: (answer) => {
+      setSure(false);
+      setFailure(null);
+      setResult(answer.removed ? t('admin.mfa_reset_done') : t('admin.mfa_reset_none'));
+    },
+    onError: (error) => setFailure(adminErrorMessage(error, t)),
+  });
+  return (
+    <>
+      {sure ? (
+        <>
+          <Button
+            size="sm"
+            variant="danger"
+            loading={reset.isPending}
+            onClick={() => reset.mutate()}
+          >
+            {t('admin.mfa_reset_confirm')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSure(false)}>
+            {t('common.cancel')}
+          </Button>
+        </>
+      ) : (
+        <Button
+          size="sm"
+          variant="ghost"
+          title={t('admin.mfa_reset_hint')}
+          onClick={() => {
+            setResult(null);
+            setSure(true);
+          }}
+        >
+          {t('admin.mfa_reset')}
+        </Button>
+      )}
+      {result ? (
+        <p role="status" className="basis-full text-end text-xs text-accent-700">
+          {result}
+        </p>
+      ) : null}
+      <Failure message={failure} />
+    </>
+  );
+}
+
 export function UsersPage() {
   const { t } = useTranslation();
   const session = useSession();
@@ -367,7 +425,12 @@ export function UsersPage() {
                       <Button size="sm" variant="ghost" onClick={() => setEditing(user.id)}>
                         {t('admin.edit')}
                       </Button>
-                      {user.id !== session?.id ? <StatusButton user={user} /> : null}
+                      {user.id !== session?.id ? (
+                        <>
+                          <ResetMfa user={user} />
+                          <StatusButton user={user} />
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
