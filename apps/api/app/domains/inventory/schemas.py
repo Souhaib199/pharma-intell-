@@ -10,6 +10,8 @@ from app.domains.inventory.gates import TemperatureClass
 from app.domains.inventory.models import (
     BatchQualityStatus,
     BatchStatus,
+    DestructionReason,
+    DestructionStatus,
     LocationStatus,
     LocationType,
     MovementType,
@@ -579,3 +581,77 @@ class ReorderStatusRead(BaseModel):
     #: is not tied to a depot until it is received.
     on_order: int
     breached: bool
+
+
+class DestructionRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: UUID
+    batch_id: UUID
+    quantity: int = Field(gt=0, le=10_000_000)
+    reason: DestructionReason
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DestructionRecordCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    destruction_date: date
+    certificate_reference: str = Field(min_length=1, max_length=120)
+    carried_out_by: str | None = Field(default=None, max_length=255)
+
+    @field_validator("certificate_reference")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("The certificate reference cannot be blank.")
+        return value
+
+
+class DestructionCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=255)
+
+    @field_validator("reason")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Say why the request is cancelled.")
+        return value
+
+
+class DestructionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    status: DestructionStatus
+    reason: DestructionReason
+    notes: str | None
+    quantity: int
+    warehouse_id: UUID
+    warehouse_code: str
+    location_id: UUID
+    location_code: str
+    product_id: UUID
+    product_name: str
+    batch_id: UUID
+    batch_number: str
+    expiry_date: date
+    requested_by: UUID
+    requested_at: datetime
+    approved_by: UUID | None
+    approved_at: datetime | None
+    destroyed_by: UUID | None
+    destroyed_at: datetime | None
+    destruction_date: date | None
+    certificate_reference: str | None
+    carried_out_by: str | None
+    #: What the house paid per unit, frozen when the stock was destroyed.
+    unit_cost: Decimal | None
+    #: Quantity times unit cost, once destroyed and when the cost is known.
+    written_off_value: Decimal | None
+    stock_movement_id: UUID | None
+    cancelled_by: UUID | None
+    cancelled_at: datetime | None
+    cancellation_reason: str | None

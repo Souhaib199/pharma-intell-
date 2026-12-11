@@ -9,6 +9,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.catalog import router as catalog_router
 from app.api.v1.credit_control import router as credit_control_router
 from app.api.v1.customer_segments import router as customer_segments_router
+from app.api.v1.destructions import router as destructions_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.fulfillment import router as fulfillment_router
 from app.api.v1.health import router as health_router
@@ -98,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(credit_control_router, prefix=API_V1_PREFIX)
     app.include_router(near_expiry_router, prefix=API_V1_PREFIX)
     app.include_router(reorder_points_router, prefix=API_V1_PREFIX)
+    app.include_router(destructions_router, prefix=API_V1_PREFIX)
     app.include_router(inventory_router, prefix=API_V1_PREFIX)
     app.include_router(pricing_router, prefix=API_V1_PREFIX)
     app.include_router(orders_router, prefix=API_V1_PREFIX)
