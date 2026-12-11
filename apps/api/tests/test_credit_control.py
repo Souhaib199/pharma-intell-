@@ -44,9 +44,12 @@ def test_payment_terms_are_bounded_and_optional_for_customer_inheritance() -> No
         "payment_term_days": 45,
         "grace_period_days": 10,
         "payment_terms_enabled": None,
+        "credit_limit": None,
     }
     with pytest.raises(ValueError):
         PaymentTermsUpdate(payment_term_days=366)
+    with pytest.raises(ValueError):
+        PaymentTermsUpdate(credit_limit=-1)
 
 
 def test_credit_control_tables_have_tenant_scoped_ids_and_expected_constraints() -> None:

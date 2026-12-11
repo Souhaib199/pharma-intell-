@@ -59,6 +59,7 @@ def _terms(value) -> TermsRead:
         grace_period_days=value.grace_period_days,
         payment_terms_enabled=value.payment_terms_enabled,
         source=value.source,
+        credit_limit=value.credit_limit,
     )
 
 

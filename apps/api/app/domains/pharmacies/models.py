@@ -62,6 +62,10 @@ class Pharmacy(IDMixin, TimestampMixin, Base):
             "grace_period_days is null or grace_period_days >= 0",
             name="ck_pharmacies_grace_period_nonnegative",
         ),
+        CheckConstraint(
+            "credit_limit is null or credit_limit >= 0",
+            name="ck_pharmacies_credit_limit_nonnegative",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_pharmacies_tenant_id_id"),
         UniqueConstraint(
             "tenant_id", "customer_code", name="uq_pharmacies_tenant_id_customer_code"
@@ -103,6 +107,10 @@ class Pharmacy(IDMixin, TimestampMixin, Base):
     payment_term_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     grace_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payment_terms_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    #: The most this customer may owe, open invoices and uninvoiced orders
+    #: together. Null means no limit has been set, which is not the same as
+    #: zero: a figure per customer is the comptable's to give, never a default.
+    credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
 
     # The buyer's identifiers. A missing or wrong NIF on an invoice is a
     # billing default under law 04-02 article 33, fined at 80% of the

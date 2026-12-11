@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.mixins import utc_now
 from app.domains.actions.service import ActionService
+from app.domains.actions.triggers import ActionTrigger
 from app.domains.audit.actions import AuditActionCode
 from app.domains.audit.models import AuditEvent
 from app.domains.catalog.models import Product, Supplier
@@ -122,10 +123,8 @@ class QualityService:
         self.audit = AuditService(session)
         self.notifications = NotificationService(session, actor_user_id) if actor_user_id else None
         self.storage: DocumentStorage = get_document_storage(settings)
-        self.availability = AvailabilityService(
-            session,
-            actions=ActionService(session, actor_user_id, notifications=self.notifications),
-        )
+        self.actions = ActionService(session, actor_user_id, notifications=self.notifications)
+        self.availability = AvailabilityService(session, actions=self.actions)
 
     async def list_batches(
         self,
@@ -373,6 +372,7 @@ class QualityService:
         # zero available because nothing recomputed the balance.
         moved = await self.availability.recompute_batch(tenant_id, batch.id, releasing=True)
         await self._audit(tenant_id, AuditActionCode.BATCH_RELEASED, batch.id)
+        await self._raise_if_no_certificate(tenant_id, batch)
         await self._notify(
             tenant_id,
             "quality.batch_released",
@@ -416,6 +416,36 @@ class QualityService:
             "batch:rejected:" + str(batch.id),
         )
         return await self.get_batch(tenant_id, batch.id)
+
+    async def _raise_if_no_certificate(self, tenant_id: UUID, batch: Batch) -> None:
+        """A lot released with nothing on file to show why it was safe to.
+
+        Release only demands a passed inspection, and that stays the rule:
+        whether a certificate must exist before release is a question for the
+        pharmacist responsible, not for this code. What can be said without
+        deciding it is that an inspector will ask for the paper, and today
+        nobody would notice it was never uploaded.
+        """
+        held = await self.session.scalar(
+            select(func.count(QualityCertificate.id)).where(
+                QualityCertificate.tenant_id == tenant_id,
+                QualityCertificate.batch_id == batch.id,
+            )
+        )
+        if held:
+            return
+        await self.actions.raise_action(
+            tenant_id=tenant_id,
+            trigger=ActionTrigger.CERTIFICATE_MISSING,
+            dedupe_key=f"certificate-missing:{batch.id}",
+            title=f"Lot {batch.batch_number} libéré sans certificat au dossier",
+            description=(
+                "Le lot a été libéré sur la base d'une inspection, mais aucun certificat "
+                "n'a été téléversé. Joindre le certificat du fabricant ou du laboratoire."
+            ),
+            source_type="batch",
+            source_id=batch.id,
+        )
 
     async def _notify(
         self,

@@ -208,3 +208,18 @@ FAILURE_TRIGGERS = {
     GateFailure.NOT_PICKABLE_LOCATION: "inventory.putaway_incomplete",
     GateFailure.EXPIRED: "inventory.expired_stock_on_hand",
 }
+
+
+def rejected_on_sale_shelf(verdict: GateVerdict, location_purpose: str) -> bool:
+    """A lot the pharmacist refused, still standing where orders are picked.
+
+    The gate already keeps it off sale. What it cannot stop is a person
+    picking by hand from a shelf that looks like every other shelf.
+
+    Only rejection counts. A lot awaiting release on a pick face is normal
+    here: `location_failures` above says so, and put-away offers storage
+    shelves to unreleased lots. Raising on those would raise on every
+    delivery the depot receives. Whether that practice should change is the
+    pharmacist's decision, not this function's.
+    """
+    return GateFailure.REJECTED in verdict.failures and location_purpose in PICKABLE_PURPOSES

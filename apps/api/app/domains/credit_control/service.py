@@ -14,7 +14,7 @@ from app.domains.credit_control.models import (
     ReceivableContactAttempt,
     ReceivableGracePeriod,
 )
-from app.domains.orders.models import SalesOrder
+from app.domains.orders.models import OrderStatus, SalesOrder
 from app.domains.pharmacies.models import Pharmacy
 from app.domains.receivables.models import Invoice, InvoiceStatus, PaymentAllocation
 from app.domains.tenants.models import Tenant
@@ -67,6 +67,69 @@ class EffectiveTerms:
     grace_period_days: int
     payment_terms_enabled: bool
     source: str
+    credit_limit: Decimal | None = None
+
+
+#: An order holds the customer's money from confirmation until it is
+#: invoiced: after that the invoice carries it.
+EXPOSED_ORDER_STATUSES = (
+    OrderStatus.CONFIRMED.value,
+    OrderStatus.PREPARING.value,
+    OrderStatus.PARTIALLY_FULFILLED.value,
+    OrderStatus.READY.value,
+    OrderStatus.DISPATCHED.value,
+    OrderStatus.DELIVERED.value,
+)
+
+
+async def customer_exposure(
+    session: AsyncSession, tenant_id: UUID, pharmacy_id: UUID, *, exclude_order_id: UUID
+) -> Decimal:
+    """What this customer owes or has committed to, before the order in hand.
+
+    Open invoices count for what is left unpaid on them. Orders count in
+    full from confirmation until an invoice exists for them, so ten orders
+    confirmed on the same morning cannot each pass the limit on their own.
+    Credit notes are not netted off, matching the receivables screen.
+    """
+    paid = (
+        select(func.coalesce(func.sum(PaymentAllocation.amount), ZERO))
+        .where(
+            PaymentAllocation.tenant_id == Invoice.tenant_id,
+            PaymentAllocation.invoice_id == Invoice.id,
+        )
+        .correlate(Invoice)
+        .scalar_subquery()
+    )
+    invoiced = await session.scalar(
+        select(
+            func.coalesce(func.sum(func.greatest(Invoice.grand_total - paid, ZERO)), ZERO)
+        ).where(
+            Invoice.tenant_id == tenant_id,
+            Invoice.pharmacy_id == pharmacy_id,
+            Invoice.status.in_((InvoiceStatus.ISSUED.value, InvoiceStatus.PARTIALLY_PAID.value)),
+        )
+    )
+    has_invoice = (
+        select(Invoice.id)
+        .where(
+            Invoice.tenant_id == SalesOrder.tenant_id,
+            Invoice.order_id == SalesOrder.id,
+            Invoice.status != InvoiceStatus.VOID.value,
+        )
+        .correlate(SalesOrder)
+        .exists()
+    )
+    uninvoiced = await session.scalar(
+        select(func.coalesce(func.sum(SalesOrder.grand_total), ZERO)).where(
+            SalesOrder.tenant_id == tenant_id,
+            SalesOrder.pharmacy_id == pharmacy_id,
+            SalesOrder.id != exclude_order_id,
+            SalesOrder.status.in_(EXPOSED_ORDER_STATUSES),
+            ~has_invoice,
+        )
+    )
+    return Decimal(invoiced or ZERO) + Decimal(uninvoiced or ZERO)
 
 
 class CreditControlService:
@@ -120,6 +183,7 @@ class CreditControlService:
                 )
             )
             else "tenant",
+            pharmacy.credit_limit,
         )
 
     async def update_terms(
@@ -140,6 +204,20 @@ class CreditControlService:
         for field in ("payment_term_days", "grace_period_days", "payment_terms_enabled"):
             if getattr(data, field) is not None:
                 setattr(target, field, getattr(data, field))
+        if "credit_limit" in data.model_fields_set:
+            if pharmacy_id is None:
+                raise CreditControlValidation("A credit limit is set per customer.")
+            if target.credit_limit != data.credit_limit:
+                target.credit_limit = data.credit_limit
+                await self.session.flush()
+                await self.audit.record_event(
+                    tenant_id=tenant_id,
+                    actor_user_id=self.actor_user_id,
+                    action_code=AuditActionCode.COMMERCIAL_CREDIT_LIMIT_CHANGED,
+                    target_type="pharmacy",
+                    target_id=target.id,
+                    request_id=self.request_id,
+                )
         await self.session.flush()
         return await self.terms(tenant_id, pharmacy_id)
 
