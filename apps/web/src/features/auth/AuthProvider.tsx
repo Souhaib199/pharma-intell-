@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ApiError, api, onSessionLost } from '../../lib/api/client';
+import { ApiError, api, onSessionLost, setCsrfToken } from '../../lib/api/client';
 import { toSession, type Session } from './session';
 
 /**
@@ -36,7 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const me = await api.get('/api/v1/auth/me');
-        if (!cancelled) setState({ status: 'authenticated', session: toSession(me) });
+        if (cancelled) return;
+        setCsrfToken('staff', me.csrf_token);
+        setState({ status: 'authenticated', session: toSession(me) });
       } catch (error) {
         if (cancelled) return;
         // 401 is the ordinary answer for a visitor with no session. Anything
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSessionLost(() => {
+        setCsrfToken('staff', null);
         setState((current) => (current.status === 'loading' ? current : { status: 'anonymous' }));
       }),
     [],
@@ -68,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       ...(mfaCode ? { mfa_code: mfaCode } : {}),
     });
+    setCsrfToken('staff', user.csrf_token);
     const session = toSession(user);
     setState({ status: 'authenticated', session });
     return session;
@@ -81,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // way the local session ends: refusing to sign out because the server
       // could not be reached would strand the user on a dead screen.
     }
+    setCsrfToken('staff', null);
     setState({ status: 'anonymous' });
   }, []);
 

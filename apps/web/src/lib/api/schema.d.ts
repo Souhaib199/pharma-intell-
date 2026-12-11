@@ -5312,6 +5312,8 @@ export interface components {
     };
     /** AuthenticatedUserRead */
     AuthenticatedUserRead: {
+      /** Csrf Token */
+      csrf_token?: string | null;
       /**
        * Email
        * Format: email

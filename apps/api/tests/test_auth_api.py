@@ -19,7 +19,11 @@ from app.domains.auth.models import AuthSession
 from app.domains.rbac.permissions import PermissionCode
 from app.domains.users.models import User, UserStatus
 from app.main import create_app
-from app.services.authentication import AuthenticatedContext, hash_session_token
+from app.services.authentication import (
+    AuthenticatedContext,
+    csrf_token_for_session,
+    hash_session_token,
+)
 from app.services.authorization import CurrentActor
 
 
@@ -135,6 +139,9 @@ async def test_login_sets_opaque_httponly_session_cookie(auth_app) -> None:
         # The login response describes what this user can do, exactly as /me
         # does. A client that trusts it must not see an empty application.
         "permissions": sorted(service.permissions),
+        # The page sends this back on every change, so a lost CSRF cookie
+        # does not lock the person out of saving anything.
+        "csrf_token": csrf_token_for_session("raw-session-token"),
     }
     assert any(
         "pharma_session=raw-session-token" in cookie and "HttpOnly" in cookie for cookie in cookies
@@ -194,6 +201,33 @@ async def test_logout_requires_csrf_and_revokes_session(auth_app) -> None:
 
 
 @pytest.mark.anyio
+async def test_session_token_passes_csrf_when_the_csrf_cookie_never_arrived(auth_app) -> None:
+    """A proxy in front of the API may pass on only one of the two cookies the
+    login sets. The browser then holds the session but no CSRF cookie, and
+    every change failed as a stale page however often the person signed in
+    again. The token derived from the session does not depend on that cookie.
+    """
+
+    app, service, _ = auth_app
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        client.cookies.set("pharma_session", service.raw_token)
+
+        no_header = await client.post("/api/v1/auth/logout")
+        forged = await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": "guess"})
+        allowed = await client.post(
+            "/api/v1/auth/logout",
+            headers={"X-CSRF-Token": csrf_token_for_session(service.raw_token)},
+        )
+
+    assert no_header.status_code == HTTPStatus.FORBIDDEN
+    assert no_header.json()["error"]["details"] == {"header": False, "cookie": False}
+    assert forged.status_code == HTTPStatus.FORBIDDEN
+    assert forged.json()["error"]["details"] == {"header": True, "cookie": False}
+    assert allowed.status_code == HTTPStatus.OK
+
+
+@pytest.mark.anyio
 async def test_me_and_authorized_dependency_use_current_authentication_context(auth_app) -> None:
     app, _, user = auth_app
     context = AuthenticatedContext(
@@ -212,12 +246,17 @@ async def test_me_and_authorized_dependency_use_current_authentication_context(a
     )
     app.dependency_overrides[get_current_authentication] = lambda: context
 
-    me_response = await _request(app, "GET", "/api/v1/auth/me")
+    me_response = await _request(
+        app, "GET", "/api/v1/auth/me", headers={"Cookie": "pharma_session=raw-session-token"}
+    )
     protected_response = await _request(app, "GET", "/test/authorized")
 
     assert me_response.status_code == HTTPStatus.OK
     assert me_response.json()["id"] == str(user.id)
     assert me_response.json()["permissions"] == [PermissionCode.USERS_READ]
+    # A reload must hand the page its token again, or the first save after
+    # it would fail wherever the CSRF cookie was lost.
+    assert me_response.json()["csrf_token"] == csrf_token_for_session("raw-session-token")
     assert protected_response.status_code == HTTPStatus.OK
     assert protected_response.json() == {"tenant_id": str(user.tenant_id)}
 

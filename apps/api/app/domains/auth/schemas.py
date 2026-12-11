@@ -47,12 +47,16 @@ class AuthenticatedUserRead(BaseModel):
     last_name: str
     is_active: bool
     permissions: list[str] = Field(default_factory=list)
+    #: Send back as the X-CSRF-Token header on every change. Present whenever
+    #: the response comes from a cookie session.
+    csrf_token: str | None = None
 
     @classmethod
     def from_user(
         cls,
         user: User,
         permissions: Iterable[str] = (),
+        csrf_token: str | None = None,
     ) -> "AuthenticatedUserRead":
         return cls(
             id=user.id,
@@ -62,4 +66,5 @@ class AuthenticatedUserRead(BaseModel):
             last_name=user.last_name,
             is_active=user.status == "active",
             permissions=sorted(permissions),
+            csrf_token=csrf_token,
         )
