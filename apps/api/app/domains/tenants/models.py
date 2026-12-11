@@ -1,7 +1,8 @@
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, Index, Integer, Numeric, String, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -50,6 +51,16 @@ class Tenant(IDMixin, TimestampMixin, Base):
         CheckConstraint(
             "demand_lookback_days is null or demand_lookback_days > 0",
             name="ck_tenants_demand_lookback_positive",
+        ),
+        CheckConstraint(
+            "pricing_basis is null or pricing_basis in ('cost_markup', 'sale_margin')",
+            name="ck_tenants_pricing_basis",
+        ),
+        CheckConstraint(
+            "(pricing_local_rate is null or (pricing_local_rate >= 0 and pricing_local_rate < 1))"
+            " and (pricing_imported_rate is null or "
+            "(pricing_imported_rate >= 0 and pricing_imported_rate < 1))",
+            name="ck_tenants_pricing_rates",
         ),
         Index("ix_tenants_slug", "slug", unique=True),
         Index("ix_tenants_status", "status"),
@@ -119,3 +130,12 @@ class Tenant(IDMixin, TimestampMixin, Base):
     # decide the TVA treatment of a medicine; the accountant writes this
     # sentence once.
     invoice_tax_mention: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    # The company's own pricing rules. Empty until someone fills them in: the
+    # engine suggests no price on a rule nobody chose. See pricing/policy.py.
+    pricing_basis: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    pricing_local_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    pricing_imported_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    #: Regulated ceilings, cheapest band first: [{"up_to": "700.00" | null, "rate": "0.2000"}].
+    pricing_bands: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )

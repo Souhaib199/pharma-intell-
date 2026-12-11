@@ -6,7 +6,8 @@ import { Loader2, Scale, ShieldAlert, TrendingDown } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { money, pct } from '../../lib/format';
 import { api } from '../../lib/api/client';
-import { Button } from '../../components/ui/primitives';
+import { Button, Card, CardHeader } from '../../components/ui/primitives';
+import { PriceSetup } from './PriceSetup';
 import { signInErrorMessage } from '../auth/errors';
 import type { MarginBasis, Origin } from './pricing-data';
 import {
@@ -74,7 +75,7 @@ function Segmented<T extends string>({
   );
 }
 
-export function PricingPage() {
+function MarginCalculator() {
   const { t } = useTranslation();
   const [purchasePrice, setPurchasePrice] = useState(620);
   const [origin, setOrigin] = useState<Origin>('local');
@@ -396,6 +397,22 @@ export function PricingPage() {
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The company's rules and price list, then the calculator for what-ifs. */
+export function PricingPage() {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-6">
+      <PriceSetup />
+      <Card>
+        <CardHeader title={t('pricing.calculator_title')} hint={t('pricing.calculator_hint')} />
+        <div className="p-4">
+          <MarginCalculator />
+        </div>
+      </Card>
     </div>
   );
 }

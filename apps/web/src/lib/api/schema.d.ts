@@ -3401,6 +3401,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/pricing/policy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Policy */
+    get: operations['read_policy_api_v1_pricing_policy_get'];
+    /** Write Policy */
+    put: operations['write_policy_api_v1_pricing_policy_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pricing/products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Product Pricing */
+    get: operations['list_product_pricing_api_v1_pricing_products_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pricing/products/{product_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Product Pricing */
+    put: operations['set_product_pricing_api_v1_pricing_products__product_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/pricing/{price_id}': {
     parameters: {
       query?: never;
@@ -5356,6 +5408,20 @@ export interface components {
       /** Reserved */
       reserved: number;
     };
+    /** BandIn */
+    'BandIn-Input': {
+      /** Rate */
+      rate: number | string;
+      /** Up To */
+      up_to?: number | string | null;
+    };
+    /** BandIn */
+    'BandIn-Output': {
+      /** Rate */
+      rate: string;
+      /** Up To */
+      up_to?: string | null;
+    };
     /** BatchCreate */
     BatchCreate: {
       /** Batch Number */
@@ -5764,6 +5830,21 @@ export interface components {
       outstanding: string;
       /** Overdue */
       overdue: string;
+    };
+    /** CurrentPrice */
+    CurrentPrice: {
+      /**
+       * Effective From
+       * Format: date
+       */
+      effective_from: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Unit Price */
+      unit_price: string;
     };
     /** CustomerBalancePage */
     CustomerBalancePage: {
@@ -9311,6 +9392,31 @@ export interface components {
       /** Unit Price */
       unit_price?: number | string | null;
     };
+    /** PricingPolicyRead */
+    PricingPolicyRead: {
+      /** Bands */
+      bands: components['schemas']['BandIn-Output'][];
+      basis: components['schemas']['MarginBasis'] | null;
+      /** Imported Rate */
+      imported_rate: string | null;
+      /** Local Rate */
+      local_rate: string | null;
+      /** Missing */
+      missing: string[];
+    };
+    /**
+     * PricingPolicyWrite
+     * @description The company's answers. Every field may stay empty.
+     */
+    PricingPolicyWrite: {
+      /** Bands */
+      bands?: components['schemas']['BandIn-Input'][];
+      basis?: components['schemas']['MarginBasis'] | null;
+      /** Imported Rate */
+      imported_rate?: number | string | null;
+      /** Local Rate */
+      local_rate?: number | string | null;
+    };
     /**
      * ProductCategory
      * @enum {string}
@@ -9369,6 +9475,64 @@ export interface components {
       quantity_fulfilled: number;
       /** Quantity Ordered */
       quantity_ordered: number;
+    };
+    /** ProductPricing */
+    ProductPricing: {
+      /** Category */
+      category: string;
+      /** Ceiling Price */
+      ceiling_price: string | null;
+      /** Ceiling Rate */
+      ceiling_rate: string | null;
+      /** Cost */
+      cost: string | null;
+      /** Cost Source */
+      cost_source: string | null;
+      /** Currency Code */
+      currency_code: string;
+      /** No Suggestion Because */
+      no_suggestion_because: string | null;
+      /** Origin */
+      origin: string | null;
+      /** Over Ceiling */
+      over_ceiling: boolean;
+      price: components['schemas']['CurrentPrice'] | null;
+      /** Product Code */
+      product_code: string;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Regulated */
+      regulated: boolean;
+      /** Suggested Price */
+      suggested_price: string | null;
+      /** Typed Cost */
+      typed_cost: string | null;
+    };
+    /** ProductPricingPage */
+    ProductPricingPage: {
+      /** Items */
+      items: components['schemas']['ProductPricing'][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * ProductPricingWrite
+     * @description Set today's selling price, the typed cost, or both.
+     */
+    ProductPricingWrite: {
+      /** Typed Cost */
+      typed_cost?: number | string | null;
+      /** Unit Price */
+      unit_price?: number | string | null;
     };
     /** ProductRead */
     ProductRead: {
@@ -19696,6 +19860,127 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MarginQuoteResponse'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  read_policy_api_v1_pricing_policy_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PricingPolicyRead'];
+        };
+      };
+    };
+  };
+  write_policy_api_v1_pricing_policy_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PricingPolicyWrite'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PricingPolicyRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  list_product_pricing_api_v1_pricing_products_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        search?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProductPricingPage'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  set_product_pricing_api_v1_pricing_products__product_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        product_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProductPricingWrite'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProductPricing'];
         };
       };
       /** @description Validation Error */

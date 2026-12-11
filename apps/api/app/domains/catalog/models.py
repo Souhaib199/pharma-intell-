@@ -1,3 +1,4 @@
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
 )
@@ -172,6 +174,9 @@ class Product(IDMixin, TimestampMixin, Base):
             "pharmacy_shelf_days is null or pharmacy_shelf_days >= 0",
             name="ck_products_pharmacy_shelf_nonnegative",
         ),
+        CheckConstraint(
+            "typed_cost is null or typed_cost >= 0", name="ck_products_typed_cost_nonnegative"
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "manufacturer_id"],
             ["manufacturers.tenant_id", "manufacturers.id"],
@@ -208,6 +213,9 @@ class Product(IDMixin, TimestampMixin, Base):
     #: Overrides the tenant's pharmacy shelf time for this product. Null
     #: means "use the tenant's figure".
     pharmacy_shelf_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: A purchase cost typed by hand, for stock with no purchase recorded
+    #: here (an opening balance). The last received purchase cost wins.
+    typed_cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     storage_class: Mapped[str] = mapped_column(
         String(24), nullable=False, default=StorageClass.AMBIENT.value, server_default="ambient"
     )

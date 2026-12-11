@@ -6,7 +6,7 @@
  * missing and the label that shows its translation key instead of words.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -44,6 +44,8 @@ const ME = {
     'finance.credit_control.read',
     'finance.credit_control.terms',
     'portal.access.manage',
+    'pricing.read',
+    'pricing.manage',
   ],
   csrf_token: 'token-from-the-session',
 };
@@ -218,9 +220,37 @@ const INVITATION = {
   created_at: '2026-12-11T08:00:00Z',
   invitation_url: 'http://localhost:5174/portal/activate?token=abc',
 };
+const POLICY = {
+  basis: null,
+  local_rate: null,
+  imported_rate: null,
+  bands: [],
+  missing: ['basis'],
+};
+const PRICE_ROW = {
+  product_id: PRODUCT.id,
+  product_code: 'AMOX-500',
+  product_name: 'Amoxil',
+  category: 'medicine',
+  origin: 'local',
+  regulated: true,
+  cost: '500.00',
+  cost_source: 'typed',
+  typed_cost: '500.00',
+  currency_code: 'DZD',
+  price: { id: 'p1', unit_price: '650.00', effective_from: '2026-12-01' },
+  suggested_price: null,
+  no_suggestion_because: 'basis',
+  ceiling_rate: null,
+  ceiling_price: null,
+  over_ceiling: false,
+};
 const page = (items: unknown[]) => ({ items, page: 1, page_size: 100, total: items.length });
 
 const ANSWERS: [RegExp, unknown][] = [
+  [/\/v1\/pricing\/policy$/, POLICY],
+  [/\/v1\/pricing\/products\/[^/]+$/, PRICE_ROW],
+  [/\/v1\/pricing\/products$/, page([PRICE_ROW])],
   [/\/admin\/users\/[^/]+\/mfa$/, { removed: true }],
   [/\/auth\/me$/, ME],
   [/\/auth\/mfa$/, { available: true, enabled: false, required: true, recovery_codes_left: 0 }],
@@ -327,7 +357,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -598,6 +628,55 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
     expect(form.get('issuing_entity')).toBe('Laboratoire test');
     expect(form.get('issue_date')).toBe('2026-12-01');
     expect((form.get('document') as File).name).toBe('coa.pdf');
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('asks for the pricing rules before suggesting, then saves them and a price', async () => {
+    await open('/pricing', lang);
+    expect(await screen.findByText(t('pricing.rules_missing'))).toBeTruthy();
+    expect(await screen.findByText(t('pricing.why_basis'))).toBeTruthy();
+    expect(screen.getByLabelText(t('pricing.basis_unset'))).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByLabelText(t('pricing.basis_markup')));
+    fireEvent.change(screen.getByLabelText(t('pricing.rules_local_rate')), {
+      target: { value: '22' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('pricing.band_add') }));
+    fireEvent.click(screen.getByRole('button', { name: t('pricing.band_add') }));
+    const [firstUpTo] = screen.getAllByLabelText(t('pricing.band_up_to'));
+    const [firstRate, secondRate] = screen.getAllByLabelText(t('pricing.band_rate'));
+    fireEvent.change(firstRate, { target: { value: '20' } });
+    fireEvent.change(secondRate, { target: { value: '10' } });
+    // An open band before the last one is refused before it reaches the server.
+    expect(screen.getByText(t('pricing.problem_band_open'))).toBeTruthy();
+    fireEvent.change(firstUpTo, { target: { value: '700' } });
+    fireEvent.click(screen.getAllByRole('button', { name: t('common.save') })[0]);
+    await waitFor(() => {
+      const put = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+        ([url, init]) => url.endsWith('/pricing/policy') && init?.method === 'PUT',
+      );
+      expect(JSON.parse(String(put?.[1].body))).toEqual({
+        basis: 'cost_markup',
+        local_rate: '0.2200',
+        imported_rate: null,
+        bands: [
+          { up_to: '700', rate: '0.2000' },
+          { up_to: null, rate: '0.1000' },
+        ],
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('pricing.edit_price') }));
+    fireEvent.change(screen.getByLabelText(t('pricing.selling_price')), {
+      target: { value: '640' },
+    });
+    const editor = screen.getByLabelText(t('pricing.selling_price')).closest('form')!;
+    fireEvent.click(within(editor).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => {
+      const put = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+        ([url, init]) => url.includes('/pricing/products/') && init?.method === 'PUT',
+      );
+      expect(JSON.parse(String(put?.[1].body))).toEqual({ unit_price: '640' });
+    });
     expect(rawKeys()).toEqual([]);
   });
 
