@@ -3631,6 +3631,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/purchase-orders/{order_id}/deliveries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Receive Purchase Delivery
+     * @description Receive a whole delivery note: every line lands in quarantine, or none does.
+     */
+    post: operations['receive_purchase_delivery_api_v1_purchase_orders__order_id__deliveries_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/purchase-orders/{order_id}/receive': {
     parameters: {
       query?: never;
@@ -9730,6 +9750,53 @@ export interface components {
       batch_id: string;
       /** Received Quantity */
       received_quantity: number;
+    };
+    /**
+     * PurchaseDeliveryCreate
+     * @description One supplier delivery against one order: several lines, saved together.
+     *
+     *     A delivery note covers several products. Saving them one call at a time
+     *     would leave half a delivery in stock when the third line is refused, so
+     *     the whole note is one receipt and one transaction.
+     */
+    PurchaseDeliveryCreate: {
+      /** Idempotency Key */
+      idempotency_key: string;
+      /** Lines */
+      lines: components['schemas']['PurchaseDeliveryLineCreate'][];
+      /**
+       * Location Id
+       * Format: uuid
+       */
+      location_id: string;
+      /** Received Date */
+      received_date?: string | null;
+      /** Supplier Document Reference */
+      supplier_document_reference?: string | null;
+      /**
+       * Warehouse Id
+       * Format: uuid
+       */
+      warehouse_id: string;
+    };
+    /** PurchaseDeliveryLineCreate */
+    PurchaseDeliveryLineCreate: {
+      /** Batch Number */
+      batch_number: string;
+      /**
+       * Expiry Date
+       * Format: date
+       */
+      expiry_date: string;
+      /** Manufacture Date */
+      manufacture_date?: string | null;
+      /**
+       * Purchase Order Line Id
+       * Format: uuid
+       */
+      purchase_order_line_id: string;
+      /** Quantity */
+      quantity: number;
     };
     /** PurchaseOrderCreate */
     PurchaseOrderCreate: {
@@ -20601,6 +20668,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PurchaseOrderRead'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  receive_purchase_delivery_api_v1_purchase_orders__order_id__deliveries_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        order_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PurchaseDeliveryCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PurchaseReceiptRead'];
         };
       };
       /** @description Validation Error */

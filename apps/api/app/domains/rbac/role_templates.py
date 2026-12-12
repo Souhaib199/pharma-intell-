@@ -146,6 +146,8 @@ ROLE_TEMPLATES: dict[str, dict[str, object]] = {
             P.ORDERS_READ,
             P.PHARMACIES_READ,
             P.INVENTORY_READ,
+            # which depot and shelf a supplier's delivery is put on
+            P.WAREHOUSES_READ,
             P.DELIVERIES_READ,
             P.AUDIT_READ,
             P.ACTIONS_READ,

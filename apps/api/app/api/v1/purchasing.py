@@ -14,8 +14,10 @@ from app.api.dependencies import (
 )
 from app.api.v1.admin._helpers import commit_or_raise, current_tenant_id, raise_deletion_error
 from app.core.errors import ApplicationError
+from app.domains.inventory.service import InventoryConflict, InventoryNotFound
 from app.domains.purchasing.models import PurchaseOrderStatus as PurchaseOrderStatusModel
 from app.domains.purchasing.schemas import (
+    PurchaseDeliveryCreate,
     PurchaseOrderCreate,
     PurchaseOrderLineRead,
     PurchaseOrderPage,
@@ -30,6 +32,7 @@ from app.domains.purchasing.schemas import (
 from app.domains.purchasing.service import (
     PurchaseOrderLineRecord,
     PurchaseOrderRecord,
+    PurchaseOrderSelfApproval,
     PurchaseReceiptRecord,
     PurchasingConflict,
     PurchasingNotFound,
@@ -43,11 +46,19 @@ router = APIRouter(tags=["Purchasing"])
 
 
 def _raise_purchasing_error(exc: Exception) -> None:
-    if isinstance(exc, PurchasingNotFound):
+    if isinstance(exc, PurchaseOrderSelfApproval):
+        raise ApplicationError(
+            code="purchase_order_self_approval",
+            message=str(exc),
+            status_code=HTTPStatus.CONFLICT,
+        ) from exc
+    # Receiving goes through inventory, whose refusals (an inactive depot, a
+    # location in another depot) were reaching the browser as a crash.
+    if isinstance(exc, (PurchasingNotFound, InventoryNotFound)):
         raise ApplicationError(
             code="not_found", message="Resource not found", status_code=HTTPStatus.NOT_FOUND
         ) from exc
-    if isinstance(exc, PurchasingConflict):
+    if isinstance(exc, (PurchasingConflict, InventoryConflict)):
         raise ApplicationError(
             code="conflict", message=str(exc), status_code=HTTPStatus.CONFLICT
         ) from exc
@@ -291,6 +302,27 @@ async def receive_purchase_order(
 ) -> PurchaseReceiptRead:
     try:
         result = await service.receive_order(current_tenant_id(actor), order_id, data)
+        await commit_or_raise(service.session)
+    except Exception as exc:
+        _raise_purchasing_error(exc)
+    return _receipt_read(result)
+
+
+@router.post(
+    "/purchase-orders/{order_id}/deliveries",
+    response_model=PurchaseReceiptRead,
+    status_code=201,
+)
+async def receive_purchase_delivery(
+    order_id: UUID,
+    data: PurchaseDeliveryCreate,
+    actor: Annotated[CurrentActor, Depends(require_permission(PermissionCode.PURCHASING_MANAGE))],
+    service: Annotated[PurchasingService, Depends(get_purchasing_service)],
+    _: Annotated[None, Depends(require_csrf_token)],
+) -> PurchaseReceiptRead:
+    """Receive a whole delivery note: every line lands in quarantine, or none does."""
+    try:
+        result = await service.receive_delivery(current_tenant_id(actor), order_id, data)
         await commit_or_raise(service.session)
     except Exception as exc:
         _raise_purchasing_error(exc)

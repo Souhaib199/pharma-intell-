@@ -78,3 +78,11 @@ def test_withheld_permissions_are_actually_withheld(key: str) -> None:
 def test_every_role_is_described_in_french_and_arabic(key: str) -> None:
     template = ROLE_TEMPLATES[key]
     assert template["name"] and template["name_ar"] and template["description"]
+
+
+def test_the_comptable_can_put_a_delivery_on_a_shelf() -> None:
+    """Receiving a supplier's delivery means picking the depot and location
+    it goes to, so whoever receives must be able to see them."""
+    comptable = permissions_for("comptable")
+    assert PermissionCode.WAREHOUSES_READ.value in comptable
+    assert PermissionCode.WAREHOUSES_MANAGE.value not in comptable

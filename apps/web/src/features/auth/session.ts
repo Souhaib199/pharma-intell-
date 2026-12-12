@@ -145,6 +145,13 @@ export const NAV: readonly NavGroup[] = [
         subtitle: 'parties.suppliers_page_subtitle',
       },
       {
+        key: 'nav.purchase_orders',
+        path: '/purchase-orders',
+        permission: 'purchasing.read',
+        title: 'purchasing.title',
+        subtitle: 'purchasing.subtitle',
+      },
+      {
         key: 'nav.pricing',
         path: '/pricing',
         permission: 'pricing.read',
