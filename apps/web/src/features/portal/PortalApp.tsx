@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { api } from '../../lib/api/client';
 import { PortalOrders } from './PortalOrders';
+import { PortalInvoices } from './PortalInvoices';
 import { PortalCatalogue } from './PortalCatalogue';
 
 /** Only what the home strip reads; PortalOrders has the full shape. */
@@ -166,7 +167,7 @@ function PortalHome() {
 
 /* -------------------------------------------------------------- tab shell */
 
-export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' | 'orders' }) {
+export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' | 'orders' | 'invoices' }) {
   const { t } = useTranslation();
   const [active, setActive] = useState(tab);
 
@@ -185,6 +186,8 @@ export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' | 'orders'
           <PortalCatalogue />
         ) : active === 'orders' ? (
           <PortalOrders />
+        ) : active === 'invoices' ? (
+          <PortalInvoices />
         ) : (
           <PortalHome />
         )}
@@ -198,7 +201,7 @@ export function PortalApp({ tab = 'home' }: { tab?: 'home' | 'search' | 'orders'
             <button
               key={item.key}
               type="button"
-              onClick={() => item.key !== 'invoices' && item.key !== 'more' && setActive(item.key)}
+              onClick={() => item.key !== 'more' && setActive(item.key)}
               className="relative flex flex-1 flex-col items-center gap-1"
             >
               <span className="relative">
