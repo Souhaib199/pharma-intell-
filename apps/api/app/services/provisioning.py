@@ -17,6 +17,7 @@ from app.domains.users.schemas import UserCreate
 from app.domains.users.service import UserService
 from app.services.password_policy import validate_new_password
 from app.services.passwords import PasswordHasherService
+from app.services.standard_roles import StandardRolesService
 
 
 class ProvisioningConflict(Exception):
@@ -112,6 +113,9 @@ class TenantAdminProvisioningService:
             await rbac_service.assign_permission_to_role(created_tenant.id, role, permission)
 
         await rbac_service.assign_role_to_tenant_user(created_tenant.id, created_user, role)
+        # The administrator can then hand people a job on day one instead of
+        # assembling every role, and its maker-checker splits, by hand.
+        await StandardRolesService(self.session).ensure(created_tenant.id)
         return TenantAdminProvisioningResult(
             tenant_id=created_tenant.id,
             user_id=created_user.id,

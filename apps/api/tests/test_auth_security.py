@@ -230,12 +230,27 @@ class FakeRBACService:
         self.assignments.append((user.id, role.key))
 
 
+class FakeStandardRoles:
+    """Records that the new company was given its standard roles; the roles
+    themselves are proved against a real database in test_standard_roles.py."""
+
+    given: list = []
+
+    def __init__(self, session) -> None:
+        self.session = session
+
+    async def ensure(self, tenant_id):
+        FakeStandardRoles.given.append(tenant_id)
+        return []
+
+
 @pytest.mark.anyio
 async def test_provisioning_builds_tenant_admin_with_hashed_password(monkeypatch) -> None:
     session = FakeSession()
     monkeypatch.setattr("app.services.provisioning.TenantService", FakeTenantService)
     monkeypatch.setattr("app.services.provisioning.UserService", FakeUserService)
     monkeypatch.setattr("app.services.provisioning.RBACService", FakeRBACService)
+    monkeypatch.setattr("app.services.provisioning.StandardRolesService", FakeStandardRoles)
     service = TenantAdminProvisioningService(
         session,
         Settings(
@@ -266,6 +281,7 @@ async def test_provisioning_builds_tenant_admin_with_hashed_password(monkeypatch
     assert set(session.rbac.assignments) == FOUNDATIONAL_PERMISSION_CODES | {
         (result.user_id, "tenant_admin")
     }
+    assert FakeStandardRoles.given[-1] == result.tenant_id
     assert session.committed is True
     assert session.rolled_back is False
 
@@ -276,6 +292,7 @@ async def test_provisioning_rolls_back_when_a_security_assignment_fails(monkeypa
     monkeypatch.setattr("app.services.provisioning.TenantService", FakeTenantService)
     monkeypatch.setattr("app.services.provisioning.UserService", FakeUserService)
     monkeypatch.setattr("app.services.provisioning.RBACService", FakeRBACService)
+    monkeypatch.setattr("app.services.provisioning.StandardRolesService", FakeStandardRoles)
     FakeRBACService.fail_on_assignment = True
     service = TenantAdminProvisioningService(
         session,
