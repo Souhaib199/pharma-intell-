@@ -28,6 +28,7 @@ import {
   Users,
   Warehouse,
   ScrollText,
+  HandCoins,
 } from 'lucide-react';
 
 import { cn } from '../lib/cn';
@@ -54,6 +55,7 @@ const ICONS: Record<string, typeof Boxes> = {
   'nav.orders': ShoppingCart,
   'nav.pricing': Tags,
   'nav.accounting': Banknote,
+  'nav.payments': HandCoins,
   'nav.owner': LayoutDashboard,
   'nav.company': Building2,
   'nav.users': Users,

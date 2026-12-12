@@ -413,6 +413,10 @@ class ReceivablesService:
             NotificationSeverity.SUCCESS,
             "payments.read",
         )
+        # One order of locking for every payment, so two payments touching
+        # the same invoices cannot wait on each other.
+        for allocation in sorted(data.allocations, key=lambda item: str(item.invoice_id)):
+            await self.allocate_payment(tenant_id, payment.id, allocation)
         return await self.get_payment(tenant_id, payment.id)
 
     async def _notify(
@@ -595,10 +599,8 @@ class ReceivablesService:
         elif overdue is False:
             statement = statement.where(~(Invoice.due_date < date.today()), outstanding > 0)
         count_statement = statement.with_only_columns(func.count()).order_by(None)
-        total = int(
-            await self.session.scalar(select(func.count()).select_from(count_statement.subquery()))
-            or 0
-        )
+        # The count statement already counts; wrapping it counted one row.
+        total = int(await self.session.scalar(count_statement) or 0)
         result = await self.session.execute(
             statement.order_by(Invoice.created_at.desc(), Invoice.id.desc())
             .offset((page - 1) * page_size)
@@ -665,10 +667,8 @@ class ReceivablesService:
         if pharmacy_id is not None:
             statement = statement.where(Payment.pharmacy_id == pharmacy_id)
         count_statement = statement.with_only_columns(func.count()).order_by(None)
-        total = int(
-            await self.session.scalar(select(func.count()).select_from(count_statement.subquery()))
-            or 0
-        )
+        # The count statement already counts; wrapping it counted one row.
+        total = int(await self.session.scalar(count_statement) or 0)
         result = await self.session.execute(
             statement.order_by(Payment.payment_date.desc(), Payment.id.desc())
             .offset((page - 1) * page_size)

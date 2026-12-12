@@ -8133,6 +8133,8 @@ export interface components {
     };
     /** PaymentCreate */
     PaymentCreate: {
+      /** Allocations */
+      allocations?: components['schemas']['PaymentAllocationCreate'][];
       /** Amount */
       amount: number | string;
       /** Currency Code */

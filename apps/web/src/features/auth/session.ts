@@ -159,6 +159,15 @@ export const NAV: readonly NavGroup[] = [
         subtitle: 'accounting.subtitle',
       },
       {
+        key: 'nav.payments',
+        path: '/payments',
+        // The list of balances is read with receivables.read; every role
+        // that records payments has both.
+        permission: 'payments.read',
+        title: 'payments.title',
+        subtitle: 'payments.subtitle',
+      },
+      {
         key: 'nav.owner',
         path: '/owner',
         permission: 'intelligence.read',
