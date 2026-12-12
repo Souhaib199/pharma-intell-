@@ -30,6 +30,7 @@ from app.domains.purchasing.models import (
     PurchaseReceiptLine,
 )
 from app.domains.purchasing.schemas import (
+    PurchaseDeliveryCreate,
     PurchaseOrderCreate,
     PurchaseOrderLineCreate,
     PurchaseOrderUpdate,
@@ -48,6 +49,10 @@ class PurchasingNotFound(Exception):
 
 class PurchasingConflict(Exception):
     """A purchasing operation conflicts with current state."""
+
+
+class PurchaseOrderSelfApproval(PurchasingConflict):
+    """The person who raised a purchase order tried to approve it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +188,13 @@ class PurchasingService:
         order = await self._lock_order(tenant_id, order_id)
         if order.status != PurchaseOrderStatus.SUBMITTED.value:
             raise PurchasingConflict("Only submitted purchase orders can be approved.")
+        # Maker-checker, enforced here and not only by role templates: a
+        # custom role, or one person holding two roles, must still not be
+        # able to commit the company's money alone.
+        if order.created_by == actor:
+            raise PurchaseOrderSelfApproval(
+                "The person who raised a purchase order cannot approve it."
+            )
         order.status = PurchaseOrderStatus.APPROVED.value
         order.approved_by = actor
         order.approved_at = utc_now()
@@ -296,6 +308,117 @@ class PurchasingService:
                 quantity=data.quantity,
             )
         )
+        total_received = await self._received_for_order(tenant_id, order.id)
+        ordered_total = await self.session.scalar(
+            select(func.sum(PurchaseOrderLine.ordered_quantity)).where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.purchase_order_id == order.id,
+            )
+        )
+        order.status = (
+            PurchaseOrderStatus.RECEIVED.value
+            if total_received == int(ordered_total or 0)
+            else PurchaseOrderStatus.PARTIALLY_RECEIVED.value
+        )
+        await self.session.flush()
+        await self._record(tenant_id, AuditActionCode.PURCHASE_RECEIPT_CREATED, receipt.id)
+        return await self.get_receipt(tenant_id, receipt.id)
+
+    async def receive_delivery(
+        self, tenant_id: UUID, order_id: UUID, data: PurchaseDeliveryCreate
+    ) -> PurchaseReceiptRecord:
+        """Receive a whole delivery note in one receipt, or nothing at all.
+
+        Every line becomes a lot in quarantine through the same inventory
+        path as a single-line receipt. Any refusal raises before the caller
+        commits, so a half-received delivery never reaches stock.
+        """
+        actor = self._require_actor("purchase receipt")
+        order = await self._lock_order(tenant_id, order_id)
+        existing = await self.session.scalar(
+            select(PurchaseReceipt).where(
+                PurchaseReceipt.tenant_id == tenant_id,
+                PurchaseReceipt.idempotency_key == data.idempotency_key,
+            )
+        )
+        if existing is not None:
+            if existing.purchase_order_id != order.id:
+                raise PurchasingConflict("This receipt request key has already been used.")
+            return await self.get_receipt(tenant_id, existing.id)
+        if order.status not in {
+            PurchaseOrderStatus.APPROVED.value,
+            PurchaseOrderStatus.PARTIALLY_RECEIVED.value,
+        }:
+            raise PurchasingConflict("Only approved purchase orders can receive stock.")
+
+        # Lock in a stable order so two deliveries on one order cannot
+        # deadlock each other.
+        entries = sorted(data.lines, key=lambda item: str(item.purchase_order_line_id))
+        order_lines: dict[UUID, PurchaseOrderLine] = {}
+        for entry in entries:
+            line = await self.session.scalar(
+                select(PurchaseOrderLine)
+                .where(
+                    PurchaseOrderLine.tenant_id == tenant_id,
+                    PurchaseOrderLine.id == entry.purchase_order_line_id,
+                    PurchaseOrderLine.purchase_order_id == order.id,
+                )
+                .with_for_update()
+            )
+            if line is None:
+                raise PurchasingNotFound
+            remaining = line.ordered_quantity - await self._received_for_line(tenant_id, line.id)
+            if entry.quantity > remaining:
+                raise PurchasingConflict(
+                    f"Receipt exceeds the remaining ordered quantity of {remaining}."
+                )
+            order_lines[line.id] = line
+
+        receipt = PurchaseReceipt(
+            id=uuid4(),
+            tenant_id=tenant_id,
+            receipt_number=await self._next_number(tenant_id, "purchase_receipt", "RCV"),
+            purchase_order_id=order.id,
+            supplier_id=order.supplier_id,
+            warehouse_id=data.warehouse_id,
+            location_id=data.location_id,
+            received_date=data.received_date or date.today(),
+            supplier_document_reference=data.supplier_document_reference,
+            idempotency_key=data.idempotency_key,
+            received_by=actor,
+        )
+        self.session.add(receipt)
+        await self.session.flush()
+        inventory = InventoryService(self.session, actor_user_id=actor, request_id=self.request_id)
+        for entry in entries:
+            line = order_lines[entry.purchase_order_line_id]
+            result = await inventory.receive_stock(
+                tenant_id,
+                StockReceiptCreate(
+                    warehouse_id=data.warehouse_id,
+                    location_id=data.location_id,
+                    product_id=line.product_id,
+                    batch_number=entry.batch_number,
+                    manufacture_date=entry.manufacture_date,
+                    expiry_date=entry.expiry_date,
+                    supplier_id=order.supplier_id,
+                    received_date=data.received_date,
+                    quantity=entry.quantity,
+                    reference=order.po_number,
+                ),
+            )
+            self.session.add(
+                PurchaseReceiptLine(
+                    id=uuid4(),
+                    tenant_id=tenant_id,
+                    receipt_id=receipt.id,
+                    purchase_order_line_id=line.id,
+                    product_id=line.product_id,
+                    batch_id=result.movements[0].batch_id,
+                    quantity=entry.quantity,
+                )
+            )
+        await self.session.flush()
         total_received = await self._received_for_order(tenant_id, order.id)
         ordered_total = await self.session.scalar(
             select(func.sum(PurchaseOrderLine.ordered_quantity)).where(

@@ -188,6 +188,61 @@ class PurchaseReceiptCreate(BaseModel):
         return self
 
 
+class PurchaseDeliveryLineCreate(BaseModel):
+    purchase_order_line_id: UUID
+    quantity: int = Field(gt=0, le=1_000_000_000)
+    batch_number: str = Field(min_length=1, max_length=120)
+    manufacture_date: date | None = None
+    expiry_date: date
+
+    @field_validator("batch_number")
+    @classmethod
+    def clean_batch(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Value must not be blank.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> Self:
+        if self.manufacture_date and self.manufacture_date > self.expiry_date:
+            raise ValueError("Manufacture date cannot be after expiry date.")
+        return self
+
+
+class PurchaseDeliveryCreate(BaseModel):
+    """One supplier delivery against one order: several lines, saved together.
+
+    A delivery note covers several products. Saving them one call at a time
+    would leave half a delivery in stock when the third line is refused, so
+    the whole note is one receipt and one transaction.
+    """
+
+    warehouse_id: UUID
+    location_id: UUID
+    received_date: date | None = None
+    supplier_document_reference: str | None = Field(default=None, max_length=120)
+    idempotency_key: str = Field(min_length=8, max_length=128)
+    lines: list[PurchaseDeliveryLineCreate] = Field(min_length=1, max_length=100)
+
+    @field_validator("supplier_document_reference", "idempotency_key")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Value must not be blank.")
+        return normalized
+
+    @model_validator(mode="after")
+    def one_entry_per_line(self) -> Self:
+        ids = [line.purchase_order_line_id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Each order line can appear only once in a delivery.")
+        return self
+
+
 class PurchaseReceiptPage(BaseModel):
     items: list[PurchaseReceiptRead]
     page: int

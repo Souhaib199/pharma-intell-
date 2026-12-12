@@ -53,6 +53,10 @@ const ME = {
     'receivables.read',
     'pricing.read',
     'pricing.manage',
+    'purchasing.read',
+    'purchasing.manage',
+    'purchasing.approve',
+    'purchasing.delete',
   ],
   csrf_token: 'token-from-the-session',
 };
@@ -390,7 +394,7 @@ function rawKeys(): string[] {
   const text = document.body.textContent ?? '';
   return (
     text.match(
-      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing|desk|payments)\.[a-z_]+\b/g,
+      /\b(account|admin|audit|depots|auth|nav|common|products|filter|status|quality|parties|imports|pricing|desk|payments|purchasing)\.[a-z_]+\b/g,
     ) ?? []
   );
 }
@@ -843,6 +847,171 @@ describe.each(LANGS)('settings screens in %s', (lang) => {
         { invoice_id: '2', amount: '200.00' },
       ],
     });
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('raises a purchase order from the products linked to a supplier', async () => {
+    const supplier = {
+      id: 'sup-1',
+      supplier_code: 'TEST-SUP',
+      legal_name: 'TEST Fournisseur',
+      display_name: null,
+      country_code: 'DZ',
+      business_phone: null,
+      business_email: null,
+      address: null,
+      status: 'active',
+    };
+    const saved = {
+      id: 'po-1',
+      po_number: 'PO-000001',
+      supplier_id: supplier.id,
+      supplier_code: supplier.supplier_code,
+      supplier_name: supplier.legal_name,
+      status: 'draft',
+      currency_code: 'DZD',
+      subtotal: '1250.00',
+      expected_delivery_date: null,
+      supplier_reference: null,
+      internal_note: null,
+      created_by: ME.id,
+      approved_by: null,
+      created_at: '2026-12-12T10:00:00Z',
+      lines: [],
+      receipts: [],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const path = url.split('?')[0];
+        const json = (body: unknown, status = 200) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status }));
+        if (path.endsWith('/suppliers/sup-1/products')) return json([PRODUCT]);
+        if (path.endsWith('/v1/suppliers')) return json(page([supplier]));
+        if (path.endsWith('/purchase-orders/po-1/submit')) {
+          return json({ ...saved, status: 'submitted' });
+        }
+        if (path.endsWith('/v1/purchase-orders') && init?.method === 'POST')
+          return json(saved, 201);
+        if (path.endsWith('/purchase-orders/po-1')) return json({ ...saved, status: 'submitted' });
+        if (path.endsWith('/v1/purchase-orders')) return json(page([]));
+        return Promise.resolve(answer(url));
+      }),
+    );
+    await open('/purchase-orders', lang);
+    fireEvent.click(await screen.findByRole('button', { name: t('purchasing.new_order') }));
+    fireEvent.focus(screen.getByPlaceholderText(t('purchasing.supplier_search')));
+    fireEvent.click(await screen.findByRole('option', { name: /TEST Fournisseur/ }));
+    const picker = await screen.findByLabelText(t('purchasing.add_product'));
+    fireEvent.change(picker, { target: { value: PRODUCT.id } });
+    fireEvent.click(screen.getByRole('button', { name: t('purchasing.add') }));
+    fireEvent.change(screen.getByLabelText(t('purchasing.quantity')), {
+      target: { value: '10' },
+    });
+    fireEvent.change(screen.getByLabelText(t('purchasing.unit_cost_ht')), {
+      target: { value: '125' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('purchasing.send_for_approval') }));
+    expect(await screen.findByText(t('purchasing.someone_else_approves'))).toBeTruthy();
+    const [, init] = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(
+      ([url, request]) => url.endsWith('/v1/purchase-orders') && request?.method === 'POST',
+    )!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      supplier_id: 'sup-1',
+      expected_delivery_date: null,
+      supplier_reference: null,
+      internal_note: null,
+      lines: [{ product_id: PRODUCT.id, quantity: 10, unit_cost: '125.00' }],
+    });
+    expect(screen.queryByRole('button', { name: t('purchasing.approve') })).toBeNull();
+    expect(rawKeys()).toEqual([]);
+  });
+
+  it('receives an approved order lot by lot into a chosen depot and location', async () => {
+    const approved = {
+      id: 'po-2',
+      po_number: 'PO-000002',
+      supplier_id: 'sup-1',
+      supplier_code: 'TEST-SUP',
+      supplier_name: 'TEST Fournisseur',
+      status: 'approved',
+      currency_code: 'DZD',
+      subtotal: '1250.00',
+      expected_delivery_date: null,
+      supplier_reference: null,
+      internal_note: null,
+      created_by: 'someone-else',
+      approved_by: ME.id,
+      created_at: '2026-12-12T10:00:00Z',
+      lines: [
+        {
+          id: 'line-1',
+          product_id: PRODUCT.id,
+          product_code: 'AMOX-500',
+          product_name: 'Amoxil',
+          ordered_quantity: 10,
+          received_quantity: 0,
+          remaining_quantity: 10,
+          unit_cost: '125.00',
+          line_subtotal: '1250.00',
+        },
+      ],
+      receipts: [],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const path = url.split('?')[0];
+        const json = (body: unknown, status = 200) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status }));
+        if (path.endsWith('/purchase-orders/po-2/deliveries') && init?.method === 'POST') {
+          return json({ id: 'rcv-1', receipt_number: 'RCV-000001' }, 201);
+        }
+        if (path.endsWith('/purchase-orders/po-2')) return json(approved);
+        if (path.endsWith('/v1/purchase-orders')) return json(page([approved]));
+        return Promise.resolve(answer(url));
+      }),
+    );
+    await open('/purchase-orders', lang);
+    fireEvent.click(await screen.findByRole('button', { name: /PO-000002/ }));
+    fireEvent.click(await screen.findByRole('button', { name: t('purchasing.receive') }));
+    const depot = await screen.findByLabelText(t('purchasing.depot'), { exact: false });
+    await screen.findByRole('option', { name: /ALG-01/ });
+    fireEvent.change(depot, { target: { value: DEPOT.id } });
+    await screen.findByRole('option', { name: /COLD-A1/ });
+    fireEvent.change(screen.getByLabelText(t('purchasing.location'), { exact: false }), {
+      target: { value: LOCATION.id },
+    });
+    fireEvent.change(screen.getByLabelText(t('purchasing.arrived')), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(t('purchasing.batch_number')), {
+      target: { value: 'LOT-A1' },
+    });
+    fireEvent.change(screen.getByLabelText(t('purchasing.expiry_date')), {
+      target: { value: '2028-06-30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('purchasing.receive_save') }));
+    expect(
+      await screen.findByText(t('purchasing.done_receive', { number: 'RCV-000001' })),
+    ).toBeTruthy();
+    const [, init] = (vi.mocked(fetch).mock.calls as [string, RequestInit][]).find(([url]) =>
+      url.endsWith('/deliveries'),
+    )!;
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({
+      warehouse_id: DEPOT.id,
+      location_id: LOCATION.id,
+      supplier_document_reference: null,
+      lines: [
+        {
+          purchase_order_line_id: 'line-1',
+          quantity: 4,
+          batch_number: 'LOT-A1',
+          expiry_date: '2028-06-30',
+          manufacture_date: null,
+        },
+      ],
+    });
+    expect(body.idempotency_key.length).toBeGreaterThanOrEqual(8);
     expect(rawKeys()).toEqual([]);
   });
 

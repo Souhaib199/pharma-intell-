@@ -1,6 +1,7 @@
 """Tenant-authorized document storage with local and S3-compatible adapters."""
 
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,8 @@ from uuid import UUID, uuid4
 
 import boto3
 from botocore.config import Config as BotoConfig
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_DOCUMENT_TYPES = {
     "application/pdf": (b"%PDF-", ".pdf"),
@@ -112,14 +115,26 @@ class S3CompatibleStorage:
         )
         storage_id = uuid4().hex
         key = self._key(tenant_id, storage_id, extension)
-        await asyncio.to_thread(
-            self.client.put_object,
-            Bucket=self.bucket,
-            Key=key,
-            Body=data,
-            ContentType=normalized_type,
-            Metadata={"original-filename": normalized_name},
-        )
+        try:
+            await asyncio.to_thread(
+                self.client.put_object,
+                Bucket=self.bucket,
+                Key=key,
+                Body=data,
+                ContentType=normalized_type,
+                Metadata={"original-filename": normalized_name},
+            )
+        except Exception as exc:
+            # A refused upload (bad key, wrong bucket, wrong region) used to
+            # escape as a crash, which the browser shows as "could not reach
+            # the server". Name the store's own reason instead: it is what
+            # tells whoever set the storage up which setting is wrong. It
+            # carries no secret: the store never echoes the key back.
+            reason = _storage_reason(exc)
+            logger.warning("Document storage refused an upload: %s", reason, exc_info=True)
+            raise DocumentStorageUnavailable(
+                f"Document storage refused the file: {reason}"
+            ) from exc
         return StoredDocument(storage_id, normalized_name, normalized_type, len(data))
 
     async def read(self, tenant_id: UUID, storage_id: str, content_type: str) -> bytes:
@@ -148,6 +163,17 @@ class S3CompatibleStorage:
         if not _STORAGE_ID.fullmatch(storage_id):
             raise DocumentStorageError("Invalid document identifier.")
         return f"tenants/{tenant_id}/documents/{storage_id}{extension}"
+
+
+def _storage_reason(exc: Exception) -> str:
+    error = getattr(exc, "response", None)
+    if isinstance(error, dict):
+        details = error.get("Error") or {}
+        code = str(details.get("Code") or "").strip()
+        message = str(details.get("Message") or "").strip()
+        if code or message:
+            return " ".join(part for part in (code, message) if part)[:300]
+    return exc.__class__.__name__
 
 
 class UnconfiguredDocumentStorage:
